@@ -159,19 +159,42 @@ func near_radio(P) -> bool:
 static func on_boardwalk(x: float, z: float) -> bool: return Fx.on_boardwalk(x, z)
 
 # ---------------------------------------------------------------- machines (visual)
+## the wet sea vertex closest to the depot: searched ring by ring outward from the depot
+## (scanning every sea vertex each second caused a visible hitch)
+var _nsc_key := ""
+var _nsc := -1
 func nearest_sea_cell() -> int:
 	if G.sea == null: return -1
+	var key := str(G.sea.slot) + "|" + str(snappedf(G.sea.L, .25))
+	if key == _nsc_key and _nsc >= 0 and G.is_wet(_nsc): return _nsc
+	_nsc_key = key
+	var dp := dump_point()
+	var ci := clampi(roundi((dp.x + G.HALF) / G.CELL), 0, G.GN - 1)
+	var cj := clampi(roundi((dp.y + G.HALF) / G.CELL), 0, G.GN - 1)
+	var slot: int = G.sea.slot
 	var best := -1
 	var bd := 1e18
-	var dp := dump_point()
-	for k in G.lake_cells(G.sea):
-		if not G.is_wet(k): continue
-		var dx := G.vX(k) - dp.x
-		var dz := G.vZ(k) - dp.y
-		var d := dx * dx + dz * dz
-		if d < bd:
-			bd = d
-			best = k
+	for r in G.GN:
+		# a ring r cells out can't hold anything closer than (r - 1) cells
+		if best >= 0 and pow((r - 1) * G.CELL, 2) > bd: break
+		for j in range(cj - r, cj + r + 1):
+			if j < 0 or j >= G.GN: continue
+			var edge: bool = j == cj - r or j == cj + r
+			var step: int = 1 if edge else 2 * r
+			var i := ci - r
+			while i <= ci + r:
+				if i >= 0 and i < G.GN:
+					var k: int = j * G.GN + i
+					if G.lake_owner[k] == slot and G.is_wet(k):
+						var dx := G.vX(k) - dp.x
+						var dz := G.vZ(k) - dp.y
+						var d := dx * dx + dz * dz
+						if d < bd:
+							bd = d
+							best = k
+				if step <= 0: break
+				i += step
+	_nsc = best
 	return best
 
 func _tube(pts: PackedVector3Array, r: float, seg := 8) -> ArrayMesh:

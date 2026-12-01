@@ -198,10 +198,32 @@ func _chunk(X: int, Z: int, ki: int) -> Array:
 	cache[key] = out
 	return out
 
+## in spare time, build the chunks just outside the visible ring, so walking into them later costs
+## almost nothing (building them all at once when you crossed a chunk edge caused a hitch)
+var _pf := 0
+func _prefetch() -> void:
+	var t0 := Time.get_ticks_usec()
+	var R := CR + 1
+	var side := 2 * R + 1
+	var total := side * side * kinds.size()
+	var n := 0
+	while n < total and Time.get_ticks_usec() - t0 < 1500:
+		var i := _pf % total
+		_pf += 1
+		n += 1
+		var ki := i % kinds.size()
+		var c := i / kinds.size()
+		var X := cx + c % side - R
+		var Z := cz + c / side - R
+		var key := (X + 512) * 1048576 + (Z + 512) * 32 + ki
+		if not cache.has(key): _chunk(X, Z, ki)
+
 func update(px: float, pz: float) -> void:
 	var X := floori(px / CH)
 	var Z := floori(pz / CH)
-	if X == cx and Z == cz: return
+	if X == cx and Z == cz:
+		_prefetch()
+		return
 	cx = X
 	cz = Z
 	if cache.size() > 6000: cache.clear()

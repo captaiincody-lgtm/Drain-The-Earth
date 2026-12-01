@@ -106,6 +106,59 @@ func _boot() -> void:
 	audio.set_song(G.S.song, false)
 	audio.apply_vol()
 	cam_tgt = Vector3(P.x, P.y + 1, P.z)
+	_warmup_start()
+
+# ---------------------------------------------------------------- shader warm-up
+# Godot compiles a material's shader the first time it's drawn, which froze the game for a moment the
+# first time you touched water, went under, opened the Heli-brella or got a new tank or depot.
+# So at startup, everything that isn't on screen yet is drawn once, tiny and out of the way.
+var warm_frames := 0
+var warm_node: Node3D
+
+func _warmup_start() -> void:
+	warm_frames = 4
+	warm_node = Node3D.new()
+	cam.add_child(warm_node)
+	warm_node.position = Vector3(0, 0, -3)
+	var M: Models = G.models
+	var items: Array = []
+	for st in M.D.stages: items.append(st.node)
+	for t in M.D.tanks:
+		items.append(t.tank)
+		items.append(t.hose)
+	for a in M.D.arms: items.append(a.tool)
+	items.append(M.D.pump)
+	for n in items:
+		var o := M.build(n, {})
+		o.transform = Transform3D(Basis().scaled(Vector3.ONE * .001), Vector3.ZERO)
+		o.visible = true
+		warm_node.add_child(o)
+	# effects: one of each, right in front of the camera
+	var c := cam.global_position - cam.global_basis.z * 3
+	fx.emit(c, Vector3.ZERO, .2, .01, Fx.WATER, 0, 0)
+	fx.ripple(c, .01, .2, 0.0)
+	fx.footprint(P.x, P.z, 0)
+	fx.prints[(fx.fp_head - 1 + Fx.FPN) % Fx.FPN].t = 100.0
+
+func _warmup_frame() -> void:
+	warm_frames -= 1
+	var c := cam.global_position - cam.global_basis.z * 3
+	for st in [fx.intake, fx.pour]:
+		fx._shape_stream(st, func(t: float) -> Vector3: return c + Vector3(t * .01, 0, 0), func(_t: float) -> float: return .001)
+		st.m.visible = true
+	fx.whirl.visible = true
+	fx.whirl.position = c
+	fx.snow.visible = true
+	for r in fx.rays:
+		r.m.visible = true
+		r.m.position = c
+	robot.part("jet").visible = true
+	robot.part("brella").visible = true
+	robot.part("prop").visible = true
+	ui.uw.modulate.a = .01
+	if warm_frames <= 0:
+		warm_node.queue_free()
+		warm_node = null
 
 func start_game() -> void:
 	G.S.started = true
@@ -182,12 +235,14 @@ var prof := {}
 var _prof_on := false
 func _pt(k: String, t0: int) -> int:
 	var t := Time.get_ticks_usec()
-	if _prof_on: prof[k] = prof.get(k, 0.0) * .9 + (t - t0) * .1
+	if _prof_on:
+		prof[k] = maxf(prof.get(k, 0.0), t - t0)
 	return t
 
 func _process(delta: float) -> void:
 	var dt := minf(.05, delta)
 	var tp := Time.get_ticks_usec()
+	if _prof_on: prof["frame"] = maxf(prof.get("frame", 0.0), delta * 1e6)
 	G.time += dt
 	world.set_time(G.time)
 	if G.state == "play":
@@ -219,11 +274,13 @@ func _process(delta: float) -> void:
 		world.refresh_owner()
 	world.refresh_levels()
 	world.set_sea(G.sea.L if G.sea else -1e6)
+	tp = _pt("levels", tp)
 	t_mach += dt
 	if t_mach > 1:
 		t_mach = 0
 		depot.update_machines()
 		depot.sync_pumps()
+	tp = _pt("machines", tp)
 	tp = _pt("lakes+tex", tp)
 	depot.update_depot(dt)
 	robot.animate(dt, P)
@@ -253,6 +310,7 @@ func _process(delta: float) -> void:
 		ui.hud_update(P, cam)
 		ui.update_menu()
 	ui.tick(dt, uw, depth_below)
+	if warm_frames > 0: _warmup_frame()
 	tp = _pt("ui", tp)
 	_shots()
 
@@ -293,6 +351,7 @@ func _test_args() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shot="): shots.append([2.0, a.substr(7)])
 		if a == "--prof": _prof_on = true
+		if a == "--nowarm": warm_frames = 0; warm_node.queue_free()
 		if a == "--fresh": new_world(); G.state = "play"; ui.hide_overlay()
 		if a.begins_with("--play"):
 			start_game()
@@ -305,7 +364,8 @@ func _shots() -> void:
 		_fps_t += get_process_delta_time()
 		if _fps_t > 5:
 			_fps_t = 0
-			print(JSON.stringify(prof.keys().map(func(k): return "%s %.1fms" % [k, prof[k] / 1000.0])))
+			print("max: ", JSON.stringify(prof.keys().map(func(k): return "%s %.1fms" % [k, prof[k] / 1000.0])))
+			prof.clear()
 			print("fps %d  t=%.1f  P=(%.1f, %.1f, %.1f) carry=%.3f swim=%s" % [Engine.get_frames_per_second(), G.time, P.x, P.y, P.z, G.S.carry, P.swim])
 	while _script.size() and float(_script[0].t) <= G.time:
 		var step: Dictionary = _script.pop_front()

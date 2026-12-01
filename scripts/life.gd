@@ -63,7 +63,7 @@ func _ready() -> void:
 func spawn(c: Dictionary, near: bool) -> void:
 	var sp: Dictionary = c.sp
 	var colr: float = sp.get("col", 0.0)
-	for tries in 120:
+	for tries in 40:
 		var a := randf() * TAU
 		var rr := (45.0 if near else 4.0) + randf() * 170
 		var x := clampf(cx + cos(a) * rr, -G.HALF + 10, G.HALF - 10)
@@ -90,20 +90,25 @@ func spawn(c: Dictionary, near: bool) -> void:
 		c.tint = sp.cols[randi() % sp.cols.size()] if sp.has("cols") else [1, 1, 1]
 		return
 	c.dead = true
-	c.t = 2.0
+	c.t = 2.0 + randf() * 4 # retry later, spread out so failed spawns don't pile onto one frame
 	c.erase("row")
 
 func respawn_all() -> void:
 	for c in crits: spawn(c, false)
 
 var frame := 0
+var spawn_budget := 0
 func update(dt0: float) -> void:
 	var t := G.time
 	frame += 1
+	spawn_budget = 4
 	for sp in kinds:
 		var buf := PackedFloat32Array()
 		var colr: float = sp.get("col", 0.0)
 		for c in sp.list:
+			if c.dead and not c.has("row") and c.t <= 0 and spawn_budget <= 0:
+				buf.append_array([0, 0, 0, 0, 0, 0, 0, -9999, 0, 0, 0, 0, 0, 1, 1, 1])
+				continue
 			# creatures far from you move in bigger, less frequent steps (they're small on screen)
 			var d2: float = pow(c.x - cx, 2) + pow(c.z - cz, 2)
 			var dt := dt0
@@ -114,7 +119,12 @@ func update(dt0: float) -> void:
 				dt = dt0 * 3
 			if c.dead or d2 > 230 * 230:
 				if c.dead and c.t > 0: c.t -= dt
-				else: spawn(c, true)
+				elif spawn_budget > 0:
+					spawn_budget -= 1 # only a few new creatures per frame, so respawns never stack up into a hitch
+					spawn(c, true)
+				else:
+					c.dead = true
+					c.erase("row")
 			if c.dead:
 				buf.append_array([0, 0, 0, 0, 0, 0, 0, -9999, 0, 0, 0, 0, 0, 1, 1, 1])
 				continue
