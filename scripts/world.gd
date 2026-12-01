@@ -21,6 +21,12 @@ var wpatch_mat: ShaderMaterial
 var wp_cx := 1e9
 var wp_cz := 1e9
 const WPN := 192 # the wave patch: 1 m grid over 192 m
+const MPN := 200 # the outer wave ring: 4 m grid over 800 m, so the big waves show from the beach too
+const MPS := 4.0
+var mpatch: MeshInstance3D
+var mpatch_mat: ShaderMaterial
+var mp_cx := 1e9
+var mp_cz := 1e9
 var sky_mat: ShaderMaterial
 var owner_img: Image
 var owner_tex: ImageTexture
@@ -121,7 +127,7 @@ func refresh_owner() -> void:
 func refresh_levels() -> void:
 	level_img.set_data(G.MAX_SLOTS, 1, false, Image.FORMAT_RF, G.levels.to_byte_array())
 	level_tex.update(level_img)
-	for m in [water_mat, wpatch_mat]:
+	for m in [water_mat, wpatch_mat, mpatch_mat]:
 		m.set_shader_parameter("sea_slot", float(G.sea.slot) if G.sea else -1.0)
 		m.set_shader_parameter("splashes", G.splash_uniform())
 
@@ -193,9 +199,22 @@ func update_patch(px: float, pz: float) -> void:
 		wp_cz = wz
 		wpatch.position = Vector3(wx, 0, wz)
 		var wc := Vector3(wx, wz, PH)
-		water_mat.set_shader_parameter("patch_c", wc)
 		wpatch_mat.set_shader_parameter("patch_c", wc)
-		G.wave_patch = wc
+		mpatch_mat.set_shader_parameter("hole_c", wc)
+	# the outer ring moves in 16 m steps; the coarse water leaves a hole for it, and the detailed
+	# waves fade out at its edge (both meshes use the same fade, so they meet without a seam)
+	var mx := roundf(px / 16) * 16
+	var mz := roundf(pz / 16) * 16
+	if mx != mp_cx or mz != mp_cz:
+		mp_cx = mx
+		mp_cz = mz
+		mpatch.position = Vector3(mx, 0, mz)
+		var mc := Vector3(mx, mz, MPN * MPS / 2)
+		water_mat.set_shader_parameter("patch_c", mc)
+		for m in [wpatch_mat, mpatch_mat]:
+			m.set_shader_parameter("fade_c", mc)
+		mpatch_mat.set_shader_parameter("patch_c", mc)
+		G.wave_patch = mc
 	var cx := roundf(px / 24) * 24
 	var cz := roundf(pz / 24) * 24
 	if cx == patch_cx and cz == patch_cz: return
@@ -259,12 +278,32 @@ func _water() -> void:
 	wpatch.material_override = wpatch_mat
 	wpatch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(wpatch)
+	# the outer wave ring
+	mpatch_mat = wpatch_mat.duplicate()
+	var mh := MPN * MPS / 2
+	var mv := PackedVector3Array()
+	for j in MPN + 1:
+		for i in MPN + 1:
+			mv.append(Vector3(-mh + i * MPS, 0, -mh + j * MPS))
+	var ma := []
+	ma.resize(Mesh.ARRAY_MAX)
+	ma[Mesh.ARRAY_VERTEX] = mv
+	ma[Mesh.ARRAY_INDEX] = _grid_indices(MPN, MPN + 1)
+	var mm := ArrayMesh.new()
+	mm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ma)
+	mm.custom_aabb = AABB(Vector3(-mh, -12000, -mh), Vector3(2 * mh, 12100, 2 * mh))
+	mpatch = MeshInstance3D.new()
+	mpatch.mesh = mm
+	mpatch.material_override = mpatch_mat
+	mpatch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mpatch)
 
 func set_time(t: float) -> void:
 	terrain_mat.set_shader_parameter("t_game", t)
 	patch_mat.set_shader_parameter("t_game", t)
 	water_mat.set_shader_parameter("t_game", t)
 	wpatch_mat.set_shader_parameter("t_game", t)
+	mpatch_mat.set_shader_parameter("t_game", t)
 
 func set_sea(L: float) -> void:
 	terrain_mat.set_shader_parameter("sea_level", L)
@@ -306,10 +345,11 @@ func update_sky(dt: float) -> void:
 	sky_mat.set_shader_parameter("star_rot", tod * TAU * .5)
 	sky_mat.set_shader_parameter("storm", G.events.storm if G.events else 0.0)
 	water_mat.set_shader_parameter("sun_dir", sun_d if sun_d.y > -.05 else moon_d)
-	if wpatch_mat: wpatch_mat.set_shader_parameter("sun_dir", sun_d if sun_d.y > -.05 else moon_d)
+	for m in [wpatch_mat, mpatch_mat]:
+		if m: m.set_shader_parameter("sun_dir", sun_d if sun_d.y > -.05 else moon_d)
 	var sh := Color(.84, .925, 1.0).lerp(Color(.98, .7, .55), G.dusk * .7).lerp(Color(.06, .08, .15), G.night)
 	var st := Color(.31, .62, .88).lerp(Color(.45, .45, .7), G.dusk * .5).lerp(Color(.015, .025, .06), G.night)
-	for m in [water_mat, wpatch_mat]:
+	for m in [water_mat, wpatch_mat, mpatch_mat]:
 		if m:
 			m.set_shader_parameter("sky_h", sh)
 			m.set_shader_parameter("sky_t", st)

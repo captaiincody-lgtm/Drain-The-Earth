@@ -24,7 +24,8 @@ The project uses the **Compatibility** renderer (OpenGL 3), so it runs on almost
 | C | Crouch, swim down |
 | F | Place or pick up a field pump |
 | Q | Pocket Portal (send your tank home, at least half full) |
-| Tab / Esc | Workshop |
+| Tab | Workshop |
+| Esc | Pause menu (settings, save, quit) |
 | M | Music on/off |
 | Drag / scroll | Camera |
 

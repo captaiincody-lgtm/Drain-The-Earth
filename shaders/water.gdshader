@@ -11,6 +11,8 @@ uniform float sea_slot = -1.0;
 uniform float t_game = 0.0;
 uniform float is_patch = 0.0;
 uniform vec3 patch_c = vec3(0.0, 0.0, -1.0); // centre x, z, half-size
+uniform vec3 fade_c = vec3(0.0, 0.0, -1.0);  // where the detailed waves fade out (the outer wave ring)
+uniform vec3 hole_c = vec3(0.0, 0.0, -1.0);  // the outer ring leaves a hole here for the fine patch
 uniform vec3 sun_dir = vec3(0.55, 0.75, 0.35);
 uniform vec3 sky_h : source_color = vec3(0.84, 0.925, 1.0);
 uniform vec3 sky_t : source_color = vec3(0.31, 0.62, 0.88);
@@ -59,8 +61,9 @@ void vertex() {
 			vthin = 0.0;
 		} else {
 			float depth = L - g;
-			float e = max(abs(w.x - patch_c.x), abs(w.z - patch_c.y));
-			float fade = smoothstep(patch_c.z, patch_c.z - 24.0, e);
+			vec3 fc = fade_c.z > 0.0 ? fade_c : patch_c;
+			float e = max(abs(w.x - fc.x), abs(w.z - fc.y));
+			float fade = smoothstep(fc.z, fc.z - 48.0, e);
 			float sea = abs(slot - sea_slot) < 0.5 ? 1.0 : 0.0;
 			vlake = 1.0 - sea;
 			float fm;
@@ -90,7 +93,14 @@ void vertex() {
 			if (bs > -0.5) { y = best; vlake = abs(bs - sea_slot) < 0.5 ? 0.0 : 1.0; } else y = h - 60.0;
 		}
 		vec3 p = vec3(VERTEX.x, y, VERTEX.z);
-		p.y += swell(p.xz, t_game, depth) * (vlake > 0.5 ? 0.15 : 1.0);
+		float sk = vlake > 0.5 ? 0.15 : 1.0;
+		float s0 = swell(p.xz, t_game, depth) * sk;
+		p.y += s0;
+		// the far-off swells get proper normals, so the rolling hills catch the light from the beach
+		float sx = swell(p.xz + vec2(6.0, 0.0), t_game, depth) * sk;
+		float sz = swell(p.xz + vec2(0.0, 6.0), t_game, depth) * sk;
+		vnrm = normalize(vec3(-(sx - s0) / 6.0, 1.0, -(sz - s0) / 6.0));
+		vfoam = smoothstep(1.6, 2.6, s0) * 0.6; // whitecaps on the biggest far swells
 		VERTEX = p;
 		wpos = p;
 		vthin = -1.0;
@@ -106,6 +116,7 @@ float hAt(vec2 xz) {
 void fragment() {
 	bool patch = is_patch > 0.5;
 	if (patch && vdry > 0.01) discard;
+	if (patch && hole_c.z > 0.0 && abs(wpos.x - hole_c.x) < hole_c.z - 2.0 && abs(wpos.z - hole_c.y) < hole_c.z - 2.0) discard;
 	// the coarse mesh leaves a hole where the detailed patch is drawn
 	if (!patch && patch_c.z > 0.0 && abs(wpos.x - patch_c.x) < patch_c.z - 1.0 && abs(wpos.z - patch_c.y) < patch_c.z - 1.0) discard;
 	vec3 V = normalize(CAMERA_POSITION_WORLD - wpos);

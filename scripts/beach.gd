@@ -62,6 +62,7 @@ func _build_deck(lv: int, announce: bool) -> void:
 	if deck: deck.queue_free()
 	deck = Node3D.new()
 	add_child(deck)
+	G.col_deck = {}
 	var wood := Color("b07a48")
 	var dark := Color("6e4a2c")
 	var n := planks.size()
@@ -75,6 +76,7 @@ func _build_deck(lv: int, announce: bool) -> void:
 			var nb: Vector3 = planks[mini(i + 1, n - 1)].origin
 			var tilt := atan2(nb.y - o.y, nb.z - o.z) if i < n - 1 else 0.0
 			_box(deck, Vector3(4.2, .1, .6), o + Vector3(0, .07, 0), Color("c58b55") if i % 2 == 0 else Color("b97f4c"), Vector3(-tilt, 0, 0))
+			G.add_col({"x": o.x, "z": o.z, "hx": 2.1, "hz": .33, "y0": o.y - .6, "top": o.y + .12, "board": true}, G.col_deck)
 		for sx in [-1.9, 0.0, 1.9]:
 			for i in range(0, n - 1, 1):
 				var a: Vector3 = planks[i].origin
@@ -92,16 +94,20 @@ func _build_deck(lv: int, announce: bool) -> void:
 				var gy := minf(o.y, G.ground_at(px, o.z))
 				var h := (o.y + 1.05) - gy
 				_box(deck, Vector3(.14, h, .14), Vector3(px, gy + h / 2, o.z), dark)
+				G.add_col({"x": px, "z": o.z, "r": .12, "y0": gy, "top": o.y + 1.05}, G.col_deck)
 				posts.append([s, Vector3(px, o.y + 1.05, o.z), i])
 		# rope between the posts (and, from level 3, a wooden top rail)
 		for s in [-1, 1]:
 			var ps := posts.filter(func(q): return q[0] == s)
 			for k in ps.size() - 1:
+				if k % 3 == 1: continue # a gap now and then, so you can step on and off from the sand
 				var a: Vector3 = ps[k][1]
 				var b: Vector3 = ps[k + 1][1]
 				var mid := (a + b) / 2
 				var ln := a.distance_to(b)
 				var rot := Vector3(-atan2(b.y - a.y, b.z - a.z), 0, 0)
+				# the rail is solid: a thin wall between the posts
+				G.add_col({"x": mid.x, "z": mid.z, "hx": .09, "hz": absf(b.z - a.z) / 2, "y0": minf(a.y, b.y) - 1.2, "top": maxf(a.y, b.y)}, G.col_deck)
 				if lv >= 3:
 					_box(deck, Vector3(.12, .08, ln), mid + Vector3(0, .04, 0), wood, rot)
 					_box(deck, Vector3(.06, .06, ln), mid + Vector3(0, -.45, 0), wood, rot)
@@ -118,6 +124,7 @@ func _build_deck(lv: int, announce: bool) -> void:
 			for s in [-1, 1]:
 				var ps := posts.filter(func(q): return q[0] == s)
 				for k in ps.size() - 1:
+					if k % 3 == 1: continue
 					var a: Vector3 = ps[k][1] + Vector3(0, .5, 0)
 					var b: Vector3 = ps[k + 1][1] + Vector3(0, .5, 0)
 					for j in 6:
@@ -142,6 +149,7 @@ func _build_deck(lv: int, announce: bool) -> void:
 				var s := 1 if (i / 10) % 2 == 0 else -1
 				# a planter with a little palm
 				_box(deck, Vector3(.6, .5, .6), o + Vector3(s * 1.7, .35, 0), dark)
+				G.add_col({"x": o.x + s * 1.7, "z": o.z, "hx": .3, "hz": .3, "y0": o.y - .5, "top": o.y + .6}, G.col_deck)
 				var leaf := MeshInstance3D.new()
 				var lm := SphereMesh.new()
 				lm.radius = .35; lm.height = .5
@@ -153,6 +161,7 @@ func _build_deck(lv: int, announce: bool) -> void:
 				deck.add_child(leaf)
 				# and a bench across from it
 				_box(deck, Vector3(.45, .08, 1.4), o + Vector3(-s * 1.65, .55, 0), wood)
+				G.add_col({"x": o.x - s * 1.7, "z": o.z, "hx": .25, "hz": .7, "y0": o.y - .5, "top": o.y + .6}, G.col_deck)
 				_box(deck, Vector3(.08, .5, 1.4), o + Vector3(-s * 1.88, .85, 0), wood)
 	if announce: G.say(["", "The boardwalk got rope rails!", "Lanterns along the boardwalk!", "The boardwalk is a proper deck now.", "String lights, planters and benches: the boardwalk is looking fancy."][lv], 5)
 

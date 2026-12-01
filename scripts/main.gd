@@ -367,7 +367,7 @@ func _input(e: InputEvent) -> void:
 				if G.state == "play": ui.toggle_menu()
 				get_viewport().set_input_as_handled()
 			KEY_ESCAPE:
-				ui.toggle_menu(false)
+				if G.state == "play": ui.toggle_pause()
 			KEY_M:
 				toggle_music()
 		if not G.menu_open and G.state == "play":
@@ -589,6 +589,7 @@ func _run_step(st: Dictionary) -> void:
 			G.credit(G.take_liters(G.sea, x))
 		"menu": G.S.tab = st.get("tab", "tools"); ui.toggle_menu(true)
 		"nomenu": ui.toggle_menu(false)
+		"pause": ui.toggle_pause()
 		"key": _press(st.k, st.get("down", true))
 		"shot": shots.append([G.time + .05, st.path])
 		"bubble": for i in int(st.get("n", 1)): fun._spawn_bubble(P)

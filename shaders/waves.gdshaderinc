@@ -7,7 +7,7 @@ float swell(vec2 p, float t, float depth) {
 	float h = (sin(p.x * 0.06 + t * 0.9) * 0.5 + sin(p.y * 0.05 - t * 0.7) * 0.35 + sin((p.x + p.y) * 0.11 + t * 1.3) * 0.15) * 0.28 * clamp((depth - 1.0) / 10.0, 0.0, 1.0);
 	float big = sin(dot(p, vec2(0.045, 0.028)) - t * 0.55) * 1.0 + sin(dot(p, vec2(-0.03, 0.05)) - t * 0.43) * 0.7 + sin(dot(p, vec2(0.064, -0.02)) - t * 0.7) * 0.45;
 	big *= 0.7 + 0.3 * vnl(p.x * 0.004 + t * 0.01, p.y * 0.004);
-	return h + big * smoothstep(8.0, 80.0, depth);
+	return h + big * smoothstep(3.0, 45.0, depth) * 1.25;
 }
 
 float crest(float f) { return f > 0.88 ? smoothstep(0.88, 1.0, f) : pow(1.0 - f / 0.88, 2.2); }

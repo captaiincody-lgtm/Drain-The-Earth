@@ -720,6 +720,7 @@ func cols_at(x: float, z: float) -> Array:
 	var out: Array = []
 	if col_static.has(k): out.append_array(col_static[k])
 	if col_dyn.has(k): out.append_array(col_dyn[k])
+	if col_deck.has(k): out.append_array(col_deck[k])
 	out.append_array(col_stage)
 	return out
 
@@ -815,11 +816,11 @@ func wave_at(x: float, z: float, level: float, is_sea: bool) -> float:
 	var h := (sin(x * .06 + t * .9) * .5 + sin(z * .05 - t * .7) * .35 + sin((x + z) * .11 + t * 1.3) * .15) * .28 * clampf((depth - 1) / 10, 0, 1)
 	var big := sin(x * .045 + z * .028 - t * .55) + sin(-x * .03 + z * .05 - t * .43) * .7 + sin(x * .064 - z * .02 - t * .7) * .45
 	big *= .7 + .3 * vn(x * .004 + t * .01, z * .004)
-	h = (h + big * smooth((depth - 8) / 72)) * (1.0 if is_sea else .15)
+	h = (h + big * smooth((depth - 3) / 42) * 1.25) * (1.0 if is_sea else .15)
 	var fade := 0.0
 	if wave_patch.z > 0:
 		var e := maxf(absf(x - wave_patch.x), absf(z - wave_patch.y))
-		fade = smooth((wave_patch.z - e) / 24.0)
+		fade = smooth((wave_patch.z - e) / 48.0)
 	if fade > 0:
 		var o := _open_h(x, z, t) * smooth((depth - 1.5) / 8.5) * (1 + 1.2 * smooth((depth - 10) / 70)) * (1.0 if is_sea else .25)
 		var sh := _shore_h(x, z, t, depth) * (1.0 if is_sea else .15)
@@ -869,6 +870,7 @@ var player = null  # Player
 var life = null    # Life
 var cam_shake := 0.0
 var beach: Node3D
+var col_deck := {} # the boardwalk's rails, posts, planters and benches (rebuilt as it upgrades)
 var boardwalk: MultiMeshInstance3D # the planks from the shack to the depot
 var sea_extras: Node3D
 var night := 0.0 # 0 by day, 1 at night (set by World)

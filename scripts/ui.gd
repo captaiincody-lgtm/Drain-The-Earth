@@ -53,6 +53,11 @@ var uw: ColorRect
 var menu: Control
 var win: PanelContainer
 var tabs_box: HBoxContainer
+var m_title: Label
+var m_home: Button
+var m_close: Button
+var m_tabs_wrap: Control
+var paused := false # the menu window is showing the pause menu instead of the Workshop
 var wbody: ScrollContainer
 var m_coins: Label
 var m_inc: Label
@@ -62,7 +67,7 @@ var side_buttons: Array = []
 var ov: Control
 var reset_arm := 0.0
 
-const TABS := [["tools", "Tools"], ["upgrades", "Tools Upgrades"], ["robot", "Robot"], ["machines", "Machines"], ["depot", "Depot"], ["secrets", "Secrets"], ["explore", "Explorer"], ["map", "Map"], ["fun", "Fun"], ["look", "Customize"], ["settings", "Settings"]]
+const TABS := [["tools", "Tools"], ["upgrades", "Tools Upgrades"], ["robot", "Robot"], ["machines", "Machines"], ["depot", "Depot"], ["secrets", "Secrets"], ["explore", "Explorer"], ["map", "Map"], ["fun", "Fun"], ["look", "Customize"]]
 const ROBOT_CATS := [["move", "Movement", ["servo", "spring", "dbl", "turbo"]], ["tricks", "Tricks", ["jets", "slick", "skim", "cannon"]], ["water", "Swimming", ["prop", "ballast", "floaty"]], ["climb", "Climbing", ["claws"]], ["loot", "Treasure", ["magnet"]]]
 
 func _ready() -> void:
@@ -201,10 +206,6 @@ func _build_hud() -> void:
 	ab.position = Vector2(10, 10)
 	ab.add_theme_constant_override("separation", 6)
 	hud.add_child(ab)
-	b_music = _toggle_btn("Music", func(): G.main.toggle_music())
-	b_sfx = _toggle_btn("Sound", func(): G.S.sfx = not G.S.sfx; G.sfx.apply_vol(); G.main.save())
-	ab.add_child(b_music)
-	ab.add_child(b_sfx)
 	# the counter
 	var cc := CenterContainer.new()
 	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -280,7 +281,7 @@ func _build_hud() -> void:
 	ltext = lbl("", 12, C_LBL, F.inter600)
 	dtext = lbl("", 12, C_LBL, F.inter600)
 	ptext = lbl("", 12, C_LBL, F.inter600)
-	sv.add_child(ltext); sv.add_child(dtext); sv.add_child(ptext)
+	sv.add_child(ptext) # (the lakes, secrets and depot lines live in the Workshop now)
 	# depot marker
 	depmark = VBoxContainer.new()
 	depmark.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -346,7 +347,7 @@ func _build_hud() -> void:
 	# workshop button
 	shop_btn = btn("Workshop (Tab)", "sea", func(): if G.state == "play": toggle_menu())
 	shop_btn.add_theme_font_size_override("font_size", 16)
-	root.add_child(shop_btn)
+	shop_btn.visible = false # (Tab opens the Workshop; Esc pauses)
 	shop_btn.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	shop_btn.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	shop_btn.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 14)
@@ -424,8 +425,6 @@ func hud_update(P: Player, cam: Camera3D) -> void:
 	ptext.visible = S.fp > 0
 	var tcn := G.trapped_count()
 	ltext.text = "%d trapped lake%s · %d/%d secrets" % [tcn, "" if tcn == 1 else "s", S.found.size(), G.depot.secrets.size()]
-	_style_toggle(b_music, S.music)
-	_style_toggle(b_sfx, S.sfx)
 	# altitude meter
 	var myM := -P.y
 	alt_bot.text = ("+" + G.fmt_int(-myM) if myM <= 0 else "−" + G.fmt_int(myM)) + " m  you"
@@ -575,8 +574,6 @@ func tick(dt: float, uw_on: bool, depth_below: float) -> void:
 			var tw := create_tween()
 			tw.tween_property(toast, "modulate:a", 0.0, .35)
 	uw.modulate.a = G.damp(uw.modulate.a, clampf(.55 + depth_below / 300, 0, 1) if uw_on else 0.0, 8, dt)
-	shop_btn.text = "Close (Tab)" if G.menu_open else "Workshop (Tab)"
-	shop_btn.visible = G.state == "play"
 	hud.visible = G.state == "play"
 
 # ---------------------------------------------------------------- the workshop
@@ -606,7 +603,8 @@ func _build_menu() -> void:
 	head.add_child(hh)
 	var hl := VBoxContainer.new()
 	hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hl.add_child(lbl("Workshop", 26, C_SAND, F.baloo800))
+	m_title = lbl("Workshop", 26, C_SAND, F.baloo800)
+	hl.add_child(m_title)
 	m_inc = lbl("", 13, C_MUT)
 	hl.add_child(m_inc)
 	hh.add_child(hl)
@@ -619,10 +617,12 @@ func _build_menu() -> void:
 	var home := btn("Back to the shack", "ghost", func(): toggle_menu(false); G.main.teleport_home())
 	home.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hh.add_child(home)
+	m_home = home
 	var sp2 := Control.new()
 	sp2.custom_minimum_size.x = 8
 	hh.add_child(sp2)
 	var cl := btn("Close (Tab)", "ghost", func(): toggle_menu(false))
+	m_close = cl
 	cl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hh.add_child(cl)
 	var tm := MarginContainer.new()
@@ -630,6 +630,7 @@ func _build_menu() -> void:
 	tm.add_theme_constant_override("margin_right", 16)
 	v.add_child(tm)
 	tabs_box = HBoxContainer.new()
+	m_tabs_wrap = tm
 	tabs_box.add_theme_constant_override("separation", 4)
 	tm.add_child(tabs_box)
 	var line := ColorRect.new()
@@ -641,7 +642,25 @@ func _build_menu() -> void:
 	wbody.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(wbody)
 
+## Esc: the pause menu (settings, save, quit). Esc again (or Resume) goes back to the game.
+func toggle_pause() -> void:
+	if G.menu_open and not paused:
+		toggle_menu(false) # Esc closes the Workshop first
+		return
+	paused = not paused
+	G.menu_open = paused
+	menu.visible = paused
+	if paused:
+		var vp := root.get_viewport_rect().size
+		win.custom_minimum_size = Vector2(minf(980, vp.x - 32), minf(680, vp.y - 32))
+		render_menu()
+
 func toggle_menu(v = null) -> void:
+	if paused:
+		paused = false
+		G.menu_open = false
+		menu.visible = false
+		if v == false: return
 	G.menu_open = (not G.menu_open) if v == null else bool(v)
 	menu.visible = G.menu_open
 	if G.menu_open:
@@ -826,7 +845,12 @@ func render_menu() -> void:
 	buy_buttons.clear()
 	side_buttons.clear()
 	for c in tabs_box.get_children(): c.queue_free()
-	for t in TABS:
+	m_title.text = "Paused" if paused else "Workshop"
+	m_home.visible = not paused
+	m_close.text = "Resume (Esc)" if paused else "Close (Tab)"
+	m_tabs_wrap.visible = not paused
+	m_inc.visible = not paused
+	for t in ([] if paused else TABS):
 		var b := Button.new()
 		b.text = t[1]
 		b.focus_mode = Control.FOCUS_NONE
@@ -850,6 +874,10 @@ func render_menu() -> void:
 	body.add_theme_constant_override("separation", 10)
 	m.add_child(body)
 	opts_narrow = true
+	if paused:
+		_pause_body(body)
+		update_menu()
+		return
 	match S.tab:
 		"tools": body.add_child(_tab_tools())
 		"upgrades": body.add_child(_tab_upgrades())
@@ -1158,6 +1186,26 @@ func _tab_look(body: VBoxContainer) -> void:
 		fg.add_child(b)
 	right.add_child(fg)
 
+func _pause_body(body: VBoxContainer) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	body.add_child(row)
+	row.add_child(btn("Resume", "go", func(): toggle_pause()))
+	row.add_child(btn("Save game", "sea", func():
+		G.main.save()
+		G.sfx.play("click")
+		G.say("Game saved.", 2)))
+	row.add_child(btn("Save and quit", "ghost", func():
+		G.main.save()
+		get_tree().quit()))
+	body.add_child(h3("Settings"))
+	_tab_settings(body)
+	body.add_child(h3("Lakes, secrets and the depot"))
+	var S: Dictionary = G.S
+	var si2 := G.stage_idx()
+	var tcn := G.trapped_count()
+	body.add_child(intro_p("Depot: %s · %d%% full. %d trapped lake%s. %d of %d secrets found." % [G.STAGES[si2][1], floori(clampf(S.D / G.STAGES[si2][0], 0, 1) * 100), tcn, "" if tcn == 1 else "s", S.found.size(), G.depot.secrets.size()]))
+
 func _tab_settings(body: VBoxContainer) -> void:
 	var S: Dictionary = G.S
 	var h := HBoxContainer.new()
@@ -1224,7 +1272,7 @@ func _tab_settings(body: VBoxContainer) -> void:
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(right)
 	right.add_child(h3("Controls"))
-	right.add_child(keys_grid([["W A S D", "Move"], ["Shift", "Sprint (on land and in water)"], ["Space", "Jump · again in the air to double-jump · swim up"], ["Hold V in the air", "Fly with the Heli-brella (once you own it)"], ["Walk into a cliff", "Climb · Space wall-jumps"], ["Space after your last jump", "Dive (belly-slide on landing)"], ["C", "Crouch · swim down in water"], ["Hold E", "Pump water · pour at the depot · radio"], ["F", "Field pump"], ["Q", "Pocket Portal"], ["Tab  Esc", "Workshop"], ["M", "Music on/off"], ["Drag  Scroll", "Camera"]]))
+	right.add_child(keys_grid([["W A S D", "Move"], ["Shift", "Sprint (on land and in water)"], ["Space", "Jump · again in the air to double-jump · swim up"], ["Hold V in the air", "Fly with the Heli-brella (once you own it)"], ["Walk into a cliff", "Climb · Space wall-jumps"], ["Space after your last jump", "Dive (belly-slide on landing)"], ["C", "Crouch · swim down in water"], ["Hold E", "Pump water · pour at the depot · radio"], ["F", "Field pump"], ["Q", "Pocket Portal"], ["Tab", "Workshop"], ["Esc", "Pause · settings · save · quit"], ["M", "Music on/off"], ["Drag  Scroll", "Camera"]]))
 
 func _check(text: String, on: bool, cb: Callable) -> CheckBox:
 	var c := CheckBox.new()
