@@ -32,6 +32,7 @@ var wz := 1.0
 var steep := false
 var fuel := 2.5
 var jetting := false
+var jet_armed := false # Space pressed again in the air: holding it now spins the Heli-brella
 var jetIdle := 9.0
 var airT := 0.0
 var jump_buf := 0.0
@@ -340,6 +341,10 @@ func update(dt: float) -> void:
 	if tapE and not busy and G.finale.near(self):
 		G.finale.press(self)
 		tapE = false
+	# E in the air: dive (Mario Sunshine style), then belly-slide when you land
+	if tapE and not busy and not onG and not swim and not climb and not dive and not slide and not jetting and airT > .05 and ride == null:
+		_dive(hs0)
+		tapE = false
 	if tapE and not busy and G.boat and G.boat.hint(self) == "E: take the wheel":
 		G.boat.take_wheel(self)
 		return
@@ -358,8 +363,9 @@ func update(dt: float) -> void:
 		G.sfx.next_song()
 		G.sfx.play("click")
 		G.depot.radio_spin += 1.2
-	# ---- Heli-brella: hold V in the air (its own key, so jumps and dives never pop it open) ----
-	jetting = bool(S.jet) and G.key(KEY_V) and not busy and not onG and not swim and not climb and not dive and not slide and fuel > 0 and (airT > .08 or vy < -1)
+	# ---- Heli-brella: Space to jump, then Space again (and hold) to fly. A single jump never opens it
+	if onG or swim or climb: jet_armed = false
+	jetting = bool(S.jet) and jet_armed and G.key(KEY_SPACE) and not busy and not onG and not swim and not climb and not dive and not slide and fuel > 0 and (airT > .08 or vy < -1)
 	if jetting:
 		fuel = maxf(0, fuel - dt)
 		jetIdle = 0
@@ -497,10 +503,12 @@ func update(dt: float) -> void:
 				AN.flip = 1
 				G.sfx.play("flip")
 				for i in 14: emit(Vector3(x, y + .3, z), Vector3((rnd() - .5) * 4, -1 - rnd() * 2, (rnd() - .5) * 4), .5, .18, Fx.FOAM, -2, 2)
-			elif not climb and not swim:
-				# after the last jump, Space dives (Mario Sunshine style)
+				jet_armed = bool(S.jet) # keep holding Space after the double jump to fly on
+			elif S.jet and not climb and not swim and not dive:
+				# Space again in the air: hold it and the Heli-brella lifts you
 				jump_buf = 0
-				_dive(hs0)
+				jet_armed = true
+			else: jump_buf = 0 # (diving is E in the air now)
 	if jetting:
 		AN.jetSnd -= dt
 		if AN.jetSnd <= 0:

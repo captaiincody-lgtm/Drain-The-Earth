@@ -130,7 +130,7 @@ var ROBOT_UP := [
 	{"k": "spring", "n": "Spring Legs", "d": "Jump higher.", "max": 5, "cost": func(n): return 40 * pow(9, n), "eff": func(n): return "%d%% jump height" % (100 + n * 15)},
 	{"k": "dbl", "n": "Double Jump", "d": "Press Space again in mid-air. Comes with a flip.", "max": 1, "cost": func(_n): return 600.0},
 	{"k": "turbo", "n": "Turbo Treads", "d": "Shift sprints. Treads make the sprint faster.", "max": 3, "cost": func(n): return 300 * pow(25, n), "eff": func(n): return "sprint %d%% speed" % [145, 165, 185, 210][n]},
-	{"k": "jets", "n": "Dive Jets", "d": "Air dives (Space after your last jump) go farther and faster.", "max": 4, "cost": func(n): return 150 * pow(14, n), "eff": func(n): return "%d%% dive speed" % (100 + n * 20)},
+	{"k": "jets", "n": "Dive Jets", "d": "Air dives (E in the air) go farther and faster.", "max": 4, "cost": func(n): return 150 * pow(14, n), "eff": func(n): return "%d%% dive speed" % (100 + n * 20)},
 	{"k": "slick", "n": "Slick Belly", "d": "Belly-slides last longer and pick up speed downhill.", "max": 3, "cost": func(n): return 400 * pow(20, n), "eff": func(n): return ["normal", "slippery", "very slippery", "frictionless-ish"][n]},
 	{"k": "prop", "n": "Propellers", "d": "A little propeller on your tank. Swim faster.", "max": 5, "cost": func(n): return 120 * pow(10, n), "eff": func(n): return "%d%% swim speed" % (100 + n * 30)},
 	{"k": "ballast", "n": "Ballast Tanks", "d": "Flood a little tank to sink faster when you swim down (C).", "max": 4, "cost": func(n): return 90 * pow(9, n), "eff": func(n): return "%d%% dive speed" % (100 + 35 * n)},

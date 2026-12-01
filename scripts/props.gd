@@ -218,25 +218,59 @@ func _prefetch() -> void:
 		var key := (X + 512) * 1048576 + (Z + 512) * 32 + ki
 		if not cache.has(key): _chunk(X, Z, ki)
 
+## crossing into a new chunk: the colliders close by are rebuilt at once (you might walk into
+## them), and each kind's instance buffer is rebuilt over the next few frames, a couple of
+## milliseconds at a time, so fast travel (zip lines, the boat) never stalls a frame
+var job := {}
 func update(px: float, pz: float) -> void:
 	var X := floori(px / CH)
 	var Z := floori(pz / CH)
-	if X == cx and Z == cz:
+	if X != cx or Z != cz:
+		cx = X
+		cz = Z
+		if cache.size() > 6000: cache.clear()
+		G.col_dyn.clear()
+		for ki in solid_kinds():
+			for dz in range(-2, 3):
+				for dx in range(-2, 3):
+					for c in _chunk(X + dx, Z + dz, ki)[1]: G.add_col(c, G.col_dyn)
+		job = {"X": X, "Z": Z, "ki": 0}
+	if job.is_empty():
 		_prefetch()
 		return
-	cx = X
-	cz = Z
-	if cache.size() > 6000: cache.clear()
-	G.col_dyn.clear()
-	for ki in kinds.size():
-		var K: Dictionary = kinds[ki]
-		var buf := PackedFloat32Array()
-		for dz in range(-CR, CR + 1):
-			for dx in range(-CR, CR + 1):
-				var ch := _chunk(X + dx, Z + dz, ki)
-				buf.append_array(ch[0])
-				for c in ch[1]: G.add_col(c, G.col_dyn)
-		var n: int = buf.size() / K.stride
-		buf.resize(K.cap * K.stride)
-		K.mm.buffer = buf
-		K.mm.visible_instance_count = n
+	# one chunk at a time, ~2 ms a frame; each kind's buffer is swapped in when all its chunks are in
+	var t0 := Time.get_ticks_usec()
+	var side := 2 * CR + 1
+	while job.ki < kinds.size() and Time.get_ticks_usec() - t0 < 2000:
+		if not job.has("buf"): job.buf = PackedFloat32Array()
+		var ci: int = job.get("ci", 0)
+		job.buf.append_array(_chunk(int(job.X) + ci % side - CR, int(job.Z) + ci / side - CR, int(job.ki))[0])
+		ci += 1
+		job.ci = ci
+		if ci >= side * side:
+			var K: Dictionary = kinds[job.ki]
+			var buf: PackedFloat32Array = job.buf
+			var n: int = buf.size() / K.stride
+			buf.resize(K.cap * K.stride)
+			K.mm.buffer = buf
+			K.mm.visible_instance_count = n
+			job.erase("buf")
+			job.ci = 0
+			job.ki += 1
+	if job.ki >= kinds.size(): job = {}
+
+var _solid := []
+func solid_kinds() -> Array:
+	if _solid.is_empty(): _solid = [0, 3, 13].filter(func(k): return k < kinds.size())
+	return _solid
+
+func _rebuild_kind(ki: int, X: int, Z: int) -> void:
+	var K: Dictionary = kinds[ki]
+	var buf := PackedFloat32Array()
+	for dz in range(-CR, CR + 1):
+		for dx in range(-CR, CR + 1):
+			buf.append_array(_chunk(X + dx, Z + dz, ki)[0])
+	var n: int = buf.size() / K.stride
+	buf.resize(K.cap * K.stride)
+	K.mm.buffer = buf
+	K.mm.visible_instance_count = n

@@ -52,7 +52,7 @@ func _place_curated() -> void:
 	if w != Vector3.INF:
 		first_wreck = {"x": w.x, "y": w.y, "z": w.z, "rot": 1.1, "skel": true, "kind": "wreck", "first": true}
 		_add(wrecks, first_wreck)
-		_add(chests, {"id": 2001, "x": w.x + cos(1.1) * 1.2, "y": G.ground_at(w.x + cos(1.1) * 1.2, w.z - sin(1.1) * 1.2), "z": w.z - sin(1.1) * 1.2, "big": true, "rot": 1.1})
+		_add(chests, {"id": 2001, "x": w.x + cos(1.1) * WRECK_GAP, "y": G.ground_at(w.x + cos(1.1) * WRECK_GAP, w.z - sin(1.1) * WRECK_GAP), "z": w.z - sin(1.1) * WRECK_GAP, "big": true, "rot": 1.1})
 		for k in [-5.0, -1.7, 1.7, 5.0]:
 			var cx: float = w.x + sin(1.1) * k
 			var cz: float = w.z + cos(1.1) * k
@@ -117,6 +117,48 @@ func relic_lead(P):
 	if best == null: return null
 	return [Vector3(best.x, best.y + 2, best.z), "Relic"]
 
+## a wreck's chest sits beside the hull (the hull is about 2.1 m across from its keel line)
+const WRECK_GAP := 3.7
+
+## make sure a chest isn't inside anything: the hull of a wreck, a big rock, a sea stack, a post...
+## It's pushed out sideways until it's clear, then set back down on the sea floor. Done when the
+## chest is first built near you (by then the rocks around it have been streamed in).
+func _unclip(c: Dictionary) -> void:
+	c.fixed = true
+	var r := .75 * (1.5 if c.big else 1.0)
+	for _pass in 8:
+		var cands: Array = G.cols_at(c.x, c.z)
+		if G.main and G.main.props:
+			var pr: Props = G.main.props
+			var X := floori(c.x / Props.CH)
+			var Z := floori(c.z / Props.CH)
+			for ki in pr.solid_kinds():
+				for dz in range(-1, 2):
+					for dx in range(-1, 2):
+						cands.append_array(pr._chunk(X + dx, Z + dz, ki)[1])
+		var moved := false
+		for col in cands:
+			if c.y >= float(col.top) - .15 or c.y + 1.0 < float(col.y0): continue # above it (on top) or below it
+			var d: float = G.col_dist(col, c.x, c.z) - r
+			if d >= 0: continue
+			var nx := 0.0
+			var nz := 0.0
+			if col.has("r"):
+				nx = c.x - col.x; nz = c.z - col.z
+			else:
+				var ddx: float = absf(c.x - col.x) - col.hx
+				var ddz: float = absf(c.z - col.z) - col.hz
+				if ddx > ddz: nx = signf(c.x - col.x)
+				else: nz = signf(c.z - col.z)
+			var l := Vector2(nx, nz).length()
+			if l < 1e-4:
+				nx = 1.0; nz = 0.0; l = 1.0
+			c.x += nx / l * (-d + .1)
+			c.z += nz / l * (-d + .1)
+			moved = true
+		if not moved: break
+		c.y = G.ground_at(c.x, c.z)
+
 func _place_sites() -> void:
 	_place_curated()
 	var rng := RandomNumberGenerator.new()
@@ -132,7 +174,7 @@ func _place_sites() -> void:
 		if p == Vector3.INF: continue
 		var w := {"x": p.x, "y": p.y, "z": p.z, "rot": rng.randf() * TAU, "skel": rng.randf() < .35, "kind": "wreck"}
 		_add(wrecks, w)
-		_add(chests, {"id": 1000 + i, "x": p.x + cos(w.rot) * 1.2, "y": G.ground_at(p.x + cos(w.rot) * 1.2, p.z - sin(w.rot) * 1.2), "z": p.z - sin(w.rot) * 1.2, "big": true, "rot": w.rot})
+		_add(chests, {"id": 1000 + i, "x": p.x + cos(w.rot) * WRECK_GAP, "y": G.ground_at(p.x + cos(w.rot) * WRECK_GAP, p.z - sin(w.rot) * WRECK_GAP), "z": p.z - sin(w.rot) * WRECK_GAP, "big": true, "rot": w.rot})
 		# the wreck's hull: a few round colliders along its length
 		for k in [-5.0, -1.7, 1.7, 5.0]:
 			var cx: float = p.x + sin(w.rot) * k
@@ -334,11 +376,16 @@ func _scan(P: Player) -> void:
 			s.node.queue_free()
 			s.erase("node")
 			built.erase(s)
+	var made := 0
 	for u in want:
 		var s: Dictionary = want[u]
 		if s.has("node"): continue
+		if made >= 4: break # (a few per scan: arriving somewhere new never builds dozens at once)
+		made += 1
 		match s.kind:
-			"chest": s.node = _chest_node(s)
+			"chest":
+				if not s.get("fixed", false) and not is_open(s): _unclip(s)
+				s.node = _chest_node(s)
 			"relic": s.node = _relic_node(s)
 			"wreck": s.node = _wreck_node(s)
 		add_child(s.node)
@@ -667,6 +714,35 @@ void fragment() {
 
 const CLAM_COLS := [Color("c9a9a6"), Color("b9b0c9"), Color("d8c7a5"), Color("a7b9b2"), Color("c7a3b8")]
 const GLOW_COLS := [Color(.2, 1, .9), Color(.35, .6, 1), Color(.75, .4, 1), Color(.3, 1, .5), Color(1, .4, .8)]
+## clams, pearls and glowing things on the sea floor, in 32 m cells around you. Each cell's contents
+## are worked out once and kept (it was 800 terrain lookups every time you crossed a cell edge)
+var cell_cache := {}
+func _cell(cx: int, cz: int) -> Array:
+	var key := Vector2i(cx, cz)
+	if cell_cache.has(key): return cell_cache[key]
+	var out: Array = []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = (cx * 73856093) ^ (cz * 19349663)
+	for k in 10:
+		var x := (cx + rng.randf()) * CC
+		var z := (cz + rng.randf()) * CC
+		var gy := G.ground_at(x, z)
+		var d := -gy
+		var roll := rng.randf()
+		var yaw := rng.randf() * TAU
+		var sc := .8 + rng.randf() * .7
+		var cr := rng.randi() % 5
+		if G.slope_at(x, z) > .9: continue
+		if k < 4 and d > 3 and d < 900:
+			out.append([0, Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * sc), Vector3(x, gy + .05, z)), CLAM_COLS[cr], "%d,%d,%d" % [cx, cz, k], roll < .08, Vector3(x, gy + .12, z) + Basis(Vector3.UP, yaw) * Vector3(0, 0, .02) * sc])
+		elif k >= 4 and d > 90:
+			var col: Color = GLOW_COLS[cr]
+			col.a = roll
+			out.append([1, Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * sc * (1.0 + minf(d / 2000, 1.5))), Vector3(x, gy - .05, z)), col])
+	if cell_cache.size() > 4000: cell_cache.clear()
+	cell_cache[key] = out
+	return out
+
 func _update_cells(P: Player) -> void:
 	var c := Vector2i(floori(P.x / CC), floori(P.z / CC))
 	if c == cell_c: return
@@ -677,32 +753,16 @@ func _update_cells(P: Player) -> void:
 	var R := 4
 	for i in range(-R, R + 1):
 		for j in range(-R, R + 1):
-			var cx := c.x + i
-			var cz := c.y + j
-			var rng := RandomNumberGenerator.new()
-			rng.seed = (cx * 73856093) ^ (cz * 19349663)
-			for k in 10:
-				var x := (cx + rng.randf()) * CC
-				var z := (cz + rng.randf()) * CC
-				var gy := G.ground_at(x, z)
-				var d := -gy
-				var roll := rng.randf()
-				var yaw := rng.randf() * TAU
-				var sc := .8 + rng.randf() * .7
-				var cr := rng.randi() % 5
-				if G.slope_at(x, z) > .9: continue
-				if k < 4 and d > 3 and d < 900 and absi(i) <= 3 and absi(j) <= 3 and ci < clam_mm.instance_count:
-					clam_mm.set_instance_transform(ci, Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * sc), Vector3(x, gy + .05, z)))
-					clam_mm.set_instance_color(ci, CLAM_COLS[cr])
+			for e in _cell(c.x + i, c.y + j):
+				if e[0] == 0:
+					if absi(i) > 3 or absi(j) > 3 or ci >= clam_mm.instance_count: continue
+					clam_mm.set_instance_transform(ci, e[1])
+					clam_mm.set_instance_color(ci, e[2])
 					ci += 1
-					var id := "%d,%d,%d" % [cx, cz, k]
-					if roll < .08 and not G.S.pearls.has(id):
-						pearls.append({"id": id, "p": Vector3(x, gy + .12, z) + Basis(Vector3.UP, yaw) * Vector3(0, 0, .02) * sc})
-				elif k >= 4 and d > 90 and gi < glow_mm.instance_count:
-					var col: Color = GLOW_COLS[cr]
-					col.a = roll
-					glow_mm.set_instance_transform(gi, Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * sc * (1.0 + minf(d / 2000, 1.5))), Vector3(x, gy - .05, z)))
-					glow_mm.set_instance_color(gi, col)
+					if e[4] and not G.S.pearls.has(e[3]): pearls.append({"id": e[3], "p": e[5]})
+				elif gi < glow_mm.instance_count:
+					glow_mm.set_instance_transform(gi, e[1])
+					glow_mm.set_instance_color(gi, e[2])
 					gi += 1
 	clam_mm.visible_instance_count = ci
 	glow_mm.visible_instance_count = gi

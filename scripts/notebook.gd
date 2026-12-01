@@ -42,7 +42,7 @@ static func leads(P, skip_kind: String) -> Array:
 		if ch and _dist(P, ch[0].x, ch[0].z) < 300:
 			c.append([_dist(P, ch[0].x, ch[0].z), {"t": "Treasure chest nearby", "sub": "%s away" % _far(_dist(P, ch[0].x, ch[0].z)), "target": ch, "kind": "lead"}])
 	if sx and sx.lookout != Vector3.INF and not S.chests.has(2002) and not S.chests.has(2002.0) and S.jet:
-		c.append([_dist(P, sx.lookout.x, sx.lookout.z) * .8, {"t": "A chest on top of Lookout Rock", "sub": "Jump, then hold V to fly up", "target": [sx.lookout + Vector3(0, 3, 0), "Lookout Rock"], "kind": "lead"}])
+		c.append([_dist(P, sx.lookout.x, sx.lookout.z) * .8, {"t": "A chest on top of Lookout Rock", "sub": "Jump, then press and hold Space again", "target": [sx.lookout + Vector3(0, 3, 0), "Lookout Rock"], "kind": "lead"}])
 	if G.rides and skip_kind != "zip" and int(S.get("zipRides", 0)) == 0:
 		var z = G.rides.nearest_start(P, "zip")
 		if z: c.append([_dist(P, z[0].x, z[0].z) * .5, {"t": "Ride the new zip line", "sub": "The fast way down", "target": z, "kind": "lead"}])

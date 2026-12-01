@@ -17,9 +17,8 @@ The project uses the **Compatibility** renderer (OpenGL 3), so it runs on almost
 | --- | --- |
 | W A S D | Move and swim |
 | Shift | Sprint |
-| Space | Jump (let go early for a short hop), double-jump, swim up. After your last jump: dive |
-| V | Hold in the air to fly the Heli-brella |
-| E | Hold to pump; pour at the depot; change station at the radio; sit in a beach chair; talk to visitors |
+| Space | Jump (let go early for a short hop), double-jump, swim up. Press it again in the air and hold to fly the Heli-brella |
+| E | In the air: dive (belly-slide when you land). Hold to pump; pour at the depot; change station at the radio; sit in a beach chair; talk to visitors |
 | R | Aqua Jet under water (Explorer gear) |
 | T | Treasure Sonar ping (Explorer gear) |
 | C | Crouch, swim down |

@@ -39,9 +39,43 @@ func _ready() -> void:
 	mat.water = w
 	_build_trolley()
 	var t0 := Time.get_ticks_msec()
-	_plan_zips()
-	_plan_slides()
-	print("rides: %d towers, %d slides planned in %d ms" % [towers.size(), slides.size(), Time.get_ticks_msec() - t0])
+	if not _load_plan():
+		_plan_zips()
+		_plan_slides()
+		_save_plan()
+	print("rides: %d towers, %d slides ready in %d ms" % [towers.size(), slides.size(), Time.get_ticks_msec() - t0])
+
+## the plan only depends on the baked world, so it's worked out once and kept (it took half a second
+## at every start); bump PLAN_VER when the planning code changes
+const PLAN_VER := 3
+const PLAN_PATH := "user://rides_plan.json"
+func _save_plan() -> void:
+	var o := {"ver": PLAN_VER, "towers": towers.map(func(v): return [v.x, v.y, v.z]), "h": tower_h,
+		"segs": segs.map(func(sg): return [sg.a, sg.b, [sg.A.x, sg.A.y, sg.A.z], [sg.B.x, sg.B.y, sg.B.z], sg.lift]),
+		"slides": slides.map(func(sl): return Array(sl.pts).map(func(v): return [v.x, v.y, v.z]))}
+	var f := FileAccess.open(PLAN_PATH, FileAccess.WRITE)
+	if f: f.store_string(JSON.stringify(o))
+
+func _load_plan() -> bool:
+	if not FileAccess.file_exists(PLAN_PATH): return false
+	var o = JSON.parse_string(FileAccess.get_file_as_string(PLAN_PATH))
+	if typeof(o) != TYPE_DICTIONARY or int(o.get("ver", 0)) != PLAN_VER: return false
+	towers = []
+	for v in o.towers: towers.append(Vector3(v[0], v[1], v[2]))
+	tower_h = o.h
+	segs = []
+	for e in o.segs:
+		var A := Vector3(e[2][0], e[2][1], e[2][2])
+		var B := Vector3(e[3][0], e[3][1], e[3][2])
+		segs.append({"a": int(e[0]), "b": int(e[1]), "A": A, "B": B, "len": A.distance_to(B), "sag": A.distance_to(B) * .012, "lift": bool(e[4]), "built": false})
+	slides = []
+	for pl in o.slides:
+		var pts := PackedVector3Array()
+		for v in pl: pts.append(Vector3(v[0], v[1], v[2]))
+		var cum := PackedFloat32Array([0.0])
+		for i in range(1, pts.size()): cum.append(cum[i - 1] + pts[i].distance_to(pts[i - 1]))
+		slides.append({"pts": pts, "cum": cum, "len": cum[cum.size() - 1], "built": false})
+	return true
 
 func _build_trolley() -> void:
 	trolley = Node3D.new()
@@ -256,16 +290,23 @@ func update(dt: float, P) -> void:
 	if _t <= 0:
 		_t = 1.0
 		var new_any := false
+		# (one new route per second at most, so a whole chapter's worth never lands in one frame)
+		var built_one := false
 		if usable("zip"):
 			for s in segs:
 				if not s.built and _start_dry(towers[s.a]):
 					_build_seg(s)
-					new_any = new_any or s.a > 0
-		if usable("slide"):
+					new_any = s.a > 0
+					built_one = true
+					_t = .25
+					break
+		if usable("slide") and not built_one:
 			for s in slides:
 				if not s.built and _start_dry(s.pts[0]):
 					_build_slide(s)
 					new_any = true
+					_t = .25
+					break
 		if new_any and P: G.popup("New route open: check the map for orange towers and chutes")
 	_animate_cables(dt)
 

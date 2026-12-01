@@ -213,8 +213,35 @@ var _nsc_key := ""
 var _nsc := -1
 func nearest_sea_cell() -> int:
 	if G.sea == null: return -1
-	var key := str(G.sea.slot) + "|" + str(snappedf(G.sea.L, .25))
+	var key := str(G.sea.slot) + "|" + str(snappedf(G.sea.L, 1.0))
 	if key == _nsc_key and _nsc >= 0 and G.is_wet(_nsc): return _nsc
+	# the sea only ever recedes, so the nearest wet cell can't be closer than last time: start the
+	# ring search just inside last time's distance instead of at the depot (it was searching tens of
+	# thousands of cells every second once the sea was far away)
+	# first look close to last time's answer: the shore moves a little at a time, so it's almost
+	# always within a few cells of where it was (a full search only if that finds nothing)
+	if _nsc >= 0:
+		var pi := _nsc % G.GN
+		var pj := _nsc / G.GN
+		var dpl := dump_point()
+		var lb := -1
+		var lbd := 1e18
+		for j in range(maxi(0, pj - 8), mini(G.GN, pj + 9)):
+			for i in range(maxi(0, pi - 8), mini(G.GN, pi + 9)):
+				var k: int = j * G.GN + i
+				if G.lake_owner[k] == G.sea.slot and G.is_wet(k):
+					var d := pow(G.vX(k) - dpl.x, 2) + pow(G.vZ(k) - dpl.y, 2)
+					if d < lbd:
+						lbd = d
+						lb = k
+		if lb >= 0:
+			_nsc_key = key
+			_nsc = lb
+			return lb
+	var r0 := 0
+	if _nsc >= 0:
+		var dp0 := dump_point()
+		r0 = maxi(0, floori(Vector2(G.vX(_nsc) - dp0.x, G.vZ(_nsc) - dp0.y).length() / G.CELL / 1.42) - 2)
 	_nsc_key = key
 	var dp := dump_point()
 	var ci := clampi(roundi((dp.x + G.HALF) / G.CELL), 0, G.GN - 1)
@@ -222,7 +249,7 @@ func nearest_sea_cell() -> int:
 	var slot: int = G.sea.slot
 	var best := -1
 	var bd := 1e18
-	for r in G.GN:
+	for r in range(r0, G.GN):
 		# a ring r cells out can't hold anything closer than (r - 1) cells
 		if best >= 0 and pow((r - 1) * G.CELL, 2) > bd: break
 		for j in range(cj - r, cj + r + 1):
@@ -279,12 +306,14 @@ func _tube(pts: PackedVector3Array, r: float, seg := 8) -> ArrayMesh:
 
 func update_machines() -> void:
 	var S: Dictionary = G.S
+	var tq := Time.get_ticks_usec()
 	var tc := nearest_sea_cell()
+	if G.main and G.main._prof_on: G.main._frame_parts["nearest_sea"] = Time.get_ticks_usec() - tq
 	pipe_target = tc
 	var tiers := 0
 	for k in range(1, 5):
 		if S.own[k] > 0: tiers += 1
-	var pk := str(tc) + "|" + str(tiers) + "|" + str(roundi(G.sea.L * 2) if G.sea else 0)
+	var pk := str(tc) + "|" + str(tiers) + "|" + str(roundi(G.sea.L / 3.0) if G.sea else 0) # (a new pipe only every few metres of sea level: it was being rebuilt every second)
 	if pk != pipe_key:
 		pipe_key = pk
 		if pipe:

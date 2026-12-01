@@ -454,15 +454,27 @@ func _unhandled_input(e: InputEvent) -> void:
 # ---------------------------------------------------------------- the frame
 var prof := {}
 var _prof_on := false
+var _frame_parts := {}
+## (with --prof: any frame whose game code takes over 12 ms is printed, with where the time went)
+func _spike_check(t_start: int) -> void:
+	if not _prof_on: return
+	var tot := Time.get_ticks_usec() - t_start
+	if tot > 12000:
+		var parts: Array = _frame_parts.keys().filter(func(k): return _frame_parts[k] > 1500)
+		parts.sort_custom(func(a, b): return _frame_parts[a] > _frame_parts[b])
+		print("SPIKE %.1f ms at t=%.1f: %s" % [tot / 1000.0, G.time, ", ".join(parts.map(func(k): return "%s %.1f" % [k, _frame_parts[k] / 1000.0]))])
+	_frame_parts.clear()
 func _pt(k: String, t0: int) -> int:
 	var t := Time.get_ticks_usec()
 	if _prof_on:
 		prof[k] = maxf(prof.get(k, 0.0), t - t0)
+		_frame_parts[k] = t - t0
 	return t
 
 func _process(delta: float) -> void:
 	var dt := minf(.05, delta)
 	var tp := Time.get_ticks_usec()
+	var t_frame0 := tp
 	if _prof_on: prof["frame"] = maxf(prof.get("frame", 0.0), delta * 1e6)
 	# a true pause: no play time, no machines, no events, no sun moving (the waves still lap)
 	var sim := not ui.paused
@@ -484,8 +496,11 @@ func _process(delta: float) -> void:
 		# once the ocean itself is gone, tiny leftover puddles dry up by themselves (still counted);
 		# the real trapped lakes are yours to clear with the pump or field pumps
 		if G.sea == null and not G.lakes.is_empty():
+			var n := 0
 			for lk in G.lakes.duplicate():
-				if lk.vol < G.A * 20: G.credit(G.clear_lake(lk))
+				if lk.vol < G.A * 20 and n < 2:
+					G.credit(G.clear_lake(lk))
+					n += 1
 		if G.lakes.is_empty() and not G.S.get("dry", false):
 			# the Earth is dry: the button at the bottom of the trench lights up. The ledger has already
 			# reached the total (only a floating-point crumb is tidied up here, never a jump)
@@ -510,7 +525,9 @@ func _process(delta: float) -> void:
 	t_mach += dt
 	if t_mach > 1:
 		t_mach = 0
+		var tq := Time.get_ticks_usec()
 		depot.update_machines()
+		_pt("update_machines", tq)
 		depot.sync_pumps()
 	tp = _pt("machines", tp)
 	tp = _pt("lakes+tex", tp)
@@ -528,15 +545,20 @@ func _process(delta: float) -> void:
 	world.update_patch(P.x, P.z)
 	tp = _pt("props", tp)
 	depot.animate(dt)
+	tp = _pt("depot", tp)
 	if G.state == "play" and sim:
 		Regions.update(dt, P)
+		tp = _pt("regions", tp)
 		Chapters.update(dt)
 		G.rides.update(dt, P)
+		tp = _pt("chapters+rides", tp)
 		fun.update(dt, P)
 		drops.update(dt, P)
+		tp = _pt("fun+drops", tp)
 		events.update(dt, P)
+		tp = _pt("events", tp)
 		G.sea_extras.update(dt, P)
-	tp = _pt("depot", tp)
+		tp = _pt("sea", tp)
 	_camera(dt)
 	var cp := cam.global_position
 	var ck := G.vAt(cp.x, cp.z)
@@ -557,8 +579,9 @@ func _process(delta: float) -> void:
 		ui.hud_update(P, cam)
 		ui.update_menu()
 	ui.tick(dt, uw, depth_below)
-	if warm_frames > 0: _warmup_frame()
 	tp = _pt("ui", tp)
+	if warm_frames > 0: _warmup_frame()
+	_spike_check(t_frame0)
 	_shots()
 
 func _camera(dt: float) -> void:

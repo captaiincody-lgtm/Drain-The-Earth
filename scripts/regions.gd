@@ -119,9 +119,15 @@ static func survey(k: String, quiet := false) -> void:
 	var small := list.size() - big
 	G.popup("Surveyed: %s · %s" % [r.n, ("%d lake%s to clear" % [big, "" if big == 1 else "s"]) if big else "the puddles dried up"] + (" (%d puddle%s drained)" % [small, "" if small == 1 else "s"] if small and big else ""))
 
+## (a couple at a time: each one that goes reshapes the lake map, so doing dozens in one frame
+## made a hitch; the rest follow over the next few updates)
 static func _finish_residuals(list: Array) -> void:
+	var n := 0
 	for lk in list:
-		if lk.vol < G.A * RESIDUAL and G.lakes.has(lk): G.credit(G.clear_lake(lk))
+		if n >= 2: return
+		if lk.vol < G.A * RESIDUAL and G.lakes.has(lk):
+			G.credit(G.clear_lake(lk))
+			n += 1
 
 static func _cleared(k: String, r: Dictionary) -> void:
 	if not r.sv: # finished by the receding sea or by hand before you ever surveyed it

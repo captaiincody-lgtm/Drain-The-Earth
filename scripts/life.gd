@@ -140,6 +140,7 @@ func update(dt0: float) -> void:
 	frame += 1
 	spawn_budget = 6 if p_swim else 4
 	fish_cd -= dt0
+	var t_budget := Time.get_ticks_usec()
 	for sp in kinds:
 		var buf := PackedFloat32Array()
 		var colr: float = sp.get("col", 0.0)
@@ -150,11 +151,14 @@ func update(dt0: float) -> void:
 			# creatures far from you move in bigger, less frequent steps (they're small on screen)
 			var d2: float = pow(c.x - cx, 2) + pow(c.z - cz, 2)
 			var dt := dt0
-			if d2 > 70 * 70 and not c.dead and c.has("row"):
-				if (c.i + frame) % 3 != 0:
+			# (step thinning: within 30 m every frame, then every 2nd, 4th, 6th frame further out;
+			# and if this frame's budget is spent, everyone not right beside you waits a frame)
+			if not c.dead and c.has("row") and d2 > 30 * 30:
+				var every := 2 if d2 < 60 * 60 else (4 if d2 < 110 * 110 else 6)
+				if (c.i + frame) % every != 0 or Time.get_ticks_usec() - t_budget > 2500:
 					buf.append_array(c.row)
 					continue
-				dt = dt0 * 3
+				dt = dt0 * every
 			if c.dead or d2 > (130 * 130 if p_swim else 230 * 230) or (p_swim and not c.dead and absf(c.y - cy) > 120 and c.has("row")):
 				if c.dead and c.t > 0: c.t -= dt
 				elif spawn_budget > 0:

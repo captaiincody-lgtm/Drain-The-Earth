@@ -475,7 +475,7 @@ func hud_update(P: Player, cam: Camera3D) -> void:
 	jrow.visible = S.jet > 0
 	if S.jet:
 		set_bar(fbar, P.fuel / G.j_fuel_max())
-		ftext.text = "Heli-brella ready · jump, then hold V" if P.fuel >= G.j_fuel_max() - .01 else ("Heli-brella %.1f s" % P.fuel if P.jetting else "Heli-brella recharging")
+		ftext.text = "Heli-brella ready · jump, then press and hold Space" if P.fuel >= G.j_fuel_max() - .01 else ("Heli-brella %.1f s" % P.fuel if P.jetting else "Heli-brella recharging")
 	var si2 := G.stage_idx()
 	dtext.text = "Depot: %s · %d%% full" % [G.STAGES[si2][1], floori(clampf(S.D / G.STAGES[si2][0], 0, 1) * 100)]
 	ptext.text = "Field pumps placed: %d / %d" % [S.pumps.size(), S.fp] if S.fp else ""
@@ -1069,7 +1069,7 @@ func _rec_items() -> Array:
 		out.append({"cat": "Productivity · " + String(s.who), "n": String(s.n), "c": float(s.c), "gems": false, "line": String(s.line), "do": func(): _rec_buy(b, float(s.c))})
 	# getting around: the Heli-brella first, then the cheapest movement upgrade
 	var mv = null
-	if not S.jet: mv = {"cat": "Getting around · you", "n": "Heli-brella", "c": G.JETPACK_COST, "gems": false, "line": "Jump, then hold V to fly", "do": func(): _buy_jet()}
+	if not S.jet: mv = {"cat": "Getting around · you", "n": "Heli-brella", "c": G.JETPACK_COST, "gems": false, "line": "Jump, then press and hold Space again to fly", "do": func(): _buy_jet()}
 	else:
 		var best = null
 		for u in G.ROBOT_UP + G.JET_UP:
@@ -1159,7 +1159,7 @@ func _tab_tools() -> Control:
 		body = [h3("Back tanks"), intro_p("The tank on your back. Bigger tanks carry more water per trip."), grid(line_cards(G.TANKS, S.tank, S.tankMax, "tank", func(c): return "Holds %s." % G.vol(c.cap), func(i): return "With its parts: " + G.vol(G.cap_of(i))))]
 	else:
 		var b = "Owned" if S.jet else buy_btn(G.JETPACK_COST, func(): _buy_jet())
-		body = [h3("Heli-brella"), intro_p("An umbrella with a motor in it. Jump, then hold V: you hold it up and it spins like a helicopter. It runs on a battery that recharges on the ground or while you climb."), grid([card("Heli-brella", "Hold V in the air to fly. Upgrade its rotor, steering, battery and charger in Tools Upgrades.", {"eff": "%.1f s of flight" % G.j_fuel_max() if S.jet else "", "btn": b, "cls": "hi" if S.jet else ""})])]
+		body = [h3("Heli-brella"), intro_p("An umbrella with a motor in it. Jump, then press Space again and hold it: you hold it up and it spins like a helicopter. It runs on a battery that recharges on the ground or while you climb."), grid([card("Heli-brella", "Hold V in the air to fly. Upgrade its rotor, steering, battery and charger in Tools Upgrades.", {"eff": "%.1f s of flight" % G.j_fuel_max() if S.jet else "", "btn": b, "cls": "hi" if S.jet else ""})])]
 	return side_layout(cats, cat, func(k): S.toolCat = k; render_menu(), body)
 
 func _tab_upgrades() -> Control:
@@ -1209,7 +1209,7 @@ func _tab_robot() -> Control:
 	for c in ROBOT_CATS:
 		var L: Array = G.ROBOT_UP.filter(func(u): return u.k in c[2])
 		cats.append({"k": c[0], "label": c[1], "sub": " · ".join(L.map(func(u): return u.n)), "min": min_cost(L)})
-	var intro: String = {"move": "Shift sprints. C crouches.", "tricks": "Jump, then press Space again in the air to dive (after a double jump, if you have it). Land it to belly-slide downhill. Or cannonball into the sea from up high.", "water": "Space swims up, C swims down.", "climb": "Walk into a cliff to climb it. Space wall-jumps.", "loot": "Treasure on dry land comes to you."}[rc[0]]
+	var intro: String = {"move": "Shift sprints. C crouches.", "tricks": "Jump, then press E in the air to dive. Land it to belly-slide downhill. Or cannonball into the sea from up high.", "water": "Space swims up, C swims down.", "climb": "Walk into a cliff to climb it. Space wall-jumps.", "loot": "Treasure on dry land comes to you."}[rc[0]]
 	return side_layout(cats, rc[0], func(k): S.robCat = k; render_menu(), [h3(rc[1]), intro_p(intro), grid(upg_cards(list))])
 
 func _tab_machines(body: VBoxContainer) -> void:
@@ -1599,7 +1599,7 @@ func _tab_settings(body: VBoxContainer) -> void:
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(right)
 	right.add_child(h3("Controls"))
-	right.add_child(keys_grid([["W A S D", "Move"], ["Shift", "Sprint (on land and in water)"], ["Space", "Jump · again in the air to double-jump · swim up"], ["Hold V in the air", "Fly with the Heli-brella (once you own it)"], ["Walk into a cliff", "Climb · Space wall-jumps"], ["Space after your last jump", "Dive (belly-slide on landing)"], ["C", "Crouch · swim down in water"], ["Hold E", "Pump water · pour at the depot · radio"], ["F", "Field pump"], ["Q", "Pocket Portal"], ["R", "Aqua Jet (under water)"], ["T", "Treasure Sonar ping"], ["E at a tower · G", "Zip down · winch back up"], ["E at the boat · B", "Drive the Speed Boat · call it over"], ["N", "Pin a Field Notebook entry"], ["Tab", "Workshop"], ["Esc", "Pause · settings · save · quit"], ["M", "Music on/off"], ["Drag  Scroll", "Camera"]]))
+	right.add_child(keys_grid([["W A S D", "Move"], ["Shift", "Sprint (on land and in water)"], ["Space", "Jump · again in the air to double-jump · swim up"], ["Space, then hold Space", "Fly with the Heli-brella (once you own it)"], ["E in the air", "Dive (belly-slide on landing)"], ["Walk into a cliff", "Climb · Space wall-jumps"], ["C", "Crouch · swim down in water"], ["Hold E", "Pump water · pour at the depot · radio"], ["F", "Field pump"], ["Q", "Pocket Portal"], ["R", "Aqua Jet (under water)"], ["T", "Treasure Sonar ping"], ["E at a tower · G", "Zip down · winch back up"], ["E at the boat · B", "Drive the Speed Boat · call it over"], ["N", "Pin a Field Notebook entry"], ["Tab", "Workshop"], ["Esc", "Pause · settings · save · quit"], ["M", "Music on/off"], ["Drag  Scroll", "Camera"]]))
 
 func _check(text: String, on: bool, cb: Callable) -> CheckBox:
 	var c := CheckBox.new()
@@ -1687,7 +1687,7 @@ func _buy_jet() -> void:
 	if not _pay(G.JETPACK_COST): return
 	G.S.jet = 1
 	G.player.fuel = G.j_fuel_max()
-	say("Heli-brella! Jump, then hold V to fly.", 5)
+	say("Heli-brella! Jump, then press Space again and hold it to fly.", 5)
 	_done_buy()
 
 func _buy_part(line: String, i: int, k: String, cost: float) -> void:
