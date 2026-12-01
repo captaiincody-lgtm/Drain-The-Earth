@@ -49,6 +49,14 @@ Walk into a cliff to climb it.
 - **Cannonball Scoop** (Workshop › Robot › Tricks): land in the water hard enough and the splash fills your tank.
 - **Hats and trails** (Workshop › Customize): party hat, flower crown, captain's hat, propeller beanie, royal crown; sparkle, bubble and rainbow trails.
 
+## The look
+
+Soft toon: lit materials use Godot's toon diffuse and specular (soft because they're rough) with a
+rim light, and opaque ones get an inverted-hull outline as a second pass (`scripts/toon.gd`,
+`shaders/outline.gdshader`; the robot's is thicker). The environment adds a little saturation,
+contrast and bloom. The beach sand has wind ripples, grains, shells and a wet band at the waterline
+(`shaders/terrain.gdshader`).
+
 ## How it's put together
 
 | Path | What it is |

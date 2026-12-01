@@ -1,7 +1,7 @@
 // Palm trees with texture: the trunk gets ring scars, overlapping scales and woody grain, darker at
 // the base; the fronds get leaflet grooves, a pale midrib glow, sun-bleached tips and per-tree colour.
 shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_disabled, diffuse_toon, specular_toon;
 uniform float mode = 0.0; // 0 trunk, 1 fronds
 uniform vec4 albedo : source_color = vec4(1.0);
 uniform float amt = 0.0;

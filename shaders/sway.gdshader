@@ -1,6 +1,6 @@
 // Plants that sway in the current (kelp, sea fans, grass, palm fronds, anemones, tube worms).
 shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_disabled, diffuse_toon, specular_toon;
 uniform float amt = 0.05;
 uniform float stiff = 1.0;
 uniform vec4 albedo : source_color = vec4(1.0);

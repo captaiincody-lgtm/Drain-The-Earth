@@ -87,6 +87,10 @@ func _ready() -> void:
 	add_child(cam)
 	ui = UI.new()
 	add_child(ui)
+	# the soft toon look: toon shading on every lit material (now and as things are added) and outlines
+	Toon.tree(self)
+	get_tree().node_added.connect(func(n): if n is GeometryInstance3D: _toon_later.call_deferred(n))
+	robot.pop()
 	_boot()
 	print("ready in %d ms" % (Time.get_ticks_msec() - t0))
 	_test_args()
@@ -103,6 +107,7 @@ func _palm_material(node: MultiMeshInstance3D, mt: int) -> void:
 	if prog.begins_with("sway:"):
 		sm.set_shader_parameter("amt", float(prog.split(":")[1]))
 		sm.set_shader_parameter("stiff", float(prog.split(":")[2]))
+	if not prog.begins_with("sway:"): sm.next_pass = Toon.outline_mat(false) # outline the trunks
 	node.material_override = sm
 
 func _clear_beach(node: MultiMeshInstance3D, gone: Dictionary) -> void:
@@ -193,6 +198,9 @@ func _dbg(e: String):
 	var ex := Expression.new()
 	ex.parse(e, ["G", "events", "P"])
 	return ex.execute([G, events, G.player], self)
+
+func _toon_later(n: Node) -> void:
+	if is_instance_valid(n): Toon.node(n)
 
 func _boot() -> void:
 	var saved := G.load_game()

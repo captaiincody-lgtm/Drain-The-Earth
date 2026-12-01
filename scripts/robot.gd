@@ -155,6 +155,24 @@ func _refine_arms() -> void:
 		arm.add_child(cuff)
 		for m in [cup, rim, upper, elbow, fore, guard, cuff]: (m as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
+## make him pop: a slightly bigger head, a stronger rim of light, and a punchier orange
+func pop() -> void:
+	part("head").scale = Vector3.ONE * 1.08
+	var seen := {}
+	for g in find_children("*", "MeshInstance3D", true, false):
+		var m = (g as MeshInstance3D).material_override
+		if m is StandardMaterial3D and not seen.has(m):
+			seen[m] = true
+			var s := m as StandardMaterial3D
+			if s.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED: continue
+			s.next_pass = Toon.outline_mat(true)
+			s.rim_enabled = true
+			s.rim = .75
+			s.rim_tint = .2
+			var c := s.albedo_color
+			if c.r > .6 and c.g < .6 and c.b < .4: # the orange body panels
+				s.albedo_color = Color.from_hsv(c.h, minf(1, c.s * 1.12), minf(1, c.v * 1.06))
+
 func _build_lamps() -> void:
 	lamp_bulb = StandardMaterial3D.new()
 	lamp_bulb.albedo_color = Color("3a4048")
