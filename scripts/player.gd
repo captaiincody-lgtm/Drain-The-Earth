@@ -37,6 +37,8 @@ var airT := 0.0
 var jump_buf := 0.0
 var e_tap := false
 var reach_pt := Vector3.ZERO
+var src_pt := Vector3.ZERO # where the water visibly lifts out of the sea: wanders 0.5–2 m in front of you
+var src_d := 1.0
 var scoop_tick := 0.0
 var yaw := 0.0 # camera yaw (movement is camera-relative)
 
@@ -143,6 +145,16 @@ func _cannonball(impact: float) -> void:
 		var a := rnd() * TAU
 		emit(Vector3(x, y + .5, z), Vector3(cos(a) * 3, 3 + rnd() * 4, sin(a) * 3), .9, .22, Fx.WATER, -14, .5)
 
+var dive_pending := -1.0
+func _dive(hs0: float) -> void:
+	if dive or onG or swim or climb or slide: return
+	dive = true
+	var sp = maxf(hs0, G.base_speed()) * (1.25 + .2 * G.S.jets) + 3
+	vx = sin(face) * sp; vz = cos(face) * sp
+	vy = maxf(vy, 3)
+	AN().sqV += 3
+	G.sfx.play("dive")
+
 func feet_prints() -> void:
 	if G.depot.on_boardwalk(x, z): return
 	for s2 in [-1, 1]:
@@ -215,22 +227,22 @@ func update(dt: float) -> void:
 	coy = .12 if onG and not steep else maxf(0, coy - dt)
 	dashCD = maxf(0, dashCD - dt); dashT = maxf(0, dashT - dt); climbCD = maxf(0, climbCD - dt)
 	airT = 0.0 if onG or swim or climb else airT + dt
-	# ---- E taps: the radio, or a dive while airborne ----
+	# ---- E taps: the radio ----
 	var tapE := e_tap
 	e_tap = false
 	if tapE and not busy and G.depot.near_radio(self):
 		G.sfx.next_song()
 		G.sfx.play("click")
 		G.depot.radio_spin += 1.2
-	elif tapE and not busy and not onG and not swim and not dive and not slide and not climb:
-		dive = true
-		var sp = maxf(hs0, G.base_speed()) * (1.25 + .2 * S.jets) + 3
-		vx = sin(face) * sp; vz = cos(face) * sp
-		vy = maxf(vy, 3)
-		AN.sqV += 3
-		G.sfx.play("dive")
+	# a Space press waiting to see if it's a tap (dive) or a hold (Heli-brella)
+	if dive_pending > 0:
+		dive_pending -= dt
+		if onG or swim or climb or slide: dive_pending = -1.0
+		elif not G.key(KEY_SPACE):
+			dive_pending = -1.0
+			_dive(hs0)
 	# ---- Heli-brella: hold Space in the air ----
-	jetting = bool(S.jet) and G.key(KEY_SPACE) and not busy and not onG and not swim and not climb and not dive and not slide and fuel > 0 and (airT > .22 or vy < -1)
+	jetting = bool(S.jet) and dive_pending <= 0 and G.key(KEY_SPACE) and not busy and not onG and not swim and not climb and not dive and not slide and fuel > 0 and (airT > .22 or vy < -1)
 	if jetting:
 		fuel = maxf(0, fuel - dt)
 		jetIdle = 0
@@ -361,6 +373,12 @@ func update(dt: float) -> void:
 				AN.flip = 1
 				G.sfx.play("flip")
 				for i in 14: emit(Vector3(x, y + .3, z), Vector3((rnd() - .5) * 4, -1 - rnd() * 2, (rnd() - .5) * 4), .5, .18, Fx.FOAM, -2, 2)
+			elif not climb and not swim:
+				# after the last jump, Space dives (Mario Sunshine style). With the Heli-brella, a tap dives
+				# and holding Space flies, so the dive waits a moment to see which it is.
+				jump_buf = 0
+				if S.jet and fuel > 0: dive_pending = .16
+				else: _dive(hs0)
 	if jetting:
 		AN.jetSnd -= dt
 		if AN.jetSnd <= 0:
@@ -527,11 +545,6 @@ func update(dt: float) -> void:
 	var keyE := G.key(KEY_E)
 	if dump > 0:
 		dump -= dt
-		var pr: Vector3 = G.depot.pour_point()
-		var hp: Vector3 = G.robot.hand_pos()
-		for i in 4:
-			var tt := .45
-			emit(hp, Vector3((pr.x - hp.x) / tt + (rnd() - .5) * .6, (pr.y - hp.y) / tt + tt * 13, (pr.z - hp.z) / tt + (rnd() - .5) * .6), tt + .05, .16, Fx.WATER, -26, 0)
 		if dump <= 0: finish_dump()
 	elif S.carry > 0 and near and not slide and not dive and not climb and not G.depot.near_radio(self) and ((keyE and not G.menu_open) or S.drain):
 		start_dump(not keyE and S.drain)
@@ -539,6 +552,17 @@ func update(dt: float) -> void:
 	if scoop:
 		var amt := minf(G.cap() - S.carry, G.fill_rate() * dt)
 		S.carry += G.take_liters(lk, amt)
+		# Lucky Gulp: now and then ten seconds of water at once; what doesn't fit goes to the depot
+		if randf() < G.crit_chance() * dt:
+			var gulp := G.take_liters(lk, G.fill_rate() * 10)
+			S.carry += gulp
+			G.popup("Lucky gulp! +" + G.vol(gulp))
+			G.fx.big_splash(src_pt, 6)
+			G.add_splash(src_pt.x, src_pt.z, .7)
+			if S.carry > G.cap():
+				var extra: float = S.carry - G.cap()
+				S.carry = G.cap()
+				G.overflow(extra)
 		if G.cap() - S.carry < G.cap() * .004:
 			S.carry = G.cap(); scoop = false
 			AN.happy = 1
@@ -547,12 +571,27 @@ func update(dt: float) -> void:
 		if scoop_tick <= 0:
 			scoop_tick = .11
 			G.sfx.play("scoop")
-		# water drawn up into the intake
+		# the water lifts out of the sea a little way in front of you (not at your feet)
+		var want := .5 + 1.5 * (.5 + .5 * sin(G.time * .8) * cos(G.time * .37))
+		var best := 0.0
+		var found := false
+		var dd := want
+		for qi in 5: # the wandering distance if there's water there, else the nearest spot that has some
+			var cand = [want, 2.0, 1.4, 1.0, .5][qi]
+			var sw := G.surface_at(x + sin(face) * cand, z + cos(face) * cand)
+			if sw.size() and sw[0] > G.ground_at(x + sin(face) * cand, z + cos(face) * cand) + .05:
+				dd = cand
+				best = sw[0]
+				found = true
+				break
+		src_d = G.damp(src_d, dd, 4, dt)
+		var tgt := Vector3(x + sin(face) * src_d, best, z + cos(face) * src_d) if found else reach_pt
+		src_pt = tgt if src_pt == Vector3.ZERO or src_pt.distance_to(tgt) > 4 else src_pt.lerp(tgt, 1 - exp(-10 * dt))
 		var hp: Vector3 = G.robot.hand_pos()
 		for i in (3 if S.arm else 2):
-			var sx := reach_pt.x + (rnd() - .5) * .6
-			var sz := reach_pt.z + (rnd() - .5) * .6
-			var sy := maxf(reach_pt.y, G.ground_at(sx, sz)) + .05
+			var sx := src_pt.x + (rnd() - .5) * .6
+			var sz := src_pt.z + (rnd() - .5) * .6
+			var sy := maxf(src_pt.y, G.ground_at(sx, sz)) + .05
 			var tt := .22 + rnd() * .12
 			emit(Vector3(sx, sy, sz), Vector3((hp.x - sx) / tt, (hp.y - sy) / tt, (hp.z - sz) / tt), tt, .13, Fx.FOAM if rnd() < .4 else Fx.WATER, 0, 0)
 	if S.portal and G.key(KEY_Q) and not G.menu_open and S.carry > 0 and dump <= 0:

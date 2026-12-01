@@ -104,7 +104,11 @@ func _mk(rows: Array, keys: Array) -> Array:
 var ARMS := _mk([["Cupped Hand", .05, 0, "A hand, cupped. Honest work."], ["Squeeze Bulb", .25, 10, "A rubber bulb. Squish, slurp."], ["Crank Pump", 1.5, 25, "Turn the handle. Feel the burn."], ["Bilge Pump", 12, 400, "Proper marine hardware."], ["Fire Nozzle", 120, 6000, "A fire hose, running backwards."], ["Turbine Intake", 3000, 2e5, "A jet-engine fan pointed at the sea."], ["Vortex Nozzle", 1e5, 1e7, "Makes a little whirlpool, then drinks it."], ["Hydro-Vac", 1e7, 2e9, "Industrial vacuum. Very loud."], ["Gravity Gauntlet", 1e11, 1e13, "Bends the water toward you."]], ["n", "r", "c", "d"])
 ## back tanks: how much you carry (liters)
 var TANKS := _mk([["Water Bottle", .5, 0, "Half a liter. A start."], ["Canteen", 2, 3, "Army surplus."], ["Jerry Can", 20, 60, "Sturdy, red, slightly dented."], ["Scuba Tank", 100, 600, "Twin cylinders. Now holding water instead of air."], ["Keg", 500, 8000, "Do not ask what it held before."], ["Barrel Pack", 5000, 2e5, "A whole drum, strapped on."], ["Tanker Pack", 1e6, 1e8, "A backpack the size of a decision."], ["Pocket Dimension Tank", 1e13, 1e15, "Small on the outside. Very not on the inside."]], ["n", "cap", "c", "d"])
-var ARM_PARTS := [["imp", "Impeller", "Spins faster, pumps more.", 4, [.1, .18, .3, .45]], ["motor", "Motor", "More torque behind the pump.", 4, [.12, .22, .36, .54]]]
+## each pump arm has its own four parts, and each part does something different
+var ARM_PARTS := [["imp", "Impeller", "Spins faster, pumps more.", 5, [.1, .18, .3, .45, .65]],
+	["crit", "Lucky Gulp", "Now and then the pump takes a huge gulp: ten seconds of water at once. If it overfills your tank, the extra shoots straight to the depot.", 4, [.15, .25, .4, .6]],
+	["wide", "Wide Mouth", "A wider intake: a thicker stream, and your tank holds more while this pump is on.", 4, [.12, .2, .34, .5]],
+	["filt", "Mineral Filter", "Filters out the good stuff: more Robo-Dollars for every liter this pump brings in.", 4, [.2, .35, .55, .8]]]
 var TANK_PARTS := [["liner", "Stretch Liner", "Holds more.", 4, [.1, .18, .3, .45]], ["comp", "Compressor", "Squeezes even more in.", 4, [.12, .22, .36, .54]], ["valve", "Release Valve", "Empties into the depot faster.", 2, [.15, .3]]]
 const JETPACK_COST := 40.0
 ## the Heli-brella: hold it up and it spins like a helicopter
@@ -126,7 +130,7 @@ var ROBOT_UP := [
 	{"k": "spring", "n": "Spring Legs", "d": "Jump higher.", "max": 5, "cost": func(n): return 40 * pow(9, n), "eff": func(n): return "%d%% jump height" % (100 + n * 15)},
 	{"k": "dbl", "n": "Double Jump", "d": "Press Space again in mid-air. Comes with a flip.", "max": 1, "cost": func(_n): return 600.0},
 	{"k": "turbo", "n": "Turbo Treads", "d": "Shift sprints. Treads make the sprint faster.", "max": 3, "cost": func(n): return 300 * pow(25, n), "eff": func(n): return "sprint %d%% speed" % [145, 165, 185, 210][n]},
-	{"k": "jets", "n": "Dive Jets", "d": "Air dives (E while airborne) go farther and faster.", "max": 4, "cost": func(n): return 150 * pow(14, n), "eff": func(n): return "%d%% dive speed" % (100 + n * 20)},
+	{"k": "jets", "n": "Dive Jets", "d": "Air dives (Space after your last jump) go farther and faster.", "max": 4, "cost": func(n): return 150 * pow(14, n), "eff": func(n): return "%d%% dive speed" % (100 + n * 20)},
 	{"k": "slick", "n": "Slick Belly", "d": "Belly-slides last longer and pick up speed downhill.", "max": 3, "cost": func(n): return 400 * pow(20, n), "eff": func(n): return ["normal", "slippery", "very slippery", "frictionless-ish"][n]},
 	{"k": "prop", "n": "Propellers", "d": "A little propeller on your tank. Swim faster.", "max": 5, "cost": func(n): return 120 * pow(10, n), "eff": func(n): return "%d%% swim speed" % (100 + n * 30)},
 	{"k": "skim", "n": "Skimmer Plating", "d": "Fast belly-slides skip across water instead of sinking.", "max": 1, "cost": func(_n): return 8000.0},
@@ -136,18 +140,22 @@ var ROBOT_UP := [
 ]
 ## fun things: lucky bubbles, Quackers the duck
 var FUN_UP := [
-	{"k": "luck", "n": "Lucky Bubbles", "d": "Golden bubbles drift up to the sea surface near you. Swim or walk through one to pop it for Robo-Dollars.", "max": 5, "cost": func(n): return 120 * pow(8, n), "eff": func(n): return ("a bubble about every %d s" % [0, 45, 32, 24, 18, 13][n]) if n else "no bubbles yet"},
-	{"k": "bubbleVal", "n": "Gilded Bubbles", "d": "Each golden bubble is worth more.", "max": 5, "cost": func(n): return 200 * pow(10, n), "eff": func(n): return "worth %d s of income" % BUBBLE_SECS[n]},
-	{"k": "rainbow", "n": "Rainbow Bubbles", "d": "Some bubbles shine every colour. Popping one starts a Frenzy: you pump three times as fast and earn double.", "max": 3, "cost": func(n): return 2000 * pow(25, n), "eff": func(n): return ("%d%% rainbow · %d s frenzy" % [[0, 6, 10, 15][n], [0, 15, 20, 30][n]]) if n else "no rainbows yet"},
+	{"k": "luck", "n": "Lucky Bubbles", "d": "Bubbles drift up to the sea surface near you. Each gives a short boost when you pop it. This makes them come more often.", "max": 5, "cost": func(n): return 120 * pow(8, n), "eff": func(n): return "a bubble about every %d s" % BUBBLE_EVERY[n]},
+	{"k": "bubbleVal", "n": "Long-Lasting Boosts", "d": "Bubble boosts last longer.", "max": 5, "cost": func(n): return 200 * pow(10, n), "eff": func(n): return "boosts last %d s" % BOOST_SECS[n]},
+	{"k": "rainbow", "n": "Rainbow Bubbles", "d": "Some bubbles shine every colour. Popping one starts a Frenzy: every boost at once.", "max": 3, "cost": func(n): return 2000 * pow(25, n), "eff": func(n): return ("%d%% of bubbles are rainbow" % [0, 6, 10, 15][n]) if n else "no rainbows yet"},
 	{"k": "duck", "n": "Quackers", "d": "A rubber duck who follows you everywhere. Waddles on land, paddles on water, cheers when you pour.", "max": 1, "cost": func(_n): return 300.0},
 	{"k": "duckPaddle", "n": "Paddle Power", "d": "Quackers helps you pump: while he's in the water with you, your pump arm is faster.", "max": 5, "cost": func(n): return 400 * pow(9, n), "eff": func(n): return "+%d%% pump speed" % (10 * n), "need": "duck"},
 	{"k": "duckNose", "n": "Treasure Beak", "d": "Quackers waddles off to fetch treasure on dry ground and brings it back to you.", "max": 3, "cost": func(n): return 1500 * pow(20, n), "eff": func(n): return ("fetches from %d m away" % [0, 15, 30, 50][n]) if n else "doesn't fetch yet", "need": "duck"},
 ]
-const BUBBLE_SECS := [60, 90, 130, 180, 240, 320]
+const BUBBLE_EVERY := [30, 24, 19, 15, 12, 9]
+const BOOST_SECS := [20, 30, 40, 50, 60, 75]
+## bubble boosts: [key, name, colour]
+const BOOSTS := [["cash", "Double Cash", Color(1, .8, .2)], ["pump", "Double Pump", Color(.3, .9, 1)], ["speed", "Turbo Legs", Color(1, .35, .3)], ["jump", "Moon Jump", Color(.75, .5, 1)], ["tank", "Big Gulp", Color(.3, .5, 1)], ["magnet", "Treasure Magnet", Color(.4, 1, .5)]]
+var boosts := {} # key -> seconds left (not saved)
+func boost(k: String) -> bool: return boosts.get(k, 0.0) > 0
 ## looks: bought once, worn any time
 const HATS := [["", "No hat", 0.0], ["party", "Party Hat", 25.0], ["flower", "Flower Crown", 150.0], ["captain", "Captain's Hat", 800.0], ["beanie", "Propeller Beanie", 4000.0], ["crown", "Royal Crown", 2.5e5]]
 const TRAILS := [["", "No trail", 0.0], ["sparkle", "Sparkles", 100.0], ["bubbles", "Bubbles", 600.0], ["rainbow", "Rainbow", 5000.0]]
-var frenzy := 0.0 # seconds of Frenzy left (not saved)
 
 var DEPOT_UP := [
 	{"k": "drain", "n": "Intake Drain", "d": "The depot sucks the water out of your tank when you walk up. No more pressing E.", "max": 1, "cost": func(_n): return 150.0},
@@ -506,7 +514,7 @@ func fresh() -> Dictionary:
 	return {"D": 0.0, "coins": 0.0, "carry": 0.0, "arm": 0, "armMax": 0, "tank": 0, "tankMax": 0, "armUp": [], "tankUp": [],
 		"jet": 0, "jThrust": 0, "jVec": 0, "jFuel": 0, "jRech": 0, "claws": 0, "reach": 0, "spout": 0,
 		"subTab": "arm:0", "toolCat": "arm", "robCat": "move", "funCat": "luck", "song": 0, "maxDepth": 0.0, "tapes": [], "own": own,
-		"servo": 0, "spring": 0, "dbl": 0, "turbo": 0, "jets": 0, "slick": 0, "prop": 0, "skim": 0, "magnet": 0, "cannon": 0, "luck": 0, "bubbleVal": 0, "rainbow": 0, "duck": 0, "duckPaddle": 0, "duckNose": 0, "hats": [""], "hat": "", "trails": [""], "trail": "",
+		"servo": 0, "spring": 0, "dbl": 0, "turbo": 0, "jets": 0, "slick": 0, "prop": 0, "skim": 0, "magnet": 0, "cannon": 0, "luck": 0, "bubbleVal": 0, "rainbow": 0, "duck": 0, "duckPaddle": 0, "duckNose": 0, "hats": [""], "hat": "", "trails": [""], "trail": "", "drops": [], "nextDrop": 0.0, "nextEvent": 0.0,
 		"drain": 0, "ref": 0, "portal": 0, "found": [], "fp": 0, "pumps": [], "x": 6.0, "z": EZ(30), "news": 0,
 		"played": 0.0, "started": false, "won": false, "saved": 0, "maxTrap": -1, "music": true, "sfx": true,
 		"vol": {"master": .8, "music": .6, "sfx": .8}, "autoCam": true, "shadows": true, "look": LOOK0.duplicate(), "tab": "tools"}
@@ -548,14 +556,15 @@ func auto_rate() -> float:
 	for k in AUTO.size(): r += AUTO[k].r * S.own[k] * mult(S.own[k])
 	return r
 
-func coin_mult() -> float: return (1.0 + .25 * S.ref) * (2.0 if frenzy > 0 else 1.0)
+func coin_mult() -> float: return (1.0 + .25 * S.ref) * (1 + .1 * parts_of("arm", S.arm).filt) * (2.0 if boost("cash") else 1.0)
 
 ## each pump arm and each tank keeps its own parts
 func parts_of(line: String, i: int) -> Dictionary:
 	var arr: Array = S.armUp if line == "arm" else S.tankUp
 	while arr.size() <= i: arr.append({})
 	var d: Dictionary = arr[i] if arr[i] is Dictionary else {}
-	var base := {"imp": 0, "motor": 0} if line == "arm" else {"liner": 0, "comp": 0, "valve": 0}
+	var base := {"imp": 0, "crit": 0, "wide": 0, "filt": 0} if line == "arm" else {"liner": 0, "comp": 0, "valve": 0}
+	if line == "arm" and d.has("motor") and not d.has("crit"): d["crit"] = mini(4, int(d.motor)) # older saves had a second speed part
 	for k in base:
 		base[k] = int(d.get(k, 0))
 	arr[i] = base
@@ -567,11 +576,12 @@ func cap_of(i: int) -> float:
 
 func rate_of(i: int) -> float:
 	var p := parts_of("arm", i)
-	return ARMS[i].r * pow(1.3, p.imp) * pow(1.3, p.motor)
+	return ARMS[i].r * pow(1.5, p.imp)
 
-func cap() -> float: return cap_of(S.tank)
+func cap() -> float: return cap_of(S.tank) * (1 + .12 * parts_of("arm", S.arm).wide) * (2.0 if boost("tank") else 1.0)
+func crit_chance() -> float: return [0.0, .05, .09, .14, .2][parts_of("arm", S.arm).crit] # per second of pumping
 var duck_helping := false # Quackers is paddling beside you (set by Fun)
-func fill_rate() -> float: return rate_of(S.arm) * (3.0 if frenzy > 0 else 1.0) * (1 + .1 * S.duckPaddle if duck_helping else 1.0)
+func fill_rate() -> float: return rate_of(S.arm) * (2.0 if boost("pump") else 1.0) * (1 + .1 * S.duckPaddle if duck_helping else 1.0)
 func pour_time() -> float: return .6 * (1 - .3 * parts_of("tank", S.tank).valve)
 func reach_fwd() -> float: return 1.4 + 1.1 * S.reach
 func reach_down() -> float: return 1.8 + 1.6 * S.reach
@@ -591,10 +601,10 @@ func part_cost(line: String, i: int, k: String, n: int) -> float:
 			if n >= d[4].size(): return INF # already maxed: nothing left to buy
 			fr = d[4][n]
 	var cheap := line == "arm" and i == 0
-	return maxf(.5 if cheap else 1.0, part_base(line, i) * fr * (.5 if cheap else 1.0))
+	return maxf(.3 if cheap else 1.0, part_base(line, i) * fr * (.3 if cheap else 1.0))
 
-func base_speed() -> float: return 7.0 * pow(1.2, S.servo)
-func jump_v() -> float: return 9.5 * sqrt(1 + .15 * S.spring) # jump height grows 15% per level
+func base_speed() -> float: return 7.0 * pow(1.2, S.servo) * (2.0 if boost("speed") else 1.0)
+func jump_v() -> float: return 9.5 * sqrt(1 + .15 * S.spring) * (1.45 if boost("jump") else 1.0) # jump height grows 15% per level
 func swim_mult() -> float: return .62 * (1 + .3 * S.prop)
 func climb_speed() -> float: return 2.4 * (1 + .5 * S.claws)
 func j_fuel_max() -> float: return 2.5 * (1 + .5 * S.jFuel)
@@ -615,6 +625,13 @@ func credit(c: float) -> void:
 	S.coins += c * coin_mult()
 
 func income() -> float: return maxf(auto_rate(), .2) * coin_mult()
+
+## water that didn't fit in the tank: it arcs from your tank straight into the depot
+func overflow(liters: float) -> void:
+	if liters <= 0: return
+	credit(liters)
+	popup("Overflow! +" + vol(liters) + " straight to the depot")
+	if fx: fx.siphon(liters)
 
 func say(t: String, secs := 6.0) -> void: toast.emit(t, secs)
 func popup(t: String) -> void: pop.emit(t)
@@ -738,12 +755,15 @@ func wave_at(x: float, z: float, level: float, is_sea: bool) -> float:
 	var t := time
 	var depth := level - base_at(x, z)
 	var h := (sin(x * .06 + t * .9) * .5 + sin(z * .05 - t * .7) * .35 + sin((x + z) * .11 + t * 1.3) * .15) * .28 * clampf((depth - 1) / 10, 0, 1)
+	var big := sin(x * .045 + z * .028 - t * .55) + sin(-x * .03 + z * .05 - t * .43) * .7 + sin(x * .064 - z * .02 - t * .7) * .45
+	big *= .7 + .3 * vn(x * .004 + t * .01, z * .004)
+	h = (h + big * smooth((depth - 8) / 72)) * (1.0 if is_sea else .15)
 	var fade := 0.0
 	if wave_patch.z > 0:
 		var e := maxf(absf(x - wave_patch.x), absf(z - wave_patch.y))
 		fade = smooth((wave_patch.z - e) / 24.0)
 	if fade > 0:
-		var o := _open_h(x, z, t) * smooth((depth - 1.5) / 8.5) * (1.0 if is_sea else .25)
+		var o := _open_h(x, z, t) * smooth((depth - 1.5) / 8.5) * (1 + 1.2 * smooth((depth - 10) / 70)) * (1.0 if is_sea else .25)
 		var sh := _shore_h(x, z, t, depth) * (1.0 if is_sea else .15)
 		h += (o + sh + _splash_h(x, z, t)) * fade
 	return h
@@ -795,6 +815,8 @@ func key(k: Key) -> bool:
 	return Input.is_physical_key_pressed(k)
 var ui_fonts = null
 var fun = null
+var drops = null
+var events = null
 var main = null
 
 ## four significant digits, like JavaScript's toPrecision(4)

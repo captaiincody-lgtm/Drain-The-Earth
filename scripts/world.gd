@@ -288,5 +288,13 @@ func set_view(uw: bool, depth_below: float, cam_y: float) -> void:
 		env.fog_depth_begin = lerpf(300, 150, dd)
 		env.fog_depth_end = lerpf(4500, 2200, dd)
 		sky_mat.set_shader_parameter("dark", dd * .55)
-	sun.light_energy = SUN_E * (.42 if uw else 1.0)
-	env.ambient_light_energy = AMB_E * (.72 if uw else 1.0)
+	# rainstorms darken the day; lightning flashes it
+	var storm: float = G.events.storm if G.events else 0.0
+	var flash: float = G.events.flash if G.events else 0.0
+	if storm > 0 and not uw:
+		env.fog_light_color = env.fog_light_color.lerp(Color("5f6b76"), storm * .85)
+		env.fog_depth_end = lerpf(env.fog_depth_end, 900, storm)
+		env.fog_depth_begin = lerpf(env.fog_depth_begin, 40, storm)
+		sky_mat.set_shader_parameter("dark", maxf(clampf(-cam_y / 3000, 0, 1) * .55, storm * .62))
+	sun.light_energy = SUN_E * (.42 if uw else 1.0) * (1 - .75 * storm)
+	env.ambient_light_energy = AMB_E * (.72 if uw else 1.0) * (1 - .4 * storm) + flash * 1.2

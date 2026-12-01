@@ -38,6 +38,8 @@ var toast_t := 0.0
 var pops: VBoxContainer
 var depmark: Control
 var depdist: Label
+var cratemark: Control
+var cratedist: Label
 var alt_bot: Label
 var alt_sea: Label
 var b_music: Button
@@ -241,6 +243,7 @@ func _build_hud() -> void:
 	# stats card
 	var stats := card_panel()
 	stats.custom_minimum_size = Vector2(290, 0)
+	stats.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	hud.add_child(stats)
 	stats.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	stats.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 10)
@@ -249,7 +252,8 @@ func _build_hud() -> void:
 	stats.add_child(sv)
 	coins = lbl("", 24, C_GOLD, F.baloo800)
 	sv.add_child(coins)
-	rate = lbl("", 12, C_LBL, F.inter600)
+	rate = lbl("", 12, C_LBL, F.inter600, true)
+	rate.custom_minimum_size.x = 262
 	sv.add_child(rate)
 	var cb := bar(8, Color("5fd4ff"), Color("9ff0ff"))
 	sv.add_child(cb[0])
@@ -282,6 +286,20 @@ func _build_hud() -> void:
 	depmark.add_child(dp)
 	depmark.visible = false
 	hud.add_child(depmark)
+	cratemark = VBoxContainer.new()
+	cratemark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	(cratemark as VBoxContainer).alignment = BoxContainer.ALIGNMENT_CENTER
+	var cico := CrateIcon.new()
+	cico.custom_minimum_size = Vector2(34, 34)
+	cico.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	cratemark.add_child(cico)
+	var cp := card_panel(C_CARD, 8, Vector4(7, 1, 7, 1))
+	cp.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	cratedist = lbl("Supply drop", 12, Color.WHITE, F.inter700)
+	cp.add_child(cratedist)
+	cratemark.add_child(cp)
+	cratemark.visible = false
+	hud.add_child(cratemark)
 	# altitude meter
 	var alt := AltMeter.new()
 	alt.ui = self
@@ -364,7 +382,7 @@ func hud_update(P: Player, cam: Camera3D) -> void:
 	var seaM = -G.sea.L if G.sea else null
 	sub.text = (G.sig4(pct) + "% drained · " if pct >= .01 else "") + ("the sea is gone" if seaM == null else ("sea level 0 m" if seaM < .5 else "sea level −" + G.fmt_int(seaM) + " m"))
 	coins.text = G.RD + G.money(S.coins)
-	rate.text = "+" + G.RD + G.money(G.auto_rate() * G.coin_mult()) + "/s from machines" + ("   ·   FRENZY %d s" % ceili(G.frenzy) if G.frenzy > 0 else "")
+	rate.text = "+" + G.RD + G.money(G.auto_rate() * G.coin_mult()) + "/s from machines" + _boost_text()
 	set_bar(cbar, S.carry / G.cap())
 	ctext.text = "%s: %s / %s L · %s %s L/s" % [G.TANKS[S.tank].n, G.big(S.carry), G.big(G.cap()), G.ARMS[S.arm].n, G.big(G.fill_rate())]
 	jrow.visible = S.jet > 0
@@ -417,15 +435,32 @@ func hud_update(P: Player, cam: Camera3D) -> void:
 	prompt.text = msg
 	_dep_mark(P, cam)
 
+func _boost_text() -> String:
+	var ev: String = G.events.active_text() if G.events else ""
+	if ev != "": ev = "\n" + ev
+	if G.boosts.is_empty(): return ev
+	var parts: Array = []
+	for k in G.boosts: parts.append("%s %d s" % [Fun.boost_name(k), ceili(G.boosts[k])])
+	return ev + "\n" + " · ".join(parts)
+
 func _dep_mark(P: Player, cam: Camera3D) -> void:
 	var dp: Vector2 = G.depot.dump_point()
 	var dy: float = G.depot.depot_y
 	var d := Vector3(P.x - dp.x, (P.y - dy) * .5, P.z - dp.y).length()
-	if d < 60 or G.state != "play" or G.menu_open:
-		depmark.visible = false
+	_place_mark(depmark, depdist, Vector3(dp.x, dy + 4, dp.y), d, "Depot", d >= 60)
+	var c = G.drops.nearest(P) if G.drops else null
+	if c == null:
+		cratemark.visible = false
+	else:
+		var dc := Vector3(P.x - c.x, (P.y - c.y) * .5, P.z - c.z).length()
+		_place_mark(cratemark, cratedist, Vector3(c.x, c.y + 2.5, c.z), dc, "Supply drop", dc >= 6)
+
+func _place_mark(mark: Control, lab: Label, wp: Vector3, d: float, what: String, show: bool) -> void:
+	if not show or G.state != "play" or G.menu_open:
+		mark.visible = false
 		return
+	var cam: Camera3D = G.main.cam
 	var vp := root.get_viewport_rect().size
-	var wp := Vector3(dp.x, dy + 4, dp.y)
 	var behind := cam.is_position_behind(wp)
 	var sp := cam.unproject_position(wp)
 	var x := sp.x / vp.x * 2 - 1
@@ -441,10 +476,10 @@ func _dep_mark(P: Player, cam: Camera3D) -> void:
 		if behind: y = maxf(y, yLo * .5)
 	x = clampf(x, -xm, xm)
 	y = clampf(y, yLo, yHi)
-	depmark.visible = true
-	depdist.text = "Depot · " + (str(roundi(d)) + " m" if d < 1000 else "%.1f km" % (d / 1000))
-	depmark.reset_size()
-	depmark.position = Vector2((x + 1) / 2 * vp.x, (1 - y) / 2 * vp.y) - depmark.size / 2
+	mark.visible = true
+	lab.text = what + " · " + (str(roundi(d)) + " m" if d < 1000 else "%.1f km" % (d / 1000))
+	mark.reset_size()
+	mark.position = Vector2((x + 1) / 2 * vp.x, (1 - y) / 2 * vp.y) - mark.size / 2
 
 func tick(dt: float, uw_on: bool, depth_below: float) -> void:
 	if toast_t > 0:
@@ -634,7 +669,12 @@ static func lps(r: float) -> String: return G.big(r) + " L/s"
 
 func part_eff(line: String, i: int, k: String, n: int) -> String:
 	var p := G.parts_of(line, i)
-	if line == "arm": return lps(G.ARMS[i].r * pow(1.3, n if k == "imp" else p.imp) * pow(1.3, n if k == "motor" else p.motor))
+	if line == "arm":
+		match k:
+			"imp": return lps(G.ARMS[i].r * pow(1.5, n))
+			"crit": return "%d%% chance a second" % roundi([0.0, .05, .09, .14, .2][n] * 100)
+			"wide": return "+%d%% tank size" % (12 * n)
+			"filt": return "+%d%% Robo-Dollars" % (10 * n)
 	if k == "valve": return "%.2f s to empty" % (.6 * (1 - .3 * n))
 	return G.vol(G.TANKS[i].cap * (1 + .25 * (n if k == "liner" else p.liner)) * (1 + .25 * (n if k == "comp" else p.comp)))
 
@@ -794,7 +834,7 @@ func _tab_robot() -> Control:
 	for c in ROBOT_CATS:
 		var L: Array = G.ROBOT_UP.filter(func(u): return u.k in c[2])
 		cats.append({"k": c[0], "label": c[1], "sub": " · ".join(L.map(func(u): return u.n)), "min": min_cost(L)})
-	var intro: String = {"move": "Shift sprints. C crouches.", "tricks": "Jump, then press E to dive. Land it to belly-slide downhill. Or cannonball into the sea from up high.", "water": "Space swims up, C swims down.", "climb": "Walk into a cliff to climb it. Space wall-jumps.", "loot": "Treasure on dry land comes to you."}[rc[0]]
+	var intro: String = {"move": "Shift sprints. C crouches.", "tricks": "Jump, then press Space again in the air to dive (after a double jump, if you have it). Land it to belly-slide downhill. Or cannonball into the sea from up high.", "water": "Space swims up, C swims down.", "climb": "Walk into a cliff to climb it. Space wall-jumps.", "loot": "Treasure on dry land comes to you."}[rc[0]]
 	return side_layout(cats, rc[0], func(k): S.robCat = k; render_menu(), [h3(rc[1]), intro_p(intro), grid(upg_cards(list))])
 
 func _tab_machines(body: VBoxContainer) -> void:
@@ -831,7 +871,7 @@ func _tab_depot(body: VBoxContainer) -> void:
 func _tab_fun() -> Control:
 	var S: Dictionary = G.S
 	var cat: String = S.get("funCat", "luck")
-	var groups := {"luck": ["Lucky Bubbles", ["luck", "bubbleVal", "rainbow"], "Golden bubbles drift up to the sea surface around you. Pop them for Robo-Dollars. Rainbow ones start a Frenzy."],
+	var groups := {"luck": ["Lucky Bubbles", ["luck", "bubbleVal", "rainbow"], "Every half minute or so a coloured bubble drifts up to the sea surface near you and waits there for up to 90 seconds. Pop it for a boost: Double Cash, Double Pump, Turbo Legs, Moon Jump, Big Gulp (double tank) or Treasure Magnet. Rainbow bubbles give them all at once."],
 		"duck": ["Quackers", ["duck", "duckPaddle", "duckNose"], "Every robot needs a duck. He follows you, paddles beside you, cheers when you pour and fetches treasure. Stand still next to him for a moment."]}
 	var cats: Array = []
 	for k in ["luck", "duck"]:
@@ -1041,7 +1081,7 @@ func _tab_settings(body: VBoxContainer) -> void:
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(right)
 	right.add_child(h3("Controls"))
-	right.add_child(keys_grid([["W A S D", "Move"], ["Shift", "Sprint (on land and in water)"], ["Space", "Jump · again in the air to double-jump · swim up"], ["Hold Space in the air", "Fly with the Heli-brella (once you own it)"], ["Walk into a cliff", "Climb · Space wall-jumps"], ["E in the air", "Dive (belly-slide on landing)"], ["C", "Crouch · swim down in water"], ["Hold E", "Pump water · pour at the depot · radio"], ["F", "Field pump"], ["Q", "Pocket Portal"], ["Tab  Esc", "Workshop"], ["M", "Music on/off"], ["Drag  Scroll", "Camera"]]))
+	right.add_child(keys_grid([["W A S D", "Move"], ["Shift", "Sprint (on land and in water)"], ["Space", "Jump · again in the air to double-jump · swim up"], ["Hold Space in the air", "Fly with the Heli-brella (once you own it)"], ["Walk into a cliff", "Climb · Space wall-jumps"], ["Space after your last jump", "Dive (belly-slide on landing); hold it instead to fly"], ["C", "Crouch · swim down in water"], ["Hold E", "Pump water · pour at the depot · radio"], ["F", "Field pump"], ["Q", "Pocket Portal"], ["Tab  Esc", "Workshop"], ["M", "Music on/off"], ["Drag  Scroll", "Camera"]]))
 
 func _check(text: String, on: bool, cb: Callable) -> CheckBox:
 	var c := CheckBox.new()
@@ -1191,7 +1231,7 @@ func show_intro() -> void:
 		"There are 1.335 quintillion cubic meters of water in Earth's oceans. That's 1,335,000,000,000,000,000,000 liters. Somebody has to get rid of it. You are a small robot.",
 		"Your right hand is a little scoop, and there's a water bottle on your back. Fill it at the shore, carry it up the boardwalk and pour it into the depot to earn Robo-Dollars. Right now the depot is a water bottle too. It gets bigger every time you fill it.",
 		"Everything is to scale: the deepest trench is really 10,935 meters down. Cliffs can be climbed, and there's a flying umbrella in the Workshop."],
-		[["W A S D", "Walk and swim"], ["Hold E", "Scoop water · at the depot, pour it in"], ["Walk into a cliff", "Climb it"], ["Shift", "Sprint"], ["Space, then E", "Jump, then dive onto your belly"], ["Tab", "Workshop: upgrades, customizing, settings"], ["Drag / Scroll", "Turn and zoom the camera"]],
+		[["W A S D", "Walk and swim"], ["Hold E", "Scoop water · at the depot, pour it in"], ["Walk into a cliff", "Climb it"], ["Shift", "Sprint"], ["Space, Space", "Jump, then dive onto your belly"], ["Tab", "Workshop: upgrades, customizing, settings"], ["Drag / Scroll", "Turn and zoom the camera"]],
 		"Your machines pump from the sea, the biggest body of water. When the sea drops below a ridge, the water behind it is cut off into a lake, and that's on you.",
 		"Power on", func(): G.main.start_game())
 
@@ -1237,6 +1277,14 @@ class SideButton extends Button:
 		dot.visible = false
 		add_child(dot)
 	func set_can(c: bool) -> void: dot.visible = c
+
+class CrateIcon extends Control:
+	func _draw() -> void:
+		draw_circle(Vector2(17, 17), 17, Color.WHITE)
+		draw_circle(Vector2(17, 17), 15, Color("e8a33c"))
+		draw_rect(Rect2(10, 11, 14, 13), Color("6e4a2c"))
+		draw_rect(Rect2(10, 15, 14, 2), Color("d8dde3"))
+		draw_rect(Rect2(10, 20, 14, 2), Color("d8dde3"))
 
 class DepotIcon extends Control:
 	func _draw() -> void:

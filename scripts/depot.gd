@@ -64,6 +64,33 @@ func _ready() -> void:
 	G.keys.birds.material_override = bm
 	for i in 18: birds.append({"r": 20 + randf() * 70, "a": randf() * 6.28, "s": .15 + randf() * .25, "y": 14 + randf() * 16, "cx": (randf() - .5) * 240, "cz": G.EZ(150) + randf() * 90})
 	_make_label()
+	_make_fires()
+
+var fires: Array = []
+## the torch flames: a noise-driven fire sheet (two, crossed) instead of the old solid cone
+func _make_fires() -> void:
+	var sh := load("res://shaders/fire.gdshader")
+	for i in 5:
+		var f: Node3D = G.keys["flame." + str(i)]
+		f.visible = false
+		var base := f.global_position - Vector3(0, .28, 0)
+		for layer in 2:
+			var m := MeshInstance3D.new()
+			var q := QuadMesh.new()
+			q.size = Vector2(.72, 1.05) if layer == 0 else Vector2(.5, .75)
+			q.center_offset = Vector3(0, q.size.y / 2, 0)
+			m.mesh = q
+			var mat := ShaderMaterial.new()
+			mat.shader = sh
+			mat.set_shader_parameter("seed", i * 13.7 + layer * 5.3)
+			mat.set_shader_parameter("strength", 1.0 if layer == 0 else .8)
+			mat.render_priority = 4
+			m.material_override = mat
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			m.extra_cull_margin = 4
+			add_child(m)
+			m.global_position = base
+		fires.append(base)
 
 func _make_label() -> void:
 	label_vp = SubViewport.new()
@@ -276,10 +303,9 @@ func update_machines() -> void:
 func animate(dt: float) -> void:
 	var S: Dictionary = G.S
 	var t_ := G.time
-	for i in 5:
-		var f: Node3D = G.keys["flame." + str(i)]
-		var s := 1 + sin(t_ * 17 + i * 3) * .15 + sin(t_ * 29 + i) * .1
-		f.scale = Vector3(s, 1 + sin(t_ * 13 + i) * .25, s)
+	for p in fires: # embers and a little smoke
+		if randf() < dt * 6: G.fx.emit(p + Vector3((randf() - .5) * .2, .5, (randf() - .5) * .2), Vector3((randf() - .5) * .8, 1.6 + randf() * 1.6, (randf() - .5) * .8), .9 + randf() * .7, .05 + randf() * .04, [1, .55 + randf() * .3, .15], 1.5, .8)
+		if randf() < dt * 1.5: G.fx.emit(p + Vector3(0, 1.2, 0), Vector3((randf() - .5) * .3, .9, (randf() - .5) * .3), 2.0, .3, [.72, .7, .68], .3, .6, 1)
 	torch_light.light_energy = 1.1 + sin(t_ * 15) * .15 + sin(t_ * 23) * .1
 	var bmm: MultiMesh = G.keys.birds.multimesh
 	for i in birds.size():
@@ -347,7 +373,7 @@ const SECRET_VALUE := [1.0, 5.0, 20.0, 100.0, 200.0]
 const SECRET_MULT := [20.0, 60.0, 180.0, 400.0, 900.0]
 func update_secrets(dt: float, P) -> void:
 	var S: Dictionary = G.S
-	var mag: float = [2.2, 8.0, 16.0, 30.0][S.magnet]
+	var mag: float = maxf([2.2, 8.0, 16.0, 30.0][S.magnet], 30.0 if G.boost("magnet") else 0.0)
 	for s in secrets:
 		if s.found: continue
 		var exp := not G.is_wet(int(s.k))

@@ -44,6 +44,7 @@ func _ready() -> void:
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
 		mm.mesh = M.mesh(int(s.g), M.is_flat(int(s.mt)))
+		if s.k == "shark": mm.mesh = _attach_shark_tail(mm.mesh)
 		mm.instance_count = int(s.n)
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
@@ -59,6 +60,18 @@ func _ready() -> void:
 			var c := {"sp": def, "i": i, "dead": true, "t": 0.0, "x": 0.0, "y": 0.0, "z": 0.0, "h": 0.0, "v": 0.0, "turn": 0.0, "flop": -1.0, "s": 1.0, "ph": 0.0, "pause": 0.0, "tint": [1, 1, 1]}
 			def.list.append(c)
 			crits.append(c)
+
+## the shark's tail fins were modelled 0.75 m behind the end of its body, so they floated loose:
+## slide them forward onto the body
+static func _attach_shark_tail(m: ArrayMesh) -> ArrayMesh:
+	var a := m.surface_get_arrays(0)
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	for i in v.size():
+		if v[i].z < -1.2: v[i].z += .75
+	a[Mesh.ARRAY_VERTEX] = v
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	return out
 
 func spawn(c: Dictionary, near: bool) -> void:
 	var sp: Dictionary = c.sp

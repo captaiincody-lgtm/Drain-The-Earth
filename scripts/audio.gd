@@ -306,6 +306,11 @@ func _r_sfx(name: String, v: int) -> Buf:
 			b = Buf.new(1.4)
 			for i in 8: osc(b, "triangle", mtof([60, 64, 67, 72, 76, 79, 84, 88][i]), i * .07, .45, .1, .003)
 			noise_hit(b, noise, 0, .8, .08, "highpass", 6000, 1, 0, 0)
+		"thunder":
+			b = Buf.new(3.2)
+			noise_hit(b, noise, 0, 2.8, .7, "lowpass", 900, .8, 60, v * 4000)
+			noise_hit(b, noise, .05, .4, .3, "lowpass", 2500, .8, 300, v * 4000 + 2000)
+			osc(b, "sine", 48, 0, 2.2, .3, .02, 30)
 		"blip": b = Buf.new(.15); osc(b, "sine", 500 + v * 100, 0, .12, .025, .01, 1100 + v * 120)
 		_: b = Buf.new(.01)
 	return b
@@ -342,7 +347,7 @@ func _work() -> void:
 		var job: Array = queue.pop_front()
 		mutex.unlock()
 		var b: Buf = job[1].call()
-		var w := _to_wav(b, job[0] == "hum")
+		var w := _to_wav(b, job[0] == "hum" or String(job[0]).begins_with("loop_"))
 		mutex.lock()
 		cache[job[0]] = w
 		pending.erase(job[0])
@@ -374,9 +379,9 @@ func _play(w: AudioStreamWAV, gain: float, bus: String) -> void:
 	p.volume_db = linear_to_db(gain)
 	p.play()
 
-const SFX_VARIANTS := {"scoop": 6, "jet": 3, "slide": 3, "jump": 2, "pour": 2, "blip": 6, "quack": 3}
+const SFX_VARIANTS := {"thunder": 2, "scoop": 6, "jet": 3, "slide": 3, "jump": 2, "pour": 2, "blip": 6, "quack": 3}
 func _prewarm_sfx() -> void:
-	for n in ["pour", "coin", "jump", "flip", "dive", "slide", "boing", "secret", "buy", "level", "trapped", "click", "grab", "jet", "crouch", "pump", "scoop", "blip", "quack", "bubble", "frenzy"]:
+	for n in ["pour", "coin", "jump", "flip", "dive", "slide", "boing", "secret", "buy", "level", "trapped", "click", "grab", "jet", "crouch", "pump", "scoop", "blip", "quack", "bubble", "frenzy", "thunder"]:
 		for v in SFX_VARIANTS.get(n, 1):
 			var nn: String = n
 			var vv: int = v
@@ -642,6 +647,52 @@ func _process(dt: float) -> void:
 		if w:
 			hum.stream = w
 			hum.play()
+
+## looping ambience (rain); gain 0 = off
+var loops := {}
+func set_loop(name: String, gain: float) -> void:
+	if not loops.has(name):
+		if gain <= .001: return
+		var p := AudioStreamPlayer.new()
+		p.bus = "SFX"
+		add_child(p)
+		loops[name] = p
+		var nn := name
+		_queue("loop_" + name, func(): return _r_loop(nn))
+		_kick_worker()
+	var pl: AudioStreamPlayer = loops[name]
+	if pl.stream == null:
+		mutex.lock()
+		var w = cache.get("loop_" + name)
+		mutex.unlock()
+		if w: pl.stream = w
+	if pl.stream and gain > .001 and G.S.sfx:
+		if not pl.playing: pl.play()
+		pl.volume_db = linear_to_db(gain)
+	elif pl.playing: pl.stop()
+
+func _r_loop(name: String) -> Buf:
+	var b := Buf.new(3.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 99
+	for i in b.d.size(): b.d[i] = rng.randf() * 2 - 1
+	var hp := _bq("highpass", 900, .7)
+	var x1 := 0.0; var x2 := 0.0; var y1 := 0.0; var y2 := 0.0
+	for i in b.d.size():
+		var x := b.d[i]
+		var y: float = hp[0] * x + hp[1] * x1 + hp[2] * x2 - hp[3] * y1 - hp[4] * y2
+		x2 = x1; x1 = x; y2 = y1; y1 = y
+		b.d[i] = y * .35
+	lowpass_buf(b, 6000)
+	for i in 60: # heavier drops pattering
+		var at := rng.randf() * 2.8
+		osc(b, "sine", 1800 + rng.randf() * 2500, at, .03, .05, .001, 900)
+	var n := 3000
+	for i in n:
+		var t := float(i) / n
+		b.d[i] = b.d[i] * t + b.d[b.d.size() - n + i] * (1 - t)
+	b.d.resize(b.d.size() - n)
+	return b
 
 func set_underwater(uw: bool, dt: float) -> void:
 	lowpass.cutoff_hz = G.damp(lowpass.cutoff_hz, 650.0 if uw else 18000.0, 7, dt)

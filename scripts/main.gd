@@ -10,7 +10,9 @@ var robot: Robot
 var audio: Audio
 var ui: UI
 var fun: Fun
-var P := Player.new()
+var drops: Drops
+var events: Events
+var P = Player.new()
 var cam: Camera3D
 
 var yaw := 0.0
@@ -37,7 +39,9 @@ func _ready() -> void:
 	G.world = world
 	add_child(world)
 	# the hand-built world: shack, torches, palms, boulders, landmarks, clouds...
-	for n in G.models.D.world: add_child(G.models.build(n, G.keys))
+	for n in G.models.D.world:
+		if n.t == "im" and int(n.n) == 30: continue # the string of party lights between the torches: dropped (it read as stray dots)
+		add_child(G.models.build(n, G.keys))
 	for c in G.models.D.colStatic: G.add_col(c, G.col_static)
 	props = Props.new()
 	add_child(props)
@@ -55,6 +59,10 @@ func _ready() -> void:
 	G.player = P
 	fun = Fun.new()
 	add_child(fun)
+	drops = Drops.new()
+	add_child(drops)
+	events = Events.new()
+	add_child(events)
 	cam = Camera3D.new()
 	cam.fov = 55
 	cam.near = .5
@@ -147,7 +155,7 @@ func _warmup_start() -> void:
 func _warmup_frame() -> void:
 	warm_frames -= 1
 	var c := cam.global_position - cam.global_basis.z * 3
-	for st in [fx.intake, fx.pour]:
+	for st in [fx.intake, fx.pour, fx.siph]:
 		fx._shape_stream(st, func(t: float) -> Vector3: return c + Vector3(t * .01, 0, 0), func(_t: float) -> float: return .001)
 		st.m.visible = true
 	fx.whirl.visible = true
@@ -160,6 +168,11 @@ func _warmup_frame() -> void:
 	robot.part("brella").visible = true
 	robot.part("prop").visible = true
 	ui.uw.modulate.a = .01
+	events.rain.visible = true
+	if drops.ship_t < 0:
+		drops.ship.visible = warm_frames > 0
+		drops.ship.position = c
+		drops.ship.scale = Vector3.ONE * (.001 if warm_frames > 0 else 1.0)
 	if warm_frames <= 0:
 		warm_node.queue_free()
 		warm_node = null
@@ -187,7 +200,10 @@ func new_world() -> void:
 	life.cx = P.x; life.cz = P.z
 	life.respawn_all()
 	fun.place_duck(P)
-	G.frenzy = 0.0
+	G.boosts.clear()
+	for c in drops.crates: c.node.queue_free()
+	drops.crates.clear()
+	events.end()
 	depot.sync_pumps()
 	depot.set_stage(0, false)
 	depot.update_machines()
@@ -299,7 +315,10 @@ func _process(delta: float) -> void:
 	world.update_patch(P.x, P.z)
 	tp = _pt("props", tp)
 	depot.animate(dt)
-	if G.state == "play": fun.update(dt, P)
+	if G.state == "play":
+		fun.update(dt, P)
+		drops.update(dt, P)
+		events.update(dt, P)
 	tp = _pt("depot", tp)
 	_camera(dt)
 	var cp := cam.global_position
@@ -307,7 +326,10 @@ func _process(delta: float) -> void:
 	var uw := G.is_wet(ck) and cp.y < G.level_at(ck)
 	var depth_below := G.level_at(ck) - cp.y if uw else 0.0
 	world.set_view(uw, depth_below, cp.y)
-	audio.set_underwater(uw, dt)
+	# the music muffles when the robot's ears are under, not the camera
+	var ears: Vector3 = robot.part("head").global_position + Vector3(0, .28, 0)
+	var ew := G.surface_at(ears.x, ears.z)
+	audio.set_underwater(ew.size() > 0 and ears.y < ew[0], dt)
 	tp = _pt("cam", tp)
 	fx.update(dt, P, uw, depth_below, cp)
 	tp = _pt("fx", tp)
@@ -401,6 +423,18 @@ func _run_step(st: Dictionary) -> void:
 		"key": _press(st.k, st.get("down", true))
 		"shot": shots.append([G.time + .05, st.path])
 		"bubble": for i in int(st.get("n", 1)): fun._spawn_bubble(P)
+		"event": events.start(st.k)
+		"shipnow": G.S.nextDrop = G.S.played
+		"crate":
+			drops._make_crate(Vector3(P.x + 4, 0, P.z - 4), 100, false)
+			drops.crates[-1].y = G.ground_at(P.x + 4, P.z - 4) + 7
+		"shipview":
+			drops.ship_from = Vector3(P.x - 40, P.y + 14, P.z - 30)
+			drops.ship_to = Vector3(P.x + 40, P.y + 14, P.z - 30)
+			drops.ship_len = 400.0
+			drops.ship_t = 199.0
+			drops.dropped = true
+			drops.ship.visible = true
 		"popall":
 			for b in fun.bubbles:
 				b.rainbow = true

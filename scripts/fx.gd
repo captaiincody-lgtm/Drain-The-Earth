@@ -35,6 +35,8 @@ var rip_mm: MultiMesh
 # ---------------------------------------------------------------- streams + whirl
 var intake := {}
 var pour := {}
+var siph := {}
+var siph_t := 0.0
 var whirl: MeshInstance3D
 var whirl_mat: ShaderMaterial
 
@@ -66,6 +68,7 @@ func _ready() -> void:
 	for i in FPN: prints.append(null)
 	intake = _stream(7)
 	pour = _stream(5)
+	siph = _stream(6)
 	whirl = MeshInstance3D.new()
 	var disc := CylinderMesh.new()
 	disc.top_radius = 1; disc.bottom_radius = 1; disc.height = .001; disc.radial_segments = 40; disc.rings = 1
@@ -259,11 +262,14 @@ func _update_streams(dt: float, P: Player) -> void:
 	intake.m.visible = intake.on > .02
 	whirl.visible = intake.on > .02 and tier > 0
 	if intake.m.visible:
-		var A := P.reach_pt
+		var A := P.src_pt if P.src_pt != Vector3.ZERO else P.reach_pt
 		var B := hp
 		var d := A.distance_to(B)
-		var rA := .08 + .05 * tier if tier else .05
-		var rB := .035 + .012 * tier if tier else .03
+		# a bigger, better-tuned pump pulls a thicker stream
+		var pp := G.parts_of("arm", tier)
+		var thick: float = 1 + .12 * pp.imp + .18 * pp.wide
+		var rA := (.08 + .05 * tier if tier else .05) * thick
+		var rB := (.035 + .012 * tier if tier else .03) * thick
 		var on: float = intake.on
 		_shape_stream(intake, func(t: float) -> Vector3:
 			var sw := (1 - t) * (1 - t) * .14
@@ -291,6 +297,26 @@ func _update_streams(dt: float, P: Player) -> void:
 			func(t: float) -> float: return (.045 + .014 * tier) * (1 - .35 * t) * (.85 + .15 * sin(t * 30 - t_ * 30)) * on)
 		pour.mat.set_shader_parameter("on", on)
 		if P.dump > 0 and randf() < dt * 40: emit(Vector3(pr.x + (randf() - .5) * .3, pr.y, pr.z + (randf() - .5) * .3), Vector3((randf() - .5) * 3, 1.5 + randf() * 2.5, (randf() - .5) * 3), .5, .16, FOAM if randf() < .5 else WATER, -16, .5)
+
+func siphon(_liters: float) -> void:
+	siph_t = 1.3
+	G.sfx.play("pour")
+
+func _update_siphon(dt: float) -> void:
+	siph_t = maxf(0, siph_t - dt)
+	siph.on = G.damp(siph.on, 1.0 if siph_t > 0 else 0.0, 14.0 if siph_t > 0 else 6.0, dt)
+	siph.m.visible = siph.on > .02
+	if not siph.m.visible: return
+	var a: Vector3 = G.robot.part("torso").global_position + G.robot.part("torso").global_basis.z * -.6 + Vector3(0, .5, 0)
+	var b: Vector3 = G.depot.pour_point()
+	var d := Vector2(b.x - a.x, b.z - a.z).length()
+	var arc := 2.0 + d * .35
+	var t_ := G.time
+	var on: float = siph.on
+	_shape_stream(siph, func(t: float) -> Vector3: return Vector3(lerpf(a.x, b.x, t), lerpf(a.y, b.y, t) + 4 * t * (1 - t) * arc, lerpf(a.z, b.z, t)),
+		func(t: float) -> float: return .14 * (1 - .4 * t) * (.85 + .15 * sin(t * 30 - t_ * 30)) * on)
+	siph.mat.set_shader_parameter("on", on)
+	if siph_t > 0 and randf() < dt * 30: emit(Vector3(b.x + (randf() - .5) * .4, b.y, b.z + (randf() - .5) * .4), Vector3((randf() - .5) * 3, 2 + randf() * 2.5, (randf() - .5) * 3), .5, .18, FOAM if randf() < .5 else WATER, -16, .5)
 
 # ---------------------------------------------------------------- splashes
 func big_splash(p: Vector3, v: float) -> void:
@@ -399,10 +425,11 @@ func _update_underwater(dt: float, uw: bool, depth_below: float, cam: Vector3) -
 		for q in 6: emit(Vector3(x + (randf() - .5) * .2, g + .1 + q * .25, z + (randf() - .5) * .2), Vector3((randf() - .5) * .3, 1.2 + randf() * .8, (randf() - .5) * .3), 3, .1 + randf() * .08, BUBBLE, 1.2, .4)
 
 func update(dt: float, P: Player, uw: bool, depth_below: float, cam: Vector3) -> void:
-	for m in [intake.mat, pour.mat, whirl_mat, snow_mat, ray_mat]: m.set_shader_parameter("t_game", G.time)
+	for m in [intake.mat, pour.mat, siph.mat, whirl_mat, snow_mat, ray_mat]: m.set_shader_parameter("t_game", G.time)
 	_update_later()
 	_update_ripples(dt)
 	_update_streams(dt, P)
+	_update_siphon(dt)
 	_update_prints(dt)
 	_update_underwater(dt, uw, depth_below, cam)
 	_update_parts(dt)

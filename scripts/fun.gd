@@ -24,7 +24,7 @@ var cheer := 0.0
 var bubbles: Array = [] # {node, x, z, t, rainbow}
 var bubble_t := 10.0
 var bubble_mesh: SphereMesh
-var gold_mat: StandardMaterial3D
+var boost_mats := {}
 var rainbow_mat: ShaderMaterial
 var trail_t := 0.0
 
@@ -36,16 +36,19 @@ func _ready() -> void:
 	bubble_mesh.height = .9
 	bubble_mesh.radial_segments = 20
 	bubble_mesh.rings = 10
-	gold_mat = StandardMaterial3D.new()
-	gold_mat.albedo_color = Color(1, .78, .18, .92)
-	gold_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	gold_mat.emission_enabled = true
-	gold_mat.emission = Color(1, .7, .2)
-	gold_mat.emission_energy_multiplier = 1.3
-	gold_mat.metallic = .6
-	gold_mat.roughness = .15
-	gold_mat.rim_enabled = true
-	gold_mat.rim = 1.0
+	for b in G.BOOSTS:
+		var m := StandardMaterial3D.new()
+		var c: Color = b[2]
+		m.albedo_color = Color(c.r, c.g, c.b, .9)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.emission_enabled = true
+		m.emission = c
+		m.emission_energy_multiplier = 1.2
+		m.metallic = .5
+		m.roughness = .15
+		m.rim_enabled = true
+		m.rim = 1.0
+		boost_mats[b[0]] = m
 	rainbow_mat = ShaderMaterial.new()
 	var sh := Shader.new()
 	sh.code = """shader_type spatial;
@@ -243,30 +246,52 @@ func on_splash() -> void:
 # ---------------------------------------------------------------- lucky bubbles
 func _update_bubbles(dt: float, P: Player) -> void:
 	var S: Dictionary = G.S
-	if S.luck > 0 and G.sea:
+	if G.sea:
 		bubble_t -= dt
 		if bubble_t <= 0:
-			bubble_t = [45.0, 45.0, 32.0, 24.0, 18.0, 13.0][S.luck] * (.7 + randf() * .6)
+			bubble_t = G.BUBBLE_EVERY[S.luck] * (.75 + randf() * .5)
 			_spawn_bubble(P)
 	var i := bubbles.size() - 1
 	while i >= 0:
 		var b: Dictionary = bubbles[i]
 		b.t += dt
 		var w := G.surface_at(b.x, b.z)
-		if w.is_empty() or b.t > 60:
+		if w.is_empty() or b.t > 90:
 			_pop(b, false)
 			bubbles.remove_at(i)
 			i -= 1
 			continue
 		b.y = G.damp(b.y, w[0] + .55 + sin(G.time * 2 + b.x) * .15, 3, dt)
 		b.node.position = Vector3(b.x, b.y, b.z)
-		var s := minf(1, b.t * 2) * (1 + .06 * sin(G.time * 5 + b.z))
+		var s := minf(1, b.t * 2) * (1 + .06 * sin(G.time * 5 + b.z)) * (minf(1, (90 - b.t) / 3))
 		b.node.scale = Vector3.ONE * s
-		if randf() < dt * 6: G.fx.emit(b.node.position + Vector3((randf() - .5) * .8, (randf() - .5) * .8, (randf() - .5) * .8), Vector3(0, .5, 0), .7, .1, Fx.GOLD if not b.rainbow else Fx.CONF[randi() % 5], 0, 1, 2)
+		var col: Array = Fx.CONF[randi() % 5] if b.rainbow else _boost_col(b.kind)
+		if randf() < dt * 6: G.fx.emit(b.node.position + Vector3((randf() - .5) * .8, (randf() - .5) * .8, (randf() - .5) * .8), Vector3(0, .5, 0), .7, .1, col, 0, 1, 2)
 		if Vector3(P.x - b.x, P.y + .8 - b.y, P.z - b.z).length() < 1.4:
 			_pop(b, true)
 			bubbles.remove_at(i)
 		i -= 1
+	# boosts count down; when Big Gulp ends, whatever no longer fits shoots off to the depot
+	for k in G.boosts.keys():
+		G.boosts[k] = maxf(0, G.boosts[k] - dt)
+		if G.boosts[k] <= 0:
+			G.boosts.erase(k)
+			if k == "tank" and S.carry > G.cap():
+				var extra: float = S.carry - G.cap()
+				S.carry = G.cap()
+				G.overflow(extra)
+
+static func _boost_col(k: String) -> Array:
+	for b in G.BOOSTS:
+		if b[0] == k:
+			var c: Color = b[2]
+			return [c.r, c.g, c.b]
+	return [1, 1, 1]
+
+static func boost_name(k: String) -> String:
+	for b in G.BOOSTS:
+		if b[0] == k: return b[1]
+	return k
 
 func _spawn_bubble(P: Player) -> void:
 	var S: Dictionary = G.S
@@ -278,12 +303,13 @@ func _spawn_bubble(P: Player) -> void:
 		var w := G.surface_at(x, z)
 		if w.is_empty() or G.lake_of(int(w[1])) != G.sea: continue
 		var rb = randf() * 100 < [0, 6, 10, 15][S.rainbow]
+		var kind: String = G.BOOSTS[randi() % G.BOOSTS.size()][0]
 		var m := MeshInstance3D.new()
 		m.mesh = bubble_mesh
-		m.material_override = rainbow_mat if rb else gold_mat
+		m.material_override = rainbow_mat if rb else boost_mats[kind]
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(m)
-		bubbles.append({"node": m, "x": x, "z": z, "y": w[0] - 2.0, "t": 0.0, "rainbow": rb})
+		bubbles.append({"node": m, "x": x, "z": z, "y": w[0] - 2.0, "t": 0.0, "rainbow": rb, "kind": kind})
 		for q in 10: G.fx.emit(Vector3(x, w[0], z), Vector3((randf() - .5) * .6, 1 + randf(), (randf() - .5) * .6), 1, .12, Fx.BUBBLE, 1.5, .5)
 		return
 
@@ -292,20 +318,21 @@ func _pop(b: Dictionary, got: bool) -> void:
 	b.node.queue_free()
 	if not got: return
 	var S: Dictionary = G.S
-	var v := maxf(5.0 * (1 + S.bubbleVal), G.income() * G.BUBBLE_SECS[S.bubbleVal])
-	S.coins += v
+	var secs: float = G.BOOST_SECS[S.bubbleVal]
 	G.sfx.play("bubble")
 	G.robot.AN.happy = 1.5
-	G.popup(("Rainbow bubble" if b.rainbow else "Golden bubble") + " · +" + G.RD + G.money(v))
+	if b.rainbow:
+		for bb in G.BOOSTS: G.boosts[bb[0]] = maxf(G.boosts.get(bb[0], 0.0), secs)
+		G.sfx.play("frenzy")
+		G.say("FRENZY! Every boost at once for %d seconds." % secs, 5)
+	else:
+		G.boosts[b.kind] = maxf(G.boosts.get(b.kind, 0.0), secs)
+		G.popup("%s · %d s" % [boost_name(b.kind), secs])
+	var col: Array = _boost_col(b.kind)
 	for q in 40:
 		var a := randf() * TAU
-		G.fx.emit(p, Vector3(cos(a) * (2 + randf() * 3), 1 + randf() * 4, sin(a) * (2 + randf() * 3)), .9, .2, Fx.CONF[randi() % 5] if b.rainbow else Fx.GOLD, -8, .8)
+		G.fx.emit(p, Vector3(cos(a) * (2 + randf() * 3), 1 + randf() * 4, sin(a) * (2 + randf() * 3)), .9, .2, Fx.CONF[randi() % 5] if b.rainbow else col, -8, .8)
 	G.fx.ripple(Vector3(p.x, p.y - .5, p.z), 3, 1.2, .6, .3)
-	if b.rainbow:
-		var secs: float = [0, 15, 20, 30][S.rainbow]
-		G.frenzy = maxf(G.frenzy, secs)
-		G.sfx.play("frenzy")
-		G.say("FRENZY! You pump three times as fast and earn double for %d seconds." % secs, 5)
 	if S.duck > 0: cheer = 1.0
 
 # ---------------------------------------------------------------- trails
@@ -329,8 +356,7 @@ func _update_trail(dt: float, P: Player) -> void:
 			for q in 2: G.fx.emit(back + Vector3(0, q * .25 - .1, 0), Vector3(0, .05, 0), .7, .22, [c.r, c.g, c.b], 0, 3)
 
 func update(dt: float, P: Player) -> void:
-	if G.frenzy > 0:
-		G.frenzy = maxf(0, G.frenzy - dt)
+	if G.boosts.size() >= G.BOOSTS.size():
 		if randf() < dt * 20:
 			var c := Color.from_hsv(randf(), .7, 1)
 			G.fx.emit(Vector3(P.x + (randf() - .5) * 1.2, P.y + 1 + randf(), P.z + (randf() - .5) * 1.2), Vector3(0, 1, 0), .6, .14, [c.r, c.g, c.b], 0, 1, 2)

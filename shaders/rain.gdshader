@@ -1,0 +1,24 @@
+// Rain: streaks falling in a box that follows the camera.
+shader_type spatial;
+render_mode blend_mix, unshaded, depth_draw_never, cull_disabled, shadows_disabled;
+uniform float t_game;
+uniform vec3 cam;
+uniform float on = 0.0;
+varying float va;
+void vertex() {
+	vec3 base = MODEL_MATRIX[3].xyz;
+	float ar = INSTANCE_CUSTOM.x;
+	float S = 40.0;
+	vec3 p = base * S + vec3(t_game * 1.5, -t_game * (16.0 + ar * 6.0), t_game * 0.6);
+	p = mod(p - cam + S * 0.5, S) - S * 0.5 + cam;
+	vec3 dir = normalize(vec3(cam.x - p.x, 0.0, cam.z - p.z) + vec3(1e-3, 0.0, 0.0));
+	vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), dir));
+	vec3 w = p + right * VERTEX.x * 0.035 + vec3(0.09, 1.0, 0.04) * VERTEX.y * 1.1;
+	vec4 mv = VIEW_MATRIX * vec4(w, 1.0);
+	va = on * smoothstep(22.0, 6.0, length(mv.xyz)) * (0.5 + ar * 0.4);
+	POSITION = PROJECTION_MATRIX * mv;
+}
+void fragment() {
+	ALBEDO = vec3(0.78, 0.86, 0.95);
+	ALPHA = va * (1.0 - abs(UV.x - 0.5) * 2.0);
+}

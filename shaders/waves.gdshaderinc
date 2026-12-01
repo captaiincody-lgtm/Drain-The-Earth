@@ -2,6 +2,14 @@
 // and the rings from splashes. G.wave_at() in scripts/g.gd computes the same heights for the robot.
 uniform vec4 splashes[8]; // x, z, start time, strength (strength 0 = unused)
 
+// the long swell: gentle near shore, and out in deep water big rolling hills of water
+float swell(vec2 p, float t, float depth) {
+	float h = (sin(p.x * 0.06 + t * 0.9) * 0.5 + sin(p.y * 0.05 - t * 0.7) * 0.35 + sin((p.x + p.y) * 0.11 + t * 1.3) * 0.15) * 0.28 * clamp((depth - 1.0) / 10.0, 0.0, 1.0);
+	float big = sin(dot(p, vec2(0.045, 0.028)) - t * 0.55) * 1.0 + sin(dot(p, vec2(-0.03, 0.05)) - t * 0.43) * 0.7 + sin(dot(p, vec2(0.064, -0.02)) - t * 0.7) * 0.45;
+	big *= 0.7 + 0.3 * vnl(p.x * 0.004 + t * 0.01, p.y * 0.004);
+	return h + big * smoothstep(8.0, 80.0, depth);
+}
+
 float crest(float f) { return f > 0.88 ? smoothstep(0.88, 1.0, f) : pow(1.0 - f / 0.88, 2.2); }
 
 float open_h(vec2 p, float t) {
@@ -53,12 +61,12 @@ float splash_h(vec2 p, float t, out float foam) {
 
 // all waves at p for water of this depth; sea = 1 for the sea, 0 for a trapped lake; fade = 0 at the patch edge
 float wave_total(vec2 p, float t, float depth, float sea, float fade, out float foam) {
-	float h = (sin(p.x * 0.06 + t * 0.9) * 0.5 + sin(p.y * 0.05 - t * 0.7) * 0.35 + sin((p.x + p.y) * 0.11 + t * 1.3) * 0.15) * 0.28 * clamp((depth - 1.0) / 10.0, 0.0, 1.0);
+	float h = swell(p, t, depth) * mix(0.15, 1.0, sea);
 	float sf;
-	float o = open_h(p, t) * smoothstep(1.5, 10.0, depth) * mix(0.25, 1.0, sea);
+	float o = open_h(p, t) * smoothstep(1.5, 10.0, depth) * (1.0 + 1.2 * smoothstep(10.0, 80.0, depth)) * mix(0.25, 1.0, sea);
 	float sh = shore_h(p, t, depth, sf) * mix(0.15, 1.0, sea);
 	float spf;
 	float sp = splash_h(p, t, spf);
-	foam = (sf * mix(0.2, 1.0, sea) + spf + smoothstep(0.55, 1.0, o) * 0.8) * fade; // whitecaps on the biggest swells
+	foam = (sf * mix(0.2, 1.0, sea) + spf + smoothstep(0.55, 1.2, o) * 0.9) * fade; // whitecaps on the biggest swells
 	return h + (o + sh + sp) * fade;
 }

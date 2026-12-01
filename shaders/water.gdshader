@@ -89,7 +89,7 @@ void vertex() {
 			if (bs > -0.5) { y = best; vlake = abs(bs - sea_slot) < 0.5 ? 0.0 : 1.0; } else y = h - 60.0;
 		}
 		vec3 p = vec3(VERTEX.x, y, VERTEX.z);
-		p.y += (sin(p.x * 0.06 + t_game * 0.9) * 0.5 + sin(p.z * 0.05 - t_game * 0.7) * 0.35 + sin((p.x + p.z) * 0.11 + t_game * 1.3) * 0.15) * 0.28 * clamp((depth - 1.0) / 10.0, 0.0, 1.0);
+		p.y += swell(p.xz, t_game, depth) * (vlake > 0.5 ? 0.15 : 1.0);
 		VERTEX = p;
 		wpos = p;
 		vthin = -1.0;
