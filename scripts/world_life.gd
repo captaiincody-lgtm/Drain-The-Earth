@@ -315,7 +315,7 @@ func _update_gulls(dt: float, P: Player) -> void:
 				else:
 					var amt := minf(G.S.coins * .02, maxf(1.0, G.ref_income() * 20))
 					amt = maxf(1.0, floorf(amt))
-					G.S.coins = maxf(0, G.S.coins - amt)
+					amt = G.lose(amt, "seagull")
 					b.loot = amt
 					b.coin.visible = true
 					G.sfx.play_at("gull", .9, 1.1)
@@ -329,7 +329,7 @@ func _update_gulls(dt: float, P: Player) -> void:
 				flap = sin(G.time * 22)
 				# catch the thief while it's still low and you get your money back, with interest
 				if b.loot > 0 and Vector3(P.x - b.pos.x, P.y + 1 - b.pos.y, P.z - b.pos.z).length() < 1.8:
-					G.S.coins += b.loot * 2
+					G.earn(b.loot * 2, "seagull returned")
 					G.popup("Got it back! +%s%s" % [G.RD, G.money(b.loot * 2)])
 					G.sfx.coin()
 					G.robot.AN.happy = 2

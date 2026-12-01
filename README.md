@@ -126,6 +126,22 @@ Trapped lakes are grouped into regions (`scripts/regions.gd`). Each basin cut of
 
 Getting around: zip lines run from a tower next to the shack down to the bottom of the Mariana Trench (14 towers, planned at load so every cable clears the ground; some legs are motorised winches up a ridge). A line opens once its start is above water. Cliff slides are chutes down the steepest slopes near the towers. The Speed Boat (Depot tab, from The Shallows on) floats on the same waves the water shader draws.
 
+## Money, saves and co-op readiness
+
+Every change to Robo-Dollars and gems goes through `G.earn` / `G.spend` / `G.earn_gems` / `G.spend_gems` / `G.lose`, with a source (kept in `S.books`, for balancing). One-off rewards carry a stable id (`chest:2001`, `region:g1_1`, `task:2:0`, `order:canteen`...) and pay only once, ever (`S.claimed`). Every save key is listed as shared (the world and the crew's project: lakes, depot, machines, chapters, regions, the bank) or personal (each robot's tools, upgrades, look and settings) in `G.SHARED_KEYS` / `G.PERSONAL_KEYS`; `G.state_split()` splits a save that way, and the save tests fail if a new key isn't classified.
+
+Opening balance profiles (`G.PROFILES`): "expedition" (default) and "classic" (the slower opening from before), switchable in Settings.
+
+## Test tools
+
+```
+godot --headless --path . res://tools/savetest.tscn            # save integrity (13 checks, exit code 1 on failure)
+godot --headless --path . res://tools/opening.tscn -- manual 20 # the opening, played: manual | explorer | machine
+godot --headless --path . res://tools/sim.tscn -- hybrid 600 50 # the whole campaign's economy
+```
+
+The save tests use their own file, never your game's save. They cover fresh, migrated (version 1), partly drained, offline, paused, maxed-out, overflow, finished, crates, orders and chapters, one-off rewards and state classification. The opening tool plays the first minutes with the real economy and a travel model measured in the game, with lucky bubbles off, and checks the brief's targets (first payout, first purchase, first worthwhile purchase, a new behaviour by 7 minutes, the shack running by 15).
+
 ## Balance simulator
 
 ```

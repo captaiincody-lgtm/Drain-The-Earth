@@ -1094,8 +1094,7 @@ func _rec_items() -> Array:
 			var k: String = u.k
 			var cc := c
 			ex = {"cat": "Exploring · gems", "n": String(u.n), "c": c, "gems": true, "line": "%s » %s" % [u.eff.call(n), u.eff.call(n + 1)], "do": func():
-				if S.gems < cc: return
-				S.gems -= cc
+				if not G.spend_gems(cc, "explorer gear"): return
 				S[k] += 1
 				_done_buy()}
 	if ex: out.append(ex)
@@ -1347,8 +1346,7 @@ func _tab_explore(body: VBoxContainer) -> void:
 		if done: b = "Maxed"
 		else:
 			b = btn("%d gem%s" % [cost, "" if cost == 1 else "s"], "gold", func():
-				if S.gems < cost: return
-				S.gems -= cost
+				if not G.spend_gems(cost, "explorer gear"): return
 				S[k] += 1
 				_done_buy())
 			b.set_meta("gems", cost)
@@ -1663,9 +1661,7 @@ func _done_buy() -> void:
 	render_menu()
 
 func _pay(cost: float) -> bool:
-	if G.S.coins < cost: return false
-	G.S.coins -= cost
-	return true
+	return G.spend(cost, String(G.S.get("tab", "workshop")))
 
 func _equip(line: String, i: int) -> void:
 	if line == "arm":

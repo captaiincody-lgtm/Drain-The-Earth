@@ -20,7 +20,12 @@ func _ready() -> void:
 	G.drops = self
 	wood = _mat(Color("9a6b42"), .85)
 	_build_ship()
-	# crates left from last time
+
+## crates left from last time: called once the save has been loaded (in _ready the save isn't
+## loaded yet, so crates you'd left on the beach used to vanish)
+func restore() -> void:
+	for c in crates: c.node.queue_free()
+	crates.clear()
 	for c in G.S.get("drops", []):
 		_make_crate(Vector3(c[0], 0, c[1]), float(c[2]), true)
 
@@ -267,7 +272,7 @@ func update(dt: float, P) -> void:
 		c.node.position = Vector3(c.x, c.y, c.z)
 		if c.landed and randf() < dt * 3: G.fx.emit(Vector3(c.x, c.y + 1.2, c.z), Vector3(0, 1, 0), 1, .15, Fx.GOLD, 0, 1, 2)
 		if c.landed and Vector2(P.x - c.x, P.z - c.z).length() < 2.0 and absf(P.y - c.y) < 3:
-			S.coins += c.value
+			G.earn(c.value, "supply drops")
 			G.sfx.play("level")
 			G.robot.AN.happy = 2
 			G.popup("Supply drop · +" + G.RD + G.money(c.value))

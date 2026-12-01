@@ -236,14 +236,11 @@ func _boot() -> void:
 		P.y = G.ground_at(P.x, P.z)
 		var w0 := G.water_at(P.x, P.z)
 		if w0.size(): P.y = maxf(P.y, w0[0] - 1)
-		var away := minf(3600, maxf(0, Time.get_unix_time_from_system() - float(G.S.saved))) # an hour of machine time at most
-		var gain := away * G.auto_rate()
 		G.state = "end" if G.S.won else "play"
 		if G.S.won: ui.show_ending()
-		elif gain > 1 and G.sea:
-			var c := G.take_liters(G.sea, gain)
-			G.credit(c, "machine")
-			get_tree().create_timer(.4).timeout.connect(func(): G.say("While you were away, your machines drained %s." % G.vol(c), 8))
+		else:
+			var c := G.apply_offline(Time.get_unix_time_from_system() - float(G.S.saved)) # an hour of machine time at most
+			if c > 0: get_tree().create_timer(.4).timeout.connect(func(): G.say("While you were away, your machines drained %s." % G.vol(c), 8))
 		if G.S.get("migrated", false):
 			G.S.erase("migrated")
 			get_tree().create_timer(1.2).timeout.connect(func(): G.say("Your save was updated to the new water accounting: your depot total now matches the water that's actually gone.", 9))
@@ -265,6 +262,7 @@ func _boot() -> void:
 	world.update_patch(P.x, P.z)
 	robot.build_tools()
 	G.boat.restore()
+	drops.restore()
 	life.cx = P.x
 	life.cz = P.z
 	life.cy = P.y

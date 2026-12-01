@@ -128,8 +128,8 @@ static func _cleared(k: String, r: Dictionary) -> void:
 		r.sv = true
 	var gems := 1 + int(float(r.v) > 1e6) + int(float(r.v) > 1e8)
 	var cash := roundf(G.ref_income() * (60 + 40 * gems))
-	G.S.coins += cash
-	G.S.gems = int(G.S.gems) + gems
+	G.earn(cash, "regions", "region:" + k)
+	G.earn_gems(gems, "regions", "region-gems:" + k)
 	G.S.regionsCleared = int(G.S.get("regionsCleared", 0)) + 1
 	var nxt := nearest(G.player, false)
 	var lead: String = ("Next nearest: %s" % all()[nxt].n) if nxt != "" else "That was the last open region."

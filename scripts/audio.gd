@@ -385,16 +385,34 @@ func _queue(key: String, fn: Callable) -> void:
 		queue.append([key, fn])
 	mutex.unlock()
 
+## (on quit the worker is told to stop and waited for, so it never touches the audio node after it's
+## gone: the brief's "_to_wav on a freed object" warning on a quick exit)
+var stopping := false
+var task_id := -1
+func _exit_tree() -> void:
+	mutex.lock()
+	stopping = true
+	queue.clear()
+	mutex.unlock()
+	if task_id >= 0:
+		WorkerThreadPool.wait_for_task_completion(task_id)
+		task_id = -1
+
 func _work() -> void:
 	while true:
 		mutex.lock()
-		if queue.is_empty():
+		if queue.is_empty() or stopping:
 			worker_busy = false
 			mutex.unlock()
 			return
 		var job: Array = queue.pop_front()
 		mutex.unlock()
 		var b: Buf = job[1].call()
+		if stopping:
+			mutex.lock()
+			worker_busy = false
+			mutex.unlock()
+			return
 		var w := _to_wav(b, job[0] == "hum" or String(job[0]).begins_with("loop_"))
 		mutex.lock()
 		cache[job[0]] = w
@@ -403,10 +421,12 @@ func _work() -> void:
 
 func _kick_worker() -> void:
 	mutex.lock()
-	var go := not worker_busy and not queue.is_empty()
+	var go := not worker_busy and not queue.is_empty() and not stopping
 	if go: worker_busy = true
 	mutex.unlock()
-	if go: WorkerThreadPool.add_task(_work)
+	if go:
+		if task_id >= 0: WorkerThreadPool.wait_for_task_completion(task_id) # (already finished: just reap it)
+		task_id = WorkerThreadPool.add_task(_work)
 
 func _cached(key: String, fn: Callable) -> AudioStreamWAV:
 	mutex.lock()

@@ -9,22 +9,20 @@ Ideas Cody wants to come back to. Bring these up when he asks for suggestions.
 - Treasure Sonar as an upgradable tool (T), with pinged chests on the map.
 - More visitors: Granny Gears (knitted cosmetics), Professor Sprocket, DJ Woofer, Postbot.
 
-## Director's brief: still to do
+## Director's brief
 
-Phases A, B, C and D are in: the water ledger, the first fifteen minutes, the quick fixes, the
-campaign (chapters, hard-locked machines, lake regions, Field Notebook, zip lines, cliff slides,
-the Speed Boat) and encounter and reward direction (the encounter director, events as small
-activities, the reward tiers and banner queue, Reduced motion, the Workshop's recommended row and
-pinned purchases). Still to come:
+All five phases are in (A water ledger, B the first fifteen minutes, C the campaign, D encounters and
+rewards, E save integrity and co-op readiness), plus the switchable opening profile and the opening
+route tests. What the brief leaves for later:
 
-- **E. Save integrity and co-op readiness**: headless save tests (fresh, migrated, offline, maxed,
-  post-ending, restored crates, resumed orders), the shutdown warning, one money gateway with
-  stable reward IDs, shared vs personal state. The boat is already built for passengers.
-- Left over from earlier phases: a switchable opening balance profile, and three fresh-save
-  playthrough routes (manual-first, explorer-first, machine-first) with no lucky bubbles.
+- Real playtests at 10, 30 and 60 minutes with the brief's questions (what do you want to do next,
+  which upgrade changed your play, did anything feel like waiting...). The tools only estimate.
+- After solo meets the targets: a two-player prototype (shared water, one collaborative project).
+  The ground is laid: the money gateway with stable reward ids, shared/personal state lists, and a
+  boat that already carries riders on deck. No networking yet, by design.
 
-The brief says not to build new planets, prestige or networking, so the "New Game+ in space" idea
-below is parked.
+The brief says not to build new planets, prestige or networking yet, so the "New Game+ in space"
+idea below is parked.
 
 ## Ideas
 

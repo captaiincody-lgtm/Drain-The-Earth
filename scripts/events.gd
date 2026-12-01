@@ -320,7 +320,7 @@ func _surf(P, shore: Vector2, dir: Vector2) -> void:
 	P.onG = false; P.swim = false
 	G.robot.AN.flip = 1
 	G.robot.AN.happy = 3
-	G.S.gems = int(G.S.gems) + 1
+	G.earn_gems(1, "events")
 	G.popup("Surf's up! You rode the tsunami in · +1 gem")
 
 # ---------------------------------------------------------------- the robot squad
@@ -837,7 +837,7 @@ func _visitor_talk() -> void:
 			var have: Array = S.get("knits", [])
 			var left := G.KNITS.filter(func(it): return not have.has(it[0]))
 			if left.is_empty():
-				S.gems = int(S.gems) + 5
+				G.earn_gems(5, "visitors")
 				data.speech.text = "I baked you some oil cookies, dear!"
 				G.say("Granny Gears gave you a tin of oil cookies: +5 gems.", 6)
 			else:
@@ -855,7 +855,7 @@ func _visitor_talk() -> void:
 				for q in 30: G.fx.emit(G.robot.global_position + Vector3(0, 2, 0), Vector3((randf() - .5) * 3, 2 + randf() * 2, (randf() - .5) * 3), 1.0, .2, [1, .6, .8], -4, 1)
 		"prof":
 			var gems := 3 + randi() % 4
-			S.gems = int(S.gems) + gems
+			G.earn_gems(gems, "visitors")
 			data.speech.text = "Remarkable! Take these samples, for science!"
 			G.say("Professor Sprocket: \"%s\" He hands you %d gems for your trouble." % [FACTS[randi() % FACTS.size()], gems], 9)
 		"dj":
@@ -995,7 +995,7 @@ func _starfall(dt: float, P) -> void:
 		if P.at_depot():
 			var liters := ev_liters(60)
 			var v := liters * G.machine_mult()
-			G.S.coins += v
+			G.earn(v, "events")
 			G.S.bottles = int(G.S.get("bottles", 0)) + 1
 			G.sfx.play("level")
 			G.robot.AN.happy = 3
@@ -1228,7 +1228,7 @@ func _update_pickups(dt: float, P) -> void:
 		var near: bool = Vector2(P.x - at.x, P.z - at.z).length() < 1.8 and absf(P.y - y) < 3
 		if near or (p.t > 240 and p.what != "parcel"):
 			if near:
-				G.S.coins += p.value
+				G.earn(p.value, "events")
 				G.sfx.play("secret")
 				if p.what == "bottle": G.say("A message in a bottle: " + NOTES[randi() % NOTES.size()], 5)
 				if p.what == "parcel":

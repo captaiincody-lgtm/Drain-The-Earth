@@ -603,46 +603,67 @@ func _build_ledger() -> void:
 		ld_R[i] = hi
 	ld_R[hn - 1] = TOTAL
 
-## liters per m³ for water between depths da and db (an average over that slab of the basin)
+## liters per m³ for water between depths da and db: the cumulative tables are interpolated, so
+## this is continuous in both ends (a lake's level can be solved for exactly); a range too thin to
+## hold any basin volume uses the local slab, widened until there's water to average over
+func _ledger_at(f: float, tab: PackedFloat64Array) -> float:
+	var i := clampi(int(f), 0, tab.size() - 2)
+	return lerpf(tab[i], tab[i + 1], clampf(f - i, 0, 1))
 func ledger_density(da: float, db: float) -> float:
 	var hn := ld_R.size()
 	var fa := clampf(minf(da, db) / MAXD_M, 0, 1) * (hn - 1)
 	var fb := clampf(maxf(da, db) / MAXD_M, 0, 1) * (hn - 1)
-	var ia := int(fa)
-	var ib := mini(int(ceil(fb)), hn - 1)
-	if ib <= ia: ib = mini(ia + 1, hn - 1)
-	if ib <= ia: return ld_R[hn - 1] / maxf(ld_V[hn - 1], 1)
-	var dv := ld_V[ib] - ld_V[ia]
-	var dr := ld_R[ib] - ld_R[ia]
-	# a slab with (almost) no basin volume: widen it until there's water to average over
+	var dv := _ledger_at(fb, ld_V) - _ledger_at(fa, ld_V)
+	if dv >= A: return (_ledger_at(fb, ld_R) - _ledger_at(fa, ld_R)) / dv
+	var ia := clampi(int(fa), 0, hn - 2)
+	var ib := ia + 1
+	dv = ld_V[ib] - ld_V[ia]
 	while dv < A and (ia > 0 or ib < hn - 1):
 		ia = maxi(0, ia - 1)
 		ib = mini(hn - 1, ib + 1)
 		dv = ld_V[ib] - ld_V[ia]
-		dr = ld_R[ib] - ld_R[ia]
-	return dr / maxf(dv, 1e-6)
+	return (ld_R[ib] - ld_R[ia]) / maxf(dv, 1e-6)
 
 static func depth_of(L: float) -> float: return maxf(0.0, -L)
 
 ## take x liters out of a lake (or as much as it holds). Returns the liters actually taken.
+## The level it drops to is solved for exactly (by bisection on the lake's own volume curve), so a
+## big request near the surface (where water is cheap and a few liters is metres of sea) is worth
+## exactly what was asked, never more. If the lake splits on the way down, the ocean carries on in
+## its own lineage; a trapped lake stops at the split (its parts are separate lakes now).
 func take_liters(lk: Lake, x: float) -> float:
 	if lk == null or x <= 0 or lk.vol <= 0: return 0.0
 	x = minf(x, TOTAL - S.R)
 	if x <= 0: return 0.0
-	var d0 := depth_of(lk.L)
-	var rho := ledger_density(d0, d0 + .5)
-	var want := x / rho # m³
-	var got := 0.0
 	var credited := 0.0
-	var ocean: bool = lk.ocean
-	for _i in 12:
-		var la := depth_of(lk.L)
-		var part := drain_lake(lk, want - got)
-		got += part
-		var lb := depth_of(lk.L) if lakes.has(lk) else la + .01
-		credited += part * ledger_density(la, lb)
-		if got >= want * .999 or not ocean or sea == null: break
-		lk = sea
+	for _i in 400: # (each split near the surface is a step; there are many small saddles up there)
+		if lk == null or not lakes.has(lk) or credited >= x * .99999: break
+		var need := x - credited
+		var L0 := lk.L
+		var fl: float = t_merge[lk.node]
+		var d0 := depth_of(L0)
+		var v_all: float = lk.vol - basin_volume(lk.node, fl)
+		var c_all := v_all * ledger_density(d0, depth_of(fl))
+		if c_all <= need:
+			var ocean: bool = lk.ocean
+			var part := drain_lake(lk, lk.vol + 1.0) # down to the saddle: it splits (or dries up)
+			credited += minf(part, v_all) * ledger_density(d0, depth_of(fl))
+			if not ocean or sea == null: break
+			lk = sea
+			continue
+		var lo := fl
+		var hi := L0
+		for _k in 48:
+			var m := (lo + hi) * .5
+			if (lk.vol - basin_volume(lk.node, m)) * ledger_density(d0, depth_of(m)) > need: lo = m
+			else: hi = m
+		var dv := lk.vol - basin_volume(lk.node, hi)
+		if dv <= 0:
+			credited = x # less than a sliver of water: it's accounted, there's nothing to move
+			break
+		var part2 := drain_lake(lk, dv)
+		credited += part2 * ledger_density(d0, depth_of(hi))
+		break
 	credited = minf(credited, TOTAL - S.R)
 	S.R += credited
 	return credited
@@ -678,6 +699,7 @@ func R_from_world() -> float:
 # state + save
 # =====================================================================
 const SAVE_PATH := "user://drain_the_earth.json"
+var save_path := SAVE_PATH # (the save tests point this somewhere else, so they never touch your game)
 var S := {}
 
 func fresh() -> Dictionary:
@@ -689,19 +711,55 @@ func fresh() -> Dictionary:
 		"servo": 0, "spring": 0, "dbl": 0, "turbo": 0, "jets": 0, "slick": 0, "prop": 0, "skim": 0, "magnet": 0, "ballast": 0, "floaty": 0, "cannon": 0, "luck": 0, "compound": 0, "bubbleVal": 0, "rainbow": 0, "duck": 0, "petCrab": 0, "petSlug": 0, "pet": "", "duckPaddle": 0, "duckNose": 0, "hats": [""], "hat": "", "trails": [""], "trail": "", "drops": [], "nextDrop": 0.0, "nextEvent": 0.0, "tod": .32, "gems": 0, "fins": 0, "aqjet": 0, "lamp": 0, "sonar": 0, "relics": [], "chests": [], "pearls": [], "pinged": [], "knits": [], "wear": {"ant": false, "scarf": false, "charm": "", "warmers": false}, "bottles": 0,
 		"drain": 0, "ref": 0, "portal": 0, "found": [], "fp": 0, "pumps": [], "x": 6.0, "z": EZ(30), "news": 0,
 		"played": 0.0, "started": false, "won": false, "saved": 0, "maxTrap": -1, "music": true, "sfx": true,
-		"vol": {"master": .8, "music": .6, "sfx": .8}, "autoCam": true, "shadows": true, "look": LOOK0.duplicate(), "tab": "tools"}
+		"vol": {"master": .8, "music": .6, "sfx": .8}, "autoCam": true, "shadows": true, "look": LOOK0.duplicate(), "tab": "tools",
+		"orderAt": 0.0, "firstBubble": false, "day": 0, "dry": false, "dropWin": 0.0, "firstDropPaid": false, "encT": 0.0, "evLast": {}, "missed": [], "firstVisit": false, "welcome": false, "quietUntil": 0.0,
+		"claimed": {}, "books": {}, "pinBuy": {}, "showProject": true, "reduceMotion": false}
+
+## Who owns what, for co-op later (the director's brief, Phase E): shared state is the world and the
+## crew's joint project (one copy, owned by the host); personal state belongs to each robot (its own
+## tools, upgrades, look and settings). Every key in a save must be in exactly one of these lists:
+## tools/savetest.gd fails if a new key turns up unclassified.
+const SHARED_KEYS := ["ver", "profile", "D", "R", "oceanGone", "order", "orderAt", "bubblePopped", "firstBubble", "chDone", "chSeen", "taskPaid",
+	"regions", "regionsCleared", "boat", "boatPos", "zipRides", "slideRides", "fpCleared", "pumpNet", "firstWreck", "coins", "gems", "own",
+	"drops", "nextDrop", "dropWin", "firstDropPaid", "nextEvent", "encT", "nextVisit", "nextWeather", "evLast", "missed", "firstVisit", "welcome", "quietUntil",
+	"tod", "day", "relics", "chests", "pearls", "pinged", "found", "drain", "ref", "fp", "pumps", "news", "played", "started", "won", "dry", "saved", "maxTrap",
+	"claimed", "books"]
+const PERSONAL_KEYS := ["carry", "arm", "armMax", "tank", "tankMax", "armUp", "tankUp", "jet", "jThrust", "jVec", "jFuel", "jRech", "claws", "reach", "spout",
+	"subTab", "toolCat", "robCat", "funCat", "song", "maxDepth", "tapes", "servo", "spring", "dbl", "turbo", "jets", "slick", "prop", "skim", "magnet",
+	"ballast", "floaty", "cannon", "luck", "compound", "bubbleVal", "rainbow", "duck", "petCrab", "petSlug", "pet", "duckPaddle", "duckNose", "hats", "hat",
+	"trails", "trail", "fins", "aqjet", "lamp", "sonar", "knits", "wear", "bottles", "portal", "x", "z", "music", "sfx", "vol", "autoCam", "shadows",
+	"look", "tab", "pin", "pinBuy", "showProject", "reduceMotion"]
+const TRANSIENT_KEYS := ["migrated"]
+
+## the save, split the way a host and its crew would hold it
+func state_split() -> Dictionary:
+	var out := {"shared": {}, "personal": {}, "unknown": []}
+	for k in S:
+		if SHARED_KEYS.has(k): out.shared[k] = S[k]
+		elif PERSONAL_KEYS.has(k): out.personal[k] = S[k]
+		elif not TRANSIENT_KEYS.has(k): out.unknown.append(k)
+	return out
+
+## machine time while you were away: at most an hour, from the open ocean, paid as machine water
+func apply_offline(away_secs: float) -> float:
+	var away := clampf(away_secs, 0, 3600)
+	var gain := away * auto_rate()
+	if gain <= 1 or sea == null: return 0.0
+	var c := take_liters(sea, gain)
+	credit(c, "machine")
+	return c
 
 func save_game(px: float, pz: float) -> void:
 	if not S.started: return
 	S.saved = Time.get_unix_time_from_system()
 	S.x = px
 	S.z = pz
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	var f := FileAccess.open(save_path, FileAccess.WRITE)
 	if f: f.store_string(JSON.stringify({"S": S, "lakes": lakes_to_save()}))
 
 func load_game() -> bool:
-	if not FileAccess.file_exists(SAVE_PATH): return false
-	var o = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	if not FileAccess.file_exists(save_path): return false
+	var o = JSON.parse_string(FileAccess.get_file_as_string(save_path))
 	if typeof(o) != TYPE_DICTIONARY or not o.has("S") or not o.S.get("started", false): return false
 	var f := fresh()
 	for k in o.S: f[k] = o.S[k]
@@ -734,7 +792,7 @@ func load_game() -> bool:
 	return true
 
 func delete_save() -> void:
-	if FileAccess.file_exists(SAVE_PATH): DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
+	if FileAccess.file_exists(save_path): DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
 
 func auto_rate() -> float:
 	var r := 0.0
@@ -815,7 +873,60 @@ func stage_idx() -> int:
 func credit(c: float, src := "hand") -> void:
 	if c <= 0: return
 	S.D = minf(TOTAL, S.D + c)
-	S.coins += c * (machine_mult() if src == "machine" else coin_mult())
+	earn(c * (machine_mult() if src == "machine" else coin_mult()), "machines" if src == "machine" else "water")
+
+# ---------------------------------------------------------------- the money gateway
+## Every change to your Robo-Dollars and gems goes through here, so every payout has a source (for
+## the books and the balance tools) and one-off rewards have a stable id: claiming the same id twice
+## pays nothing the second time (a chest, a region, a task, a parcel can never pay out twice, even
+## if two robots reach it in the same moment one day).
+func earn(amount: float, source: String, id := "") -> bool:
+	if amount <= 0 or is_nan(amount): return false
+	if id != "" and not claim(id): return false
+	S.coins += amount
+	_book("earned", source, amount)
+	return true
+
+func spend(cost: float, category: String) -> bool:
+	if cost < 0 or S.coins < cost: return false
+	S.coins -= cost
+	_book("spent", category, cost)
+	return true
+
+## taken (a seagull): it may come back later as a normal earning
+func lose(amount: float, why: String) -> float:
+	var a := clampf(amount, 0, S.coins)
+	S.coins -= a
+	_book("lost", why, a)
+	return a
+
+func earn_gems(n: int, source: String, id := "") -> bool:
+	if n <= 0: return false
+	if id != "" and not claim(id): return false
+	S.gems = int(S.get("gems", 0)) + n
+	_book("gems", source, n)
+	return true
+
+func spend_gems(n: int, category: String) -> bool:
+	if n < 0 or int(S.gems) < n: return false
+	S.gems = int(S.gems) - n
+	_book("gemsSpent", category, n)
+	return true
+
+## one-off reward ids already paid (true the first time, false ever after)
+func claim(id: String) -> bool:
+	var c: Dictionary = S.get("claimed", {})
+	if c.has(id): return false
+	c[id] = true
+	S.claimed = c
+	return true
+
+func _book(ledger: String, key: String, v: float) -> void:
+	var b: Dictionary = S.get("books", {})
+	var d: Dictionary = b.get(ledger, {})
+	d[key] = float(d.get(key, 0.0)) + v
+	b[ledger] = d
+	S.books = b
 func machine_mult() -> float: return relic("cash") * (1.0 + .25 * S.ref)
 
 func income() -> float: return maxf(auto_rate(), .2) * machine_mult()
@@ -844,8 +955,7 @@ func spill_excess() -> void:
 func overflow(liters: float, pay := 1.0) -> void:
 	if liters <= 0: return
 	credit(liters)
-	var bonus := liters * coin_mult() * (pay - 1)
-	S.coins += bonus
+	earn(liters * coin_mult() * (pay - 1), "overflow bonus")
 	popup("Overflow%s! +%s to the depot · +%s%s" % [" ×%d" % int(pay) if pay > 1 else "", vol(liters), RD, money(liters * coin_mult() * pay)])
 	if fx: fx.siphon(liters)
 

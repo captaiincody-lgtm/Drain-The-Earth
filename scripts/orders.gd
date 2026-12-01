@@ -34,7 +34,7 @@ static func update() -> void:
 	var S: Dictionary = G.S
 	while idx() < LIST.size() and is_done(active()):
 		var o := active()
-		S.coins += float(o.pay)
+		G.earn(float(o.pay), "work orders", "order:" + String(o.id))
 		S.order = idx() + 1
 		S.orderAt = float(S.played)
 		G.sfx.play("level")

@@ -410,9 +410,9 @@ func collect_secret(s: Dictionary, P) -> void:
 	S.found.append(int(s.id))
 	s.mesh.visible = false
 	var v := maxf(SECRET_VALUE[s.tier], G.ref_income() * SECRET_MULT[s.tier])
-	S.coins += v
+	G.earn(v, "secrets", "secret:%d" % int(s.id))
 	var gems: int = [1, 2, 3, 5, 3][clampi(int(s.tier), 0, 4)]
-	S.gems = int(S.get("gems", 0)) + gems
+	G.earn_gems(gems, "secrets", "secret-gems:%d" % int(s.id))
 	G.robot.AN.happy = 2
 	G.sfx.play("secret")
 	G.popup(String(s.name) + " · +" + G.RD + G.money(v) + " · +%d gem%s" % [gems, "" if gems == 1 else "s"])

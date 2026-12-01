@@ -147,8 +147,8 @@ static func update(dt: float) -> void:
 			paid.append(key)
 			S.taskPaid = paid
 			var cash := Notebook.task_reward()
-			S.coins += cash
-			S.gems = int(S.gems) + 1
+			G.earn(cash, "chapter tasks", "task:" + key)
+			G.earn_gems(1, "chapter tasks", "task-gem:" + key)
 			var nt := next_task()
 			G.main.ui.reward(3, "Task done: %s · +%s%s · +1 gem" % [t.t, G.RD, G.money(cash)], ("Next: " + String(nt.t)) if not nt.is_empty() else "That's every task: the chapter is complete!")
 	if all_done: _commission(done())

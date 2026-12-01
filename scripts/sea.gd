@@ -384,11 +384,11 @@ func chest_value(c: Dictionary) -> float:
 func _open_chest(c: Dictionary, P: Player) -> void:
 	G.S.chests.append(int(c.id))
 	var v := chest_value(c)
-	G.S.coins += v
+	G.earn(v, "treasure", "chest:%d" % int(c.id))
 	var gems := 0
 	if c.big or randf() < .25: gems = 2 if c.big else 1
 	if G.S.chests.size() == 1: gems = maxi(gems, 1) # the first chest always has a gem in it
-	G.S.gems = int(G.S.gems) + gems
+	G.earn_gems(gems, "treasure", "chest-gems:%d" % int(c.id))
 	G.sfx.play("secret")
 	G.robot.AN.happy = 2
 	G.main.ui.reward(2 if c.big else 1, ("Sunken treasure!" if c.big else "Treasure chest!") + " +" + G.RD + G.money(v) + (" · +%d gem%s" % [gems, "" if gems == 1 else "s"] if gems else ""))
@@ -718,7 +718,7 @@ func _update_pearls(P: Player) -> void:
 		var p: Vector3 = pearls[i].p
 		if Vector3(P.x - p.x, P.y + .6 - p.y, P.z - p.z).length() < 1.5:
 			G.S.pearls.append(pearls[i].id)
-			G.S.gems = int(G.S.gems) + 1
+			G.earn_gems(1, "pearls", "pearl:%s" % str(pearls[i].id))
 			G.sfx.coin()
 			G.popup("A pearl! +1 gem")
 			for q in 16: G.fx.emit(p, Vector3((randf() - .5) * 2, 1.5 + randf() * 2, (randf() - .5) * 2), .8, .12, [1, .9, .95], -4, 1)
