@@ -280,6 +280,7 @@ func update(dt: float, P: Player) -> void:
 	_update_turtles(dt, P)
 	_update_plankton(dt)
 	aq_cd = maxf(0, aq_cd - dt)
+	_update_sonar(dt, P)
 
 func chest_value(c: Dictionary) -> float:
 	var d := maxf(1.0, -float(c.y))
@@ -338,6 +339,114 @@ func sonar_target(P: Player):
 					bd = d
 					best = s
 	return best
+
+# ---------------------------------------------------------------- the Treasure Sonar (T)
+const SONAR_R := [0.0, 80.0, 150.0, 220.0, 320.0, 500.0]
+const SONAR_CD := [0.0, 8.0, 7.0, 6.0, 4.0, 3.0]
+var sonar_cd := 0.0
+var ping_marks: Array = [] # {node, t}
+var ring: MeshInstance3D
+var ring_t := -1.0
+var ring_r := 0.0
+func ping(P: Player) -> void:
+	var lv: int = G.S.get("sonar", 0)
+	if lv <= 0:
+		G.say("You don't have a Treasure Sonar yet. It's in the Workshop's Explorer tab.", 3)
+		return
+	if sonar_cd > 0: return
+	sonar_cd = SONAR_CD[lv]
+	var R: float = SONAR_R[lv]
+	G.sfx.play_at("sonar", 1.0, 1.0)
+	ring_t = 0.0
+	ring_r = R
+	if ring == null:
+		ring = MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = .96; tm.outer_radius = 1.0; tm.rings = 64; tm.ring_segments = 4
+		ring.mesh = tm
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.disable_fog = true
+		m.albedo_color = Color(.4, 1, .85, .8)
+		ring.material_override = m
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(ring)
+	var found := 0
+	var k0 := Vector2i(floori(P.x / GC), floori(P.z / GC))
+	var n := ceili(R / GC) + 1
+	for i in range(-n, n + 1):
+		for j in range(-n, n + 1):
+			for s in grid.get(k0 + Vector2i(i, j), []):
+				if s.kind == "wreck": continue
+				if s.kind == "chest" and is_open(s): continue
+				if s.kind == "relic" and (lv < 2 or has_relic(s)): continue
+				var d := Vector3(s.x - P.x, s.y - P.y, s.z - P.z).length()
+				if d > R: continue
+				if s.kind == "chest" and not (G.S.pinged.has(int(s.id)) or G.S.pinged.has(float(s.id))): G.S.pinged.append(int(s.id))
+				_mark(Vector3(s.x, s.y + 1.4, s.z), "Relic" if s.kind == "relic" else ("Big chest" if s.big else "Chest"), d, Color("ffd36a") if s.kind == "relic" else Color("ffe9a8"))
+				found += 1
+	if lv >= 3:
+		for p in pearls:
+			var d: float = (p.p as Vector3).distance_to(Vector3(P.x, P.y, P.z))
+			if d < R:
+				_mark(p.p + Vector3(0, .6, 0), "Pearl", d, Color("ffd9ec"))
+				found += 1
+	G.popup("Sonar: %d thing%s found within %d m" % [found, "" if found == 1 else "s", int(R)] if found else "Sonar: nothing within %d m" % int(R))
+
+func _mark(p: Vector3, what: String, d: float, col: Color) -> void:
+	var g := Node3D.new()
+	g.position = p
+	add_child(g)
+	var dot := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = .2; sm.height = .4
+	dot.mesh = sm
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.no_depth_test = true
+	m.disable_fog = true
+	m.albedo_color = col
+	dot.material_override = m
+	g.add_child(dot)
+	var l := Label3D.new()
+	l.text = "%s · %d m" % [what, int(d)]
+	l.font_size = 28
+	l.fixed_size = true
+	l.pixel_size = .0006
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.modulate = col
+	l.outline_size = 10
+	l.outline_modulate = Color(0, 0, 0, .8)
+	l.position.y = .9
+	if G.ui_fonts and G.ui_fonts.has("inter700"): l.font = G.ui_fonts.inter700
+	g.add_child(l)
+	ping_marks.append({"node": g, "t": 12.0, "dot": dot})
+
+func _update_sonar(dt: float, P: Player) -> void:
+	sonar_cd = maxf(0, sonar_cd - dt)
+	if ring_t >= 0:
+		ring_t += dt
+		var k := ring_t / 1.6
+		if k >= 1:
+			ring_t = -1
+			ring.visible = false
+		else:
+			ring.visible = true
+			ring.position = Vector3(P.x, P.y + .6, P.z)
+			var r := ring_r * k
+			ring.scale = Vector3(r, maxf(r, 1) * .3, r)
+			(ring.material_override as StandardMaterial3D).albedo_color.a = .8 * (1 - k)
+	for i in range(ping_marks.size() - 1, -1, -1):
+		var m: Dictionary = ping_marks[i]
+		m.t -= dt
+		m.dot.scale = Vector3.ONE * (1 + .25 * sin(G.time * 6))
+		if m.t <= 0:
+			m.node.queue_free()
+			ping_marks.remove_at(i)
+		elif m.t < 1: m.node.scale = Vector3.ONE * m.t
 
 # ---------------------------------------------------------------- the Aqua Jet (R under water)
 var aq_cd := 0.0

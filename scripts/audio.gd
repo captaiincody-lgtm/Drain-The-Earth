@@ -306,6 +306,12 @@ func _r_sfx(name: String, v: int) -> Buf:
 			b = Buf.new(1.4)
 			for i in 8: osc(b, "triangle", mtof([60, 64, 67, 72, 76, 79, 84, 88][i]), i * .07, .45, .1, .003)
 			noise_hit(b, noise, 0, .8, .08, "highpass", 6000, 1, 0, 0)
+		"sonar": # a sonar ping: a bright tone with a long tail and an echo
+			b = Buf.new(2.2)
+			osc(b, "sine", 1450, 0, 1.2, .3, .002)
+			osc(b, "sine", 2900, 0, .3, .05, .002)
+			osc(b, "sine", 1450, .55, 1.0, .1, .002)
+			osc(b, "sine", 1450, 1.1, .8, .04, .002)
 		"gull": # a seagull: a nasal, falling cry, twice
 			b = Buf.new(.9)
 			for k in 2:
@@ -424,7 +430,7 @@ func _play(w: AudioStreamWAV, gain: float, bus: String, pitch := 1.0) -> void:
 
 const SFX_VARIANTS := {"gull": 3, "whale": 3, "pop": 3, "pinch": 3, "squish": 3, "creak": 3, "thunder": 2, "scoop": 6, "jet": 3, "slide": 3, "jump": 2, "pour": 2, "blip": 6, "quack": 3}
 func _prewarm_sfx() -> void:
-	for n in ["pour", "coin", "jump", "flip", "dive", "slide", "boing", "secret", "buy", "level", "trapped", "click", "grab", "jet", "crouch", "pump", "scoop", "blip", "quack", "bubble", "frenzy", "thunder", "creak", "pinch", "squish", "gull", "whale", "pop", "whoosh", "boom"]:
+	for n in ["pour", "coin", "jump", "flip", "dive", "slide", "boing", "secret", "buy", "level", "trapped", "click", "grab", "jet", "crouch", "pump", "scoop", "blip", "quack", "bubble", "frenzy", "thunder", "creak", "pinch", "squish", "gull", "whale", "pop", "whoosh", "boom", "sonar"]:
 		for v in SFX_VARIANTS.get(n, 1):
 			var nn: String = n
 			var vv: int = v

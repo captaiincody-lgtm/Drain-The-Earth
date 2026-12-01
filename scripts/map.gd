@@ -137,6 +137,8 @@ func _build_marks() -> void:
 	var sx = G.sea_extras
 	if sx:
 		var lv: int = G.S.get("sonar", 0)
+		for c in sx.chests: # chests the sonar has found and you haven't opened yet
+			if (G.S.pinged.has(int(c.id)) or G.S.pinged.has(float(c.id))) and not sx.is_open(c): _pin(Vector3(c.x, c.y, c.z), Color("ffe9a8"), "", 120, 40)
 		for w in sx.wrecks:
 			if lv >= 1: _pin(Vector3(w.x, w.y, w.z), Color("b58a5a"), "", 180, 50)
 		for r in sx.relics:

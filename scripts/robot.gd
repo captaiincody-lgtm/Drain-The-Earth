@@ -267,6 +267,130 @@ static func _box(x: float, y: float, z: float) -> BoxMesh:
 	b.size = Vector3(x, y, z)
 	return b
 
+# ---------------------------------------------------------------- Granny's knits
+var knit_sig := "-"
+var knit_node: Node3D
+var danglers: Array = [] # {anchor: Node3D, local: Vector3, len, p, pp, str: MeshInstance3D, bob: Node3D}
+func _knits(dt: float) -> void:
+	var w: Dictionary = G.S.get("wear", {})
+	var sig := JSON.stringify(w)
+	if sig != knit_sig:
+		knit_sig = sig
+		_build_knits(w)
+	# the danglers swing: a point on a string, pulled by gravity, dragged along as he moves
+	for d in danglers:
+		var a: Vector3 = (d.anchor as Node3D).to_global(d.local)
+		var p: Vector3 = d.p
+		var v: Vector3 = (p - d.pp) * .96
+		d.pp = p
+		p += v + Vector3(0, -9.8, 0) * dt * dt
+		var dir := p - a
+		if dir.length() < 1e-4: dir = Vector3.DOWN
+		p = a + dir.normalized() * d.len
+		d.p = p
+		var mid := (a + p) / 2
+		var sm: MeshInstance3D = d.str
+		sm.global_position = mid
+		var up := (a - p).normalized()
+		sm.global_basis = Basis(_perp(up), up, _perp(up).cross(up)).scaled(Vector3(1, d.len, 1))
+		var bob: Node3D = d.bob
+		bob.global_position = p
+		bob.global_basis = Basis(_perp(up), up, _perp(up).cross(up))
+
+static func _perp(v: Vector3) -> Vector3:
+	var o := Vector3.RIGHT if absf(v.x) < .9 else Vector3.FORWARD
+	return o.cross(v).normalized()
+
+func _yarn(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = 1.0
+	return m
+
+func _dangle(anchor: Node3D, local: Vector3, ln: float, bob: Node3D, col: Color) -> void:
+	add_child(bob)
+	var s := MeshInstance3D.new()
+	s.mesh = _cyl(.008, .008, 1.0, 5)
+	s.material_override = _yarn(col)
+	add_child(s)
+	var a := anchor.to_global(local) if anchor.is_inside_tree() else Vector3.ZERO
+	danglers.append({"anchor": anchor, "local": local, "len": ln, "p": a + Vector3(0, -ln, 0), "pp": a + Vector3(0, -ln, 0), "str": s, "bob": bob})
+
+func _build_knits(w: Dictionary) -> void:
+	if knit_node: knit_node.queue_free()
+	for d in danglers:
+		d.str.queue_free()
+		d.bob.queue_free()
+	danglers.clear()
+	knit_node = Node3D.new()
+	add_child(knit_node)
+	var red := Color("e8465a")
+	var cream := Color("f4efe6")
+	var blue := Color("3d8bd8")
+	if w.get("ant", false): # a tiny mitten on the antenna tip
+		var tip := part("tip")
+		var mit := Node3D.new()
+		tip.add_child(mit)
+		mit.scale = Vector3.ONE / maxf(tip.scale.x, .01) # (the tip blinks and scales; the mitten shouldn't)
+		var hand := _m(_sph(.085), red, Vector3(0, .07, 0), 1.0)
+		hand.scale = Vector3(1, 1.4, .8)
+		mit.add_child(hand)
+		mit.add_child(_m(_sph(.04), red, Vector3(.08, .04, 0), 1.0))
+		mit.add_child(_m(_cyl(.075, .08, .05, 12), cream, Vector3(0, -.04, 0), 1.0))
+	if w.get("scarf", false): # a striped scarf around the neck, two ends hanging and flapping
+		var torso := part("torso")
+		var sc := Node3D.new()
+		sc.position = Vector3(0, .7, 0)
+		torso.add_child(sc)
+		for i in 3:
+			var ring := MeshInstance3D.new()
+			var tm := TorusMesh.new()
+			tm.inner_radius = .34; tm.outer_radius = .46; tm.rings = 16; tm.ring_segments = 6
+			ring.mesh = tm
+			ring.material_override = _yarn([red, cream, blue][i])
+			ring.scale = Vector3(1.1, .75, 1.0)
+			ring.position.y = -.035 + i * .035
+			sc.add_child(ring)
+		for s in [-1, 1]:
+			var end := Node3D.new()
+			var cloth := _m(BoxMesh.new(), red, Vector3(0, -.12, 0), 1.0)
+			(cloth.mesh as BoxMesh).size = Vector3(.12, .26, .03)
+			end.add_child(cloth)
+			var stripe := _m(BoxMesh.new(), cream, Vector3(0, -.2, .001), 1.0)
+			(stripe.mesh as BoxMesh).size = Vector3(.125, .04, .032)
+			end.add_child(stripe)
+			_dangle(torso, Vector3(.14 * s, .7, .38), .06, end, red)
+	var charm: String = w.get("charm", "")
+	if charm != "": # a knitted charm on a string, hanging from his hip
+		var bob := Node3D.new()
+		match charm:
+			"heart":
+				for s in [-1, 1]: bob.add_child(_m(_sph(.05), red, Vector3(s * .035, -.02, 0), 1.0))
+				var tipm := _m(_cyl(0, .07, .09, 8), red, Vector3(0, -.075, 0), 1.0)
+				tipm.rotation.z = PI
+				bob.add_child(tipm)
+			"fish":
+				var body := _m(_sph(.06), blue, Vector3(0, -.06, 0), 1.0)
+				body.scale = Vector3(1.6, .9, .6)
+				bob.add_child(body)
+				var tail := _m(_cyl(0, .05, .06, 3), blue.lightened(.2), Vector3(-.12, -.06, 0), 1.0)
+				tail.rotation.z = PI / 2
+				bob.add_child(tail)
+				bob.add_child(_m(_sph(.012), Color("15181e"), Vector3(.06, -.045, .03), .4))
+			_:
+				for k in 5:
+					var a := k * TAU / 5
+					var arm := _m(_cyl(0, .035, .07, 6), Color("ffd23c"), Vector3(sin(a) * .04, -.07 + cos(a) * .04, 0), 1.0)
+					arm.rotation.z = -a
+					bob.add_child(arm)
+				bob.add_child(_m(_sph(.035), Color("ffd23c"), Vector3(0, -.07, 0), 1.0))
+		_dangle(part("torso"), Vector3(.39, .2, .2), .2, bob, cream)
+	if w.get("warmers", false): # stripy leg warmers
+		for lg in ["legs.0", "legs.1"]:
+			var L := part(lg)
+			for i in 4:
+				L.add_child(_m(_cyl(.105, .105, .045, 14), [red, cream][i % 2], Vector3(0, -.22 - i * .045, 0), 1.0))
+
 func build_hat() -> void:
 	var h: String = G.S.hat
 	if h == built_hat: return
@@ -302,6 +426,15 @@ func build_hat() -> void:
 					var b := k / 5.0 * TAU + a
 					g.add_child(_m(_sph(.028), cols[i], c + Vector3(cos(b) * .035, .02, sin(b) * .035), .7))
 				g.add_child(_m(_sph(.02), Color("ffd23c"), c + Vector3(0, .035, 0), .7))
+		"knit": # Granny's beanie: stripes and a pompom
+			var cols := [Color("e8465a"), Color("f4efe6"), Color("3d8bd8")]
+			for i in 4:
+				var y := .02 + i * .06
+				var rr := .2 - i * i * .012
+				g.add_child(_m(_cyl(rr - .01, rr, .065, 16), cols[i % 3], Vector3(0, y, 0), .95))
+			g.add_child(_m(_cyl(.205, .205, .05, 16), Color("f4efe6"), Vector3(0, .0, 0), .95)) # the turned-up brim
+			var pom := _m(_sph(.075), Color("f4efe6"), Vector3(0, .3, 0), 1.0)
+			g.add_child(pom)
 		"captain":
 			g.add_child(_m(_cyl(.2, .2, .025), Color("1d2533"), Vector3(0, .013, .02), .5))
 			g.add_child(_m(_cyl(.17, .16, .07), Color("1d2533"), Vector3(0, .06, 0), .5))
@@ -569,6 +702,7 @@ func animate(dt: float, P: Player) -> void:
 	ant.rotation.x = clampf(AN.antX, -.8, .8)
 	ant.rotation.z = clampf(AN.antZ, -.8, .15 if S.hat != "" else .8) # positive tips it toward the hat
 	if S.hat != built_hat: build_hat()
+	_knits(dt)
 	if hat_spin: hat_spin.rotation.y += dt * (30.0 if hs > 2 or not P.onG else 4.0)
 	AN.beep = fmod(AN.beep + dt, 1.6)
 	var on: bool = AN.beep < .14 or (AN.beep > .26 and AN.beep < .36)

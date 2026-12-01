@@ -2,15 +2,18 @@
 
 Ideas Cody wants to come back to. Bring these up when he asks for suggestions.
 
-## The bottom of the Mariana Trench
+## Done
 
-The trench is in the map at its real depth (10,935 m). Something should be waiting at the very bottom. It hasn't been designed yet, so plan it before building it.
+- The bottom of the Mariana Trench: an alien button that only works once the Earth is dry; the
+  hatch opens, a UFO beams the robot up and flies him off to explore the galaxy (`scripts/finale.gd`).
+- Treasure Sonar as an upgradable tool (T), with pinged chests on the map.
+- More visitors: Granny Gears (knitted cosmetics), Professor Sprocket, DJ Woofer, Postbot.
 
-- Aliens? Maybe the same people who lost the water bottle in the Fallen Star event.
-- The ending text already says there's a plug down there that the planet has been draining into. The surprise could be what's under the plug, or who put it there.
-- It should be worth the trip: you swim (or walk, once it's drained) a very long way down to get there.
+## Ideas
 
-## Smaller ideas
-
-- Use the Treasure Sonar on the map: show the chests it has pinged, not only wrecks and relics.
-- More visitors in the style of Uncle Bolt (a robot grandma who knits you a tank cozy?).
+- A "New Game+" in space: the UFO drops the robot on a new planet with a different liquid to drain
+  (Mars ice? a methane lake on Titan?).
+- Granny Gears could take requests: bring her yarn (found in shipwrecks) and pick the colour.
+- A photo mode, so the sunsets, rainbows and the galaxy can be saved.
+- More visitors in the same style: a lifeguard robot who runs a race along the beach, a lost tourist
+  robot who needs directions to a landmark.

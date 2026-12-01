@@ -306,6 +306,9 @@ func update(dt: float) -> void:
 	# ---- E taps: the radio ----
 	var tapE := e_tap
 	e_tap = false
+	if tapE and not busy and G.finale.near(self):
+		G.finale.press(self)
+		tapE = false
 	if tapE and not busy and G.events.uncle_near(self):
 		G.events.talk_uncle()
 		tapE = false

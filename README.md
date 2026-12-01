@@ -21,6 +21,7 @@ The project uses the **Compatibility** renderer (OpenGL 3), so it runs on almost
 | V | Hold in the air to fly the Heli-brella |
 | E | Hold to pump; pour at the depot; change station at the radio; sit in a beach chair; talk to visitors |
 | R | Aqua Jet under water (Explorer gear) |
+| T | Treasure Sonar ping (Explorer gear) |
 | C | Crouch, swim down |
 | F | Place or pick up a field pump |
 | Q | Pocket Portal (send your tank home, at least half full) |
@@ -42,11 +43,13 @@ Walk into a cliff to climb it.
 - **The boardwalk** is solid now, and grows with the depot: rope rails, lanterns, a proper deck, then string lights, planters and benches.
 - **Camera**: tilt down to look straight up at the sky; scroll all the way in for first person.
 - **A living world** (`scripts/world_life.gd`): surf you hear from the shore, wind up high, gulls by day, crickets and crackling torches at night, creaking wrecks and far-off whales in the deep; crabs that scuttle into their burrows; gulls that land, hop and fly off (one is a thief: catch it while it's low to get your money back, doubled); Wind Waker-style wind streaks; misty dawns, pink sunsets and a double rainbow after the rain. Depot upgrades get fireworks, a fanfare and a camera swoop; relics get a fanfare. Coins picked up in a row climb a scale, and the depot sings brighter as it fills. The music quietens at night and picks up a shaker when you're moving fast.
+- **The ending**: once every drop is gone, the button at the bottom of the Mariana Trench lights up. Press it.
+- **Visitors**: Uncle Bolt, Granny Gears (knits you a beanie, an antenna mitten, a scarf, charms that swing about, leg warmers), Professor Sprocket (gems and ocean facts), DJ Woofer (a beach party with double cash) and Postbot (letters with money orders).
 - **Back to the shack**: a button in the Workshop header teleports you home.
 - **Lucky Bubbles**: about every minute a coloured bubble floats up near you and waits up to 90 s. Popping it gives a short boost: Double Cash, Double Pump, Turbo Legs, Moon Jump, Big Gulp (double tank) or Treasure Magnet. Rainbow bubbles give them all. The same boost twice adds its time; with Compound Interest, cash, pump and tank boosts also double again (up to 8×). Active boosts are listed on the left. Upgrades in Workshop › Fun.
 - **Pump arm parts**: every pump has four parts: Impeller (speed), Lucky Gulp (a chance of ten seconds of water at once; overflow arcs straight to the depot), Wide Mouth (bigger tank, thicker stream) and Mineral Filter (more Robo-Dollars). A Lucky Gulp's overflow pays double.
 - **Supply drops**: every few minutes (at random; about every six on average) a flying pirate ship ("You can do it!") parachutes a crate onto the beach or into the water near it. Crates wait until you collect them.
-- **Events** every twelve minutes: Rainstorm, Waterspout, Tsunami, Robot Squad, Meteor Shower, Bottles Ashore, Uncle Bolt (your rich robot uncle buys you one of two pricey upgrades) and Fallen Star (carry an alien water bottle to the depot).
+- **Events** every twelve minutes: Rainstorm, Waterspout, Tsunami, Robot Squad, Meteor Shower, Bottles Ashore, Uncle Bolt (your rich robot uncle buys you one of two pricey upgrades), Fallen Star (carry an alien water bottle to the depot), Granny Gears, Professor Sprocket, DJ Woofer and Postbot.
 - **Cannonball Scoop** (Workshop › Robot › Tricks): land in the water hard enough and the splash fills your tank.
 - **Hats and trails** (Workshop › Customize): party hat, flower crown, captain's hat, propeller beanie, royal crown; sparkle, bubble and rainbow trails.
 

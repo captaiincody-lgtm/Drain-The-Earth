@@ -162,7 +162,17 @@ var boost_x := {}
 func bx(k: String) -> float: return boost_x.get(k, 2.0) if boost(k) else 1.0
 const BOOST_DESC := {"cash": "Robo-Dollars per liter", "pump": "Pump speed", "speed": "Double walking speed", "jump": "Jump much higher", "tank": "Tank size (extra water goes to the depot when it ends)", "magnet": "Treasure flies to you from 30 m"}
 ## looks: bought once, worn any time
-const HATS := [["", "No hat", 0.0], ["party", "Party Hat", 25.0], ["flower", "Flower Crown", 150.0], ["captain", "Captain's Hat", 800.0], ["beanie", "Propeller Beanie", 4000.0], ["crown", "Royal Crown", 2.5e5]]
+const HATS := [["", "No hat", 0.0], ["party", "Party Hat", 25.0], ["flower", "Flower Crown", 150.0], ["captain", "Captain's Hat", 800.0], ["beanie", "Propeller Beanie", 4000.0], ["crown", "Royal Crown", 2.5e5], ["knit", "Granny's Beanie", INF]]
+## Granny Gears' knits: gifts only (never sold). [key, name, description, slot]
+const KNITS := [
+	["knit", "Granny's Beanie", "A striped knitted beanie with a fluffy pompom.", "hat"],
+	["mitten", "Antenna Mitten", "A tiny red mitten for your antenna, so it doesn't get cold.", "ant"],
+	["scarf", "Cozy Scarf", "A long striped scarf. The ends flap about when you run.", "scarf"],
+	["heart", "Knitted Heart Charm", "A little knitted heart on a string, hanging from your hip.", "charm"],
+	["fish", "Knitted Fish Charm", "A knitted fish that swings about when you move.", "charm"],
+	["star", "Knitted Star Charm", "A yellow knitted star on a string.", "charm"],
+	["warmers", "Leg Warmers", "Stripy leg warmers. Very retro.", "warmers"],
+]
 const TRAILS := [["", "No trail", 0.0], ["sparkle", "Sparkles", 100.0], ["bubbles", "Bubbles", 600.0], ["rainbow", "Rainbow", 5000.0]]
 
 var DEPOT_UP := [
@@ -522,7 +532,7 @@ func fresh() -> Dictionary:
 	return {"D": 0.0, "coins": 0.0, "carry": 0.0, "arm": 0, "armMax": 0, "tank": 0, "tankMax": 0, "armUp": [], "tankUp": [],
 		"jet": 0, "jThrust": 0, "jVec": 0, "jFuel": 0, "jRech": 0, "claws": 0, "reach": 0, "spout": 0,
 		"subTab": "arm:0", "toolCat": "arm", "robCat": "move", "funCat": "luck", "song": 0, "maxDepth": 0.0, "tapes": [], "own": own,
-		"servo": 0, "spring": 0, "dbl": 0, "turbo": 0, "jets": 0, "slick": 0, "prop": 0, "skim": 0, "magnet": 0, "ballast": 0, "floaty": 0, "cannon": 0, "luck": 0, "compound": 0, "bubbleVal": 0, "rainbow": 0, "duck": 0, "petCrab": 0, "petSlug": 0, "pet": "", "duckPaddle": 0, "duckNose": 0, "hats": [""], "hat": "", "trails": [""], "trail": "", "drops": [], "nextDrop": 0.0, "nextEvent": 0.0, "tod": .32, "gems": 0, "fins": 0, "aqjet": 0, "lamp": 0, "sonar": 0, "relics": [], "chests": [], "pearls": [], "bottles": 0,
+		"servo": 0, "spring": 0, "dbl": 0, "turbo": 0, "jets": 0, "slick": 0, "prop": 0, "skim": 0, "magnet": 0, "ballast": 0, "floaty": 0, "cannon": 0, "luck": 0, "compound": 0, "bubbleVal": 0, "rainbow": 0, "duck": 0, "petCrab": 0, "petSlug": 0, "pet": "", "duckPaddle": 0, "duckNose": 0, "hats": [""], "hat": "", "trails": [""], "trail": "", "drops": [], "nextDrop": 0.0, "nextEvent": 0.0, "tod": .32, "gems": 0, "fins": 0, "aqjet": 0, "lamp": 0, "sonar": 0, "relics": [], "chests": [], "pearls": [], "pinged": [], "knits": [], "wear": {"ant": false, "scarf": false, "charm": "", "warmers": false}, "bottles": 0,
 		"drain": 0, "ref": 0, "portal": 0, "found": [], "fp": 0, "pumps": [], "x": 6.0, "z": EZ(30), "news": 0,
 		"played": 0.0, "started": false, "won": false, "saved": 0, "maxTrap": -1, "music": true, "sfx": true,
 		"vol": {"master": .8, "music": .6, "sfx": .8}, "autoCam": true, "shadows": true, "look": LOOK0.duplicate(), "tab": "tools"}
@@ -653,7 +663,7 @@ var EXPLORE_UP := [
 	{"k": "fins", "n": "Fin Kit", "d": "Bolt-on flippers: swim faster.", "max": 5, "cost": [3, 6, 10, 16, 25], "eff": func(n): return "+%d%% swim speed" % (15 * n)},
 	{"k": "aqjet", "n": "Aqua Jet", "d": "Press R under water to jet forward in the direction you're looking.", "max": 3, "cost": [5, 12, 25], "eff": func(n): return "unlocked · %.1f s recharge" % [3.0, 3.0, 2.0, 1.2][n] if n > 0 else "locked"},
 	{"k": "lamp", "n": "Brighter Lamps", "d": "Stronger headlamps: see further in the deep and the dark.", "max": 4, "cost": [4, 8, 14, 22], "eff": func(n): return "+%d%% lamp range" % (40 * n)},
-	{"k": "sonar", "n": "Treasure Sonar", "d": "Pings the nearest sunken chest (and at level 2, relics too) and marks what it finds on the map.", "max": 2, "cost": [6, 15], "eff": func(n): return ["off", "chests", "chests + relics"][n]},
+	{"k": "sonar", "n": "Treasure Sonar", "d": "A tool: press T to send out a ping. Treasure in range lights up for a while and goes on your map, and a marker points to the nearest chest. Upgrade it to reach further, recharge faster and find more kinds of treasure.", "max": 5, "cost": [6, 15, 25, 40, 60], "eff": func(n): return ["not owned", "chests · 80 m · 8 s", "+ relics · 150 m · 7 s", "+ pearls · 220 m · 6 s", "320 m · 4 s", "500 m · 3 s"][n]},
 ]
 ## Relics: rare collectibles lying in the deep. Each one is a small, permanent boost.
 const RELICS := [
@@ -871,6 +881,7 @@ var life = null    # Life
 var cam_shake := 0.0
 var fov_kick := 0.0 # a short widening of the view (dives, fast slides)
 var beach: Node3D
+var finale: Node3D
 var world_life: Node3D # crabs, gulls, ambience, wind, fireworks, weather moods
 var wind_dir := Vector3(.9, 0, .43).normalized()
 var rainbow := 0.0

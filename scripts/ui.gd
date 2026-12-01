@@ -441,7 +441,8 @@ func hud_update(P: Player, cam: Camera3D) -> void:
 	var msg := ""
 	var sea_hint: String = G.sea_extras.hint(P) if G.sea_extras else ""
 	if P.relax != null: msg = "Relaxing… E or move to get up"
-	elif G.events.uncle_near(P): msg = "E: talk to Uncle Bolt"
+	elif G.finale.hint(P) != "": msg = G.finale.hint(P)
+	elif G.events.uncle_near(P): msg = "E: talk to " + G.events.visitor_name()
 	elif P.onG and G.beach.near_chair(P) != null: msg = "E: kick back in the beach chair"
 	elif G.depot.near_radio(P): msg = "E: change the radio station · now: " + String(G.sfx.SONGS[S.song].n)
 	elif P.dump > 0: msg = "Pouring…"
@@ -532,7 +533,8 @@ func _dep_mark(P: Player, cam: Camera3D) -> void:
 	else:
 		var dc := Vector3(P.x - c.x, (P.y - c.y) * .5, P.z - c.z).length()
 		_place_mark(cratemark, cratedist, Vector3(c.x, c.y + 2.5, c.z), dc, "Supply drop", dc >= 6)
-	var em = G.events.marker(P) if G.events else null
+	var em = G.finale.marker(P) if G.finale else null
+	if em == null and G.events: em = G.events.marker(P)
 	if em == null and G.sea_extras:
 		var s = G.sea_extras.sonar_target(P)
 		if s != null: em = [Vector3(s.x, s.y + 1.5, s.z), "Sonar: " + ("relic" if s.kind == "relic" else "treasure")]
@@ -684,7 +686,7 @@ func _sig() -> String:
 	var S: Dictionary = G.S
 	var parts := [S.tab, S.subTab, S.toolCat, S.robCat, S.arm, S.armMax, S.tank, S.tankMax, S.jet, JSON.stringify(S.armUp), JSON.stringify(S.tankUp), S.own, S.fp, S.found.size(), _vis_auto(), S.autoCam, S.shadows, S.song, S.tapes.size(), S.look.face, S.look.body, S.look.accent, S.look.eye, S.look.ant, S.music, S.sfx]
 	for u in G.JET_UP + G.RANGE_UP + G.ROBOT_UP + G.DEPOT_UP + G.FUN_UP: parts.append(S[u.k])
-	parts.append_array([S.gems, S.fins, S.aqjet, S.lamp, S.sonar, S.relics.size(), S.chests.size(), S.funCat if S.has("funCat") else "", S.pet, S.hat, S.trail, S.hats.size(), S.trails.size()])
+	parts.append_array([JSON.stringify(S.get("wear", {})), S.get("knits", []).size(), S.gems, S.fins, S.aqjet, S.lamp, S.sonar, S.relics.size(), S.chests.size(), S.funCat if S.has("funCat") else "", S.pet, S.hat, S.trail, S.hats.size(), S.trails.size()])
 	var n := 0
 	for i in G.sfx.SONGS.size():
 		if G.sfx.song_unlocked(i): n += 1
@@ -1134,7 +1136,7 @@ func _tab_look(body: VBoxContainer) -> void:
 			fl.add_child(b)
 		left.add_child(fl)
 	left.add_child(btn("Back to default", "ghost", func(): S.look = G.LOOK0.duplicate(); G.robot.apply_look(); G.main.save(); render_menu()))
-	for n in _wear_list("Hats", G.HATS, S.hats, S.hat, func(k, cost):
+	for n in _wear_list("Hats", G.HATS.filter(func(h): return h[0] != "knit" or S.hats.has("knit")), S.hats, S.hat, func(k, cost):
 		if not S.hats.has(k):
 			if not _pay(cost): return
 			S.hats.append(k)
@@ -1144,6 +1146,33 @@ func _tab_look(body: VBoxContainer) -> void:
 		G.robot.AN.happy = 1.2
 		G.main.save()
 		render_menu()): left.add_child(n)
+	# Granny's knits: gifts from Granny Gears, worn or taken off here
+	var knits: Array = S.get("knits", [])
+	left.add_child(h3("Granny's knits"))
+	if knits.filter(func(k): return k != "knit").is_empty():
+		left.add_child(intro_p("Nothing yet. Granny Gears drops by now and then with something she's knitted for you."))
+	else:
+		var kf := HFlowContainer.new()
+		kf.add_theme_constant_override("h_separation", 6)
+		kf.add_theme_constant_override("v_separation", 6)
+		for it in G.KNITS:
+			var k: String = it[0]
+			var slot: String = it[3]
+			if slot == "hat" or not knits.has(k): continue
+			var on: bool = (S.wear.get(slot, "") == k) if slot == "charm" else bool(S.wear.get(slot, false))
+			var b := btn(String(it[1]) + (" · on" if on else ""), "ghost", func():
+				if slot == "charm": S.wear.charm = "" if S.wear.get("charm", "") == k else k
+				else: S.wear[slot] = not bool(S.wear.get(slot, false))
+				G.sfx.play("click")
+				G.robot.AN.happy = 1.2
+				G.main.save()
+				render_menu())
+			b.tooltip_text = String(it[2])
+			if on:
+				b.add_theme_stylebox_override("normal", sbox(Color(42 / 255.0, 163 / 255.0, 230 / 255.0, .12), 10, C_SEA, 1, Vector4(13, 9, 13, 9)))
+				b.add_theme_color_override("font_color", Color.WHITE)
+			kf.add_child(b)
+		left.add_child(kf)
 	for n in _wear_list("Trail", G.TRAILS, S.trails, S.trail, func(k, cost):
 		if not S.trails.has(k):
 			if not _pay(cost): return
@@ -1272,7 +1301,7 @@ func _tab_settings(body: VBoxContainer) -> void:
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(right)
 	right.add_child(h3("Controls"))
-	right.add_child(keys_grid([["W A S D", "Move"], ["Shift", "Sprint (on land and in water)"], ["Space", "Jump · again in the air to double-jump · swim up"], ["Hold V in the air", "Fly with the Heli-brella (once you own it)"], ["Walk into a cliff", "Climb · Space wall-jumps"], ["Space after your last jump", "Dive (belly-slide on landing)"], ["C", "Crouch · swim down in water"], ["Hold E", "Pump water · pour at the depot · radio"], ["F", "Field pump"], ["Q", "Pocket Portal"], ["Tab", "Workshop"], ["Esc", "Pause · settings · save · quit"], ["M", "Music on/off"], ["Drag  Scroll", "Camera"]]))
+	right.add_child(keys_grid([["W A S D", "Move"], ["Shift", "Sprint (on land and in water)"], ["Space", "Jump · again in the air to double-jump · swim up"], ["Hold V in the air", "Fly with the Heli-brella (once you own it)"], ["Walk into a cliff", "Climb · Space wall-jumps"], ["Space after your last jump", "Dive (belly-slide on landing)"], ["C", "Crouch · swim down in water"], ["Hold E", "Pump water · pour at the depot · radio"], ["F", "Field pump"], ["Q", "Pocket Portal"], ["R", "Aqua Jet (under water)"], ["T", "Treasure Sonar ping"], ["Tab", "Workshop"], ["Esc", "Pause · settings · save · quit"], ["M", "Music on/off"], ["Drag  Scroll", "Camera"]]))
 
 func _check(text: String, on: bool, cb: Callable) -> CheckBox:
 	var c := CheckBox.new()
@@ -1384,7 +1413,7 @@ func _buy_up(k: String, cost: float) -> void:
 	_done_buy()
 
 # ---------------------------------------------------------------- intro + ending
-func _overlay(kick: String, title: String, paras: Array, keys: Array, after: String, button: String, cb: Callable) -> void:
+func _overlay(kick: String, title: String, paras: Array, keys: Array, after: String, button: String, cb: Callable) -> VBoxContainer:
 	for c in ov.get_children(): c.queue_free()
 	ov.visible = true
 	var bg := ColorRect.new()
@@ -1416,6 +1445,7 @@ func _overlay(kick: String, title: String, paras: Array, keys: Array, after: Str
 	var b := btn(button, "go", cb)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_child(b)
+	return v
 
 ## Uncle Bolt's offer: two upgrades, pick one, free
 func uncle_dialog(opts: Array, cb: Callable) -> void:
@@ -1472,9 +1502,12 @@ func show_ending() -> void:
 	var S: Dictionary = G.S
 	var hh := floori(S.played / 3600)
 	var m := floori(fmod(S.played, 3600) / 60)
-	_overlay("%dh %dm · %d secrets" % [hh, m, S.found.size()], "The Earth is dry.", [
-		"At the bottom of the deepest trench, 10,935 meters down, there's a plug. You've been draining the planet into it the whole time.",
-		"Every country has filed a lawsuit. It is extremely quiet. Your battery is at 3%."], [], "", "Refill the oceans and start over", func(): G.main.new_world(); G.state = "play"; hide_overlay())
+	var v := _overlay("%dh %dm · %d secrets · %d relics" % [hh, m, S.found.size(), S.get("relics", []).size()], "The Earth is dry.", [
+		"At the bottom of the deepest trench, 10,935 meters down, there was a button. Under the button there was a hatch, and under the hatch there was a ride.",
+		"Your robot is out there now, nose to the glass, off to explore the galaxy. Every country on Earth has filed a lawsuit. He has not checked his messages."], [], "", "Refill the oceans and start over", func(): G.main.new_world(); G.state = "play"; hide_overlay())
+	var keep := btn("Keep exploring the dry Earth", "ghost", func(): G.state = "play"; hide_overlay())
+	keep.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(keep)
 
 # ---------------------------------------------------------------- small custom widgets
 class SideButton extends Button:

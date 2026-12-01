@@ -4,8 +4,15 @@ extends Node3D
 ## that carries water in, a squad of helper robots, a meteor shower, or bottles washing up on the beach.
 
 const EVERY := 720.0
-const KINDS := ["rain", "spout", "tsunami", "squad", "meteors", "bottles", "uncle", "starfall"]
-const NAMES := {"rain": "Rainstorm", "spout": "Waterspout", "tsunami": "Tsunami", "squad": "Robot Squad", "meteors": "Meteor Shower", "bottles": "Bottles Ashore", "uncle": "Uncle Bolt", "starfall": "Fallen Star"}
+const KINDS := ["rain", "spout", "tsunami", "squad", "meteors", "bottles", "uncle", "starfall", "grandma", "prof", "dj", "mail"]
+const NAMES := {"rain": "Rainstorm", "spout": "Waterspout", "tsunami": "Tsunami", "squad": "Robot Squad", "meteors": "Meteor Shower", "bottles": "Bottles Ashore", "uncle": "Uncle Bolt", "starfall": "Fallen Star", "grandma": "Granny Gears", "prof": "Professor Sprocket", "dj": "DJ Woofer", "mail": "Postbot"}
+## robot visitors who walk up to you and want a word (Uncle Bolt has his own, fancier arrival)
+const VISITORS := {
+	"grandma": {"name": "Granny Gears", "hi": "Yoo-hoo! Come here, sweetie, I made you something!", "body": "b48fd8", "limb": "9a76c2", "speed": 2.6},
+	"prof": {"name": "Professor Sprocket", "hi": "Fascinating! Young robot, a moment of your time!", "body": "f2f4f6", "limb": "c9d1da", "speed": 4.0},
+	"dj": {"name": "DJ Woofer", "hi": "Yo yo yo! Who's ready to PARTY?", "body": "2b2d42", "limb": "ff4fa0", "speed": 5.0},
+	"mail": {"name": "Postbot", "hi": "Special delivery! Sign here, please!", "body": "2a6fdb", "limb": "f2c14e", "speed": 6.0},
+}
 var alien_carry := false # carrying the alien bottle to the depot
 var kind := ""
 var t := 0.0
@@ -155,6 +162,9 @@ func start(k := "") -> void:
 		"uncle":
 			length = 150.0
 			_start_uncle()
+		"grandma", "prof", "dj", "mail":
+			length = 150.0
+			_start_visitor(k)
 		"starfall":
 			length = 240.0
 			_start_starfall()
@@ -170,6 +180,7 @@ func end() -> void:
 		if is_instance_valid(r.g): r.g.queue_free()
 	if data.has("speech") and is_instance_valid(data.speech): data.speech.queue_free()
 	if data.has("uncle") and is_instance_valid(data.uncle.g): data.uncle.g.queue_free()
+	if data.has("vis") and is_instance_valid(data.vis.g): data.vis.g.queue_free()
 	if data.has("bottle") and is_instance_valid(data.bottle): data.bottle.queue_free()
 	alien_carry = false
 	kind = ""
@@ -198,6 +209,7 @@ func update(dt: float, P) -> void:
 		"squad": _squad(dt, P)
 		"meteors": _meteors(dt, P)
 		"uncle": _uncle(dt, P)
+		"grandma", "prof", "dj", "mail": _visitor(dt, P)
 		"starfall": _starfall(dt, P)
 	if t >= length and not (kind == "squad" and data.get("busy", false)): end()
 
@@ -561,10 +573,265 @@ func _uncle(dt: float, P) -> void:
 func talk_uncle() -> void:
 	if data.get("offered", true): return
 	data.offered = true
-	_uncle_offer()
+	if VISITORS.has(kind): _visitor_talk()
+	else: _uncle_offer()
 
+## someone's waiting to talk to you (Uncle Bolt or another visitor)
 func uncle_near(P) -> bool:
-	return kind == "uncle" and data.has("uncle") and data.uncle.phase == "in" and not data.get("offered", true) and Vector2(P.x - data.uncle.pos.x, P.z - data.uncle.pos.y).length() < 3.6
+	var r = data.get("uncle", data.get("vis"))
+	if r == null or r.phase != "in" or data.get("offered", true): return false
+	return Vector2(P.x - r.pos.x, P.z - r.pos.y).length() < 3.6
+
+func visitor_name() -> String:
+	return String(VISITORS[kind].name) if VISITORS.has(kind) else "Uncle Bolt"
+
+# ---------------------------------------------------------------- the other visitors
+func _vmat(c: String, rough := .45, metal := .2) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(c)
+	m.roughness = rough
+	m.metallic = metal
+	return m
+
+func _vbox(p: Node3D, size: Vector3, pos: Vector3, m: Material, rot := Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = size
+	mi.mesh = b
+	mi.material_override = m
+	mi.position = pos
+	mi.rotation = rot
+	p.add_child(mi)
+	return mi
+
+func _vsph(p: Node3D, r: float, pos: Vector3, m: Material, sc := Vector3.ONE) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var s := SphereMesh.new()
+	s.radius = r; s.height = 2 * r; s.radial_segments = 12; s.rings = 6
+	mi.mesh = s
+	mi.material_override = m
+	mi.position = pos
+	mi.scale = sc
+	p.add_child(mi)
+	return mi
+
+func _start_visitor(k: String) -> void:
+	var V: Dictionary = VISITORS[k]
+	var M: Models = G.models
+	var P = G.player
+	var keys := {}
+	var g := M.build(M.D.intern, keys)
+	g.scale = Vector3.ONE * (1.2 if k == "grandma" else 1.3)
+	g.visible = true
+	add_child(g)
+	var r := {"g": g, "i": 0, "phase": "in", "t": 0.0}
+	for kk in keys: r[kk.substr(2)] = keys[kk]
+	r["scoop"].visible = false
+	r.torso.get_child(0).material_override = _vmat(V.body)
+	for a in ["arms.0", "arms.1", "legs.0", "legs.1"]:
+		for c in r[a].find_children("*", "MeshInstance3D", true, false): (c as MeshInstance3D).material_override = _vmat(V.limb)
+	var head: Node3D = r.head
+	var hb := AABB()
+	var first := true
+	for c in head.find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		var bb: AABB = (head.global_transform.affine_inverse() * mi.global_transform) * mi.get_aabb()
+		hb = bb if first else hb.merge(bb)
+		first = false
+	var top := hb.end.y
+	var fz := hb.end.z + .02
+	var cy := hb.get_center().y
+	var torso: Node3D = r.torso
+	var tb: AABB = (r.torso.get_child(0) as MeshInstance3D).get_aabb()
+	match k:
+		"grandma":
+			var hair := _vmat("d9d9df", .9, 0)
+			_vsph(head, .2, Vector3(0, top + .1, -.05), hair, Vector3(1, .8, 1))
+			_vsph(head, .14, Vector3(0, top + .1, -.25), hair) # the bun
+			var rim := _vmat("c9a24a", .3, .7)
+			for s in [-1, 1]:
+				var gl := MeshInstance3D.new()
+				var tm := TorusMesh.new()
+				tm.inner_radius = .07; tm.outer_radius = .09
+				gl.mesh = tm
+				gl.material_override = rim
+				gl.rotation.x = PI / 2
+				gl.position = Vector3(s * hb.size.x * .2, cy + .02, fz)
+				head.add_child(gl)
+			# a shawl over the shoulders, and a ball of yarn with needles in one hand
+			var shawl := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = tb.size.x * .35; cm.bottom_radius = tb.size.x * .75; cm.height = tb.size.y * .45
+			shawl.mesh = cm
+			shawl.material_override = _vmat("e86aa2", 1, 0)
+			shawl.position = Vector3(0, tb.end.y - tb.size.y * .2, 0)
+			torso.add_child(shawl)
+			var yarn := _vsph(r["arms.0"], .12, Vector3(0, -.62, .05), _vmat("ff9ab8", 1, 0))
+			for s in [-1, 1]:
+				var nd := MeshInstance3D.new()
+				var nm := CylinderMesh.new()
+				nm.top_radius = .01; nm.bottom_radius = .01; nm.height = .35
+				nd.mesh = nm
+				nd.material_override = _vmat("c9a24a", .3, .7)
+				nd.position = Vector3(s * .03, .05, 0)
+				nd.rotation.z = s * .5
+				yarn.add_child(nd)
+			var cane := MeshInstance3D.new()
+			var ccm := CylinderMesh.new()
+			ccm.top_radius = .025; ccm.bottom_radius = .025; ccm.height = .9
+			cane.mesh = ccm
+			cane.material_override = _vmat("7a4a2a", .6, 0)
+			cane.position = Vector3(0, -.95, .05)
+			r["arms.1"].add_child(cane)
+		"prof":
+			_vbox(torso, Vector3(tb.size.x * 1.08, tb.size.y * 1.02, tb.size.z * 1.08), tb.get_center() + Vector3(0, -.02, 0), _vmat("ffffff", .8, 0)) # lab coat
+			_vbox(torso, Vector3(.05, tb.size.y * .9, .02), tb.get_center() + Vector3(0, 0, tb.end.z * 1.09 + .005), _vmat("3d8bd8", .5, 0)) # tie
+			var gog := _vmat("ffb43c", .1, .4)
+			for s in [-1, 1]: _vsph(head, .09, Vector3(s * hb.size.x * .2, cy + .03, fz + .02), gog, Vector3(1, 1, .5))
+			_vbox(head, Vector3(hb.size.x * 1.02, .05, hb.size.z * 1.02), Vector3(0, cy + .03, hb.get_center().z), _vmat("3a3a3a", .7, 0))
+			var hair := _vmat("f4f4f4", .9, 0)
+			for s in [-1, 1]: _vsph(head, .14, Vector3(s * hb.size.x * .5, top - .05, -.05), hair, Vector3(.8, 1.2, 1)) # wild sideburns
+		"dj":
+			var ph := _vmat("1a1a1a", .3, .5)
+			for s in [-1, 1]: _vsph(head, .12, Vector3(s * hb.size.x * .55, cy, 0), ph, Vector3(.6, 1, 1)) # headphones
+			var band := MeshInstance3D.new()
+			var tm2 := TorusMesh.new()
+			tm2.inner_radius = hb.size.x * .52; tm2.outer_radius = hb.size.x * .58
+			band.mesh = tm2
+			band.material_override = ph
+			band.rotation.z = PI / 2
+			band.position.y = cy
+			head.add_child(band)
+			var bx := _vbox(r["arms.1"], Vector3(.5, .3, .18), Vector3(0, -.68, .05), _vmat("ff4fa0", .4, .2)) # the boombox
+			for s in [-1, 1]: _vsph(bx, .09, Vector3(s * .14, 0, .09), _vmat("1a1a1a", .3, .3), Vector3(1, 1, .4))
+			_vbox(head, Vector3(hb.size.x * .9, .08, .04), Vector3(0, cy + .05, fz), _vmat("111111", .1, .5)) # shades
+		"mail":
+			var cap := _vmat("2a6fdb", .5, 0)
+			var hat := MeshInstance3D.new()
+			var hm := CylinderMesh.new()
+			hm.top_radius = hb.size.x * .45; hm.bottom_radius = hb.size.x * .5; hm.height = .16
+			hat.mesh = hm
+			hat.material_override = cap
+			hat.position = Vector3(0, top + .08, 0)
+			head.add_child(hat)
+			_vbox(head, Vector3(hb.size.x * .6, .03, .2), Vector3(0, top + .01, hb.end.z), _vmat("1a1a1a", .3, 0)) # the peak
+			var bag := _vbox(torso, Vector3(.22, .26, .12), Vector3(tb.end.x + .08, tb.get_center().y - .05, .05), _vmat("8a5a2b", .8, 0))
+			_vbox(bag, Vector3(.18, .02, .1), Vector3(0, .1, .02), _vmat("f4f4f0", .8, 0)) # letters poking out
+	# they walk in from a little way off
+	var a := randf() * TAU
+	r.pos = Vector2(P.x + cos(a) * 22, P.z + sin(a) * 22)
+	if not G.surface_at(r.pos.x, r.pos.y).is_empty(): r.pos = Vector2(P.x, P.z) + Vector2(0, 22)
+	data.vis = r
+	data.offered = false
+	var l := Label3D.new()
+	l.text = String(V.hi)
+	l.font = G.ui_fonts.baloo800 if G.ui_fonts else null
+	l.font_size = 40
+	l.pixel_size = .01
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.outline_size = 16
+	l.outline_modulate = Color(0.05, .1, .2, .85)
+	add_child(l)
+	data.speech = l
+	G.say("%s has come to visit! Walk up and press E to say hi." % V.name, 7)
+
+func _visitor(dt: float, P) -> void:
+	var r: Dictionary = data.vis
+	var V: Dictionary = VISITORS[kind]
+	r.t += dt
+	var to_p := Vector2(P.x - r.pos.x, P.z - r.pos.y)
+	match r.phase:
+		"in":
+			if to_p.length() > 3.0: _walk(r, Vector2(P.x, P.z) - to_p.normalized() * 2.8, dt, float(V.speed) * (1.0 if to_p.length() < 30 else 3.0))
+			else:
+				r.g.rotation.y = atan2(to_p.x, to_p.y)
+				r["legs.0"].rotation.x = 0; r["legs.1"].rotation.x = 0
+				if kind != "dj": r["arms.1"].rotation.x = -2.6 + sin(G.time * 6) * .2
+			if kind == "dj": # always dancing
+				r.rig.position.y = absf(sin(G.time * 8)) * .12
+				r["arms.0"].rotation.x = -2.4 + sin(G.time * 8) * .5
+				r.g.rotation.y += sin(G.time * 4) * dt * 2
+		"party":
+			r.rig.position.y = absf(sin(G.time * 8)) * .15
+			r["arms.0"].rotation.x = -2.6 + sin(G.time * 8) * .6
+			r.g.rotation.y += dt * 2.5
+			if randf() < dt * 10: G.fx.emit(r.g.global_position + Vector3(randf_range(-3, 3), 3 + randf() * 2, randf_range(-3, 3)), Vector3((randf() - .5) * 2, 1, (randf() - .5) * 2), 1.6, .2, Fx.CONF[randi() % 5], -2, .6)
+			if r.t > 60:
+				r.phase = "bye"; r.t = 0
+				data.speech.text = "Peace out, little buddy!"
+		"bye":
+			r["arms.1"].rotation.x = -2.6 + sin(G.time * 8) * .3 if r.t < 2 else 0.0
+			if r.t > 2:
+				var away := Vector2(r.pos.x - P.x, r.pos.y - P.z).normalized()
+				_walk(r, r.pos + away * 5, dt, float(V.speed) * 1.5)
+			if r.t > 9: length = minf(length, t)
+	var gy := G.ground_at(r.pos.x, r.pos.y)
+	var w := G.surface_at(r.pos.x, r.pos.y)
+	r.g.position = Vector3(r.pos.x, maxf(gy, w[0] - .9 if w.size() else gy), r.pos.y)
+	if data.has("speech") and is_instance_valid(data.speech):
+		data.speech.global_position = r.g.global_position + Vector3(0, 3.2, 0)
+		data.speech.visible = to_p.length() < 40
+
+const FACTS := [
+	"The deepest point in the ocean is about 10,935 metres down. You could stack 24 Empire State Buildings in it!",
+	"About 97% of all the water on Earth is in the oceans.",
+	"Sea water is about 3.5% salt. Your refinery has noticed.",
+	"The Pacific is bigger than all the land on Earth put together.",
+	"Some deep-sea creatures make their own light. It's called bioluminescence!",
+	"Sound travels about four times faster in water than in air.",
+	"The average depth of the ocean is about 3,700 metres.",
+]
+func _visitor_talk() -> void:
+	var r: Dictionary = data.vis
+	var S: Dictionary = G.S
+	G.sfx.play("level")
+	G.robot.AN.happy = 2.5
+	match kind:
+		"grandma":
+			# a knitted gift you don't have yet (and cookies if you've got them all)
+			var have: Array = S.get("knits", [])
+			var left := G.KNITS.filter(func(it): return not have.has(it[0]))
+			if left.is_empty():
+				S.gems = int(S.gems) + 5
+				data.speech.text = "I baked you some oil cookies, dear!"
+				G.say("Granny Gears gave you a tin of oil cookies: +5 gems.", 6)
+			else:
+				var it: Array = left[randi() % left.size()]
+				have.append(it[0])
+				S.knits = have
+				match String(it[3]):
+					"hat":
+						if not S.hats.has("knit"): S.hats.append("knit")
+						S.hat = "knit"
+					"charm": S.wear.charm = it[0]
+					_: S.wear[it[3]] = true
+				data.speech.text = "There! Don't you look cozy."
+				G.say("Granny Gears knitted you a %s! %s (Take it off or put it on in Workshop › Customize.)" % [it[1], it[2]], 8)
+				for q in 30: G.fx.emit(G.robot.global_position + Vector3(0, 2, 0), Vector3((randf() - .5) * 3, 2 + randf() * 2, (randf() - .5) * 3), 1.0, .2, [1, .6, .8], -4, 1)
+		"prof":
+			var gems := 3 + randi() % 4
+			S.gems = int(S.gems) + gems
+			data.speech.text = "Remarkable! Take these samples, for science!"
+			G.say("Professor Sprocket: \"%s\" He hands you %d gems for your trouble." % [FACTS[randi() % FACTS.size()], gems], 9)
+		"dj":
+			r.phase = "party"
+			r.t = 0
+			Fun.add_boost("cash", 60)
+			data.speech.text = "DROP THE BASS!"
+			G.say("DJ Woofer is throwing a beach party! Double cash for a minute.", 6)
+			G.sfx.fanfare(true)
+			if G.world_life: G.world_life.fireworks(r.g.global_position + Vector3(0, 4, 0), 4)
+			return
+		"mail":
+			var v := maxf(50.0, G.income() * 90)
+			S.coins += v
+			var from: String = ["Uncle Bolt", "Granny Gears", "the Robot Squad", "Professor Sprocket"][randi() % 4]
+			data.speech.text = "Have a great day!"
+			G.say("A letter from %s, with a money order inside: +%s%s." % [from, G.RD, G.money(v)], 7)
+	G.main.save()
+	r.phase = "bye"
+	r.t = 0
 
 ## the two most expensive things you could buy right now (picked from the top few, at random)
 func _uncle_offer() -> void:
@@ -739,6 +1006,7 @@ func _alien_bottle() -> Node3D:
 
 ## a HUD marker for something you can walk to
 func marker(P):
+	if VISITORS.has(kind) and data.has("vis") and data.vis.phase == "in" and not data.get("offered", true): return [data.vis.g.global_position + Vector3(0, 3, 0), VISITORS[kind].name]
 	if kind == "uncle" and data.has("uncle") and data.uncle.phase in ["drop", "in"] and not data.get("offered", true): return [data.uncle.g.global_position + Vector3(0, 3, 0), "Uncle Bolt"]
 	if kind == "starfall" and data.get("landed", false) and not alien_carry: return [data.to + Vector3(0, 1.5, 0), "Fallen star"]
 	if kind == "starfall" and alien_carry:

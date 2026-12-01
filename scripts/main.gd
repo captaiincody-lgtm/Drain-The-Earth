@@ -93,6 +93,7 @@ func _ready() -> void:
 	add_child(Beach.new())
 	add_child(Sea.new())
 	add_child(WorldLife.new())
+	add_child(Finale.new())
 	cam = Camera3D.new()
 	cam.fov = 55
 	cam.near = .5
@@ -397,6 +398,7 @@ func _input(e: InputEvent) -> void:
 				KEY_SPACE: P.jump_buf = .14
 				KEY_E: P.e_tap = true
 				KEY_R: G.sea_extras.aqua_jet(P)
+				KEY_T: G.sea_extras.ping(P)
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton:
@@ -440,13 +442,13 @@ func _process(delta: float) -> void:
 				G.S.maxTrap = tc
 				audio.play("trapped")
 				G.say("A lake just got cut off from the sea. Your machines can't reach it." if tc <= 3 else "Another lake is trapped. Scoop it, or drop a field pump (F).", 6)
-		if G.lakes.is_empty() and not G.S.won:
-			G.S.won = true
+		if G.lakes.is_empty() and not G.S.get("dry", false):
+			# the Earth is dry: the button at the bottom of the trench lights up
+			G.S.dry = true
 			G.S.D = G.TOTAL
 			save()
-			G.state = "end"
-			ui.toggle_menu(false)
-			ui.show_ending()
+			audio.fanfare(true)
+			G.say("The Earth is dry. Far below, at the bottom of the Mariana Trench, something has lit up…", 9)
 		t_save += dt
 		if t_save > 8:
 			t_save = 0
@@ -507,6 +509,12 @@ func _process(delta: float) -> void:
 	_shots()
 
 func _camera(dt: float) -> void:
+	if G.finale and G.finale.cam_on:
+		var sh := Vector3((randf() - .5), (randf() - .5), 0) * G.cam_shake
+		G.cam_shake = maxf(0, G.cam_shake - dt)
+		cam.global_transform = G.finale.cam_xf.translated_local(sh)
+		cam.fov = G.finale.cam_fov
+		return
 	var hs := Vector2(P.vx, P.vz).length()
 	var rp := robot.global_position
 	# the camera looks at the robot's head (zoom closes in on it), leading a little when he moves
@@ -624,6 +632,9 @@ func _run_step(st: Dictionary) -> void:
 		"talk": events.talk_uncle()
 		"dbg": print("DBG ", str(Expression.new().parse(st.e) == OK and true), " ", _dbg(st.e))
 		"bounce": for i in 3: fun.on_bounce()
+		"trench":
+			P.x = G.finale.btn_pos.x + 2.5; P.z = G.finale.btn_pos.z + 2.5; P.y = G.ground_at(P.x, P.z)
+			cam_tgt = Vector3(P.x, P.y + 1.25, P.z)
 		"boost": Fun.add_boost(st.k, float(st.get("s", 30)))
 		"stage": G.S.D = float(st.v)
 		"wreck":
