@@ -1,0 +1,189 @@
+class_name Life
+extends Node3D
+## Sea life: reef fish, angelfish, pufferfish, sharks, mantas, squid, octopus, jellyfish, shrimp, crabs
+## and lanternfish. Shapes come from the web version; each kind wiggles in its own way on the GPU.
+
+# per kind: depth range, size, speed, how it moves; colours to pick from (if any)
+const SPECIES := {
+	"reef": {"dep": [1, 1400], "sz": [.5, 1.1], "sp": [1.6, 3.2], "mode": "swim", "cols": [[1, .55, .2], [1, .85, .2], [.3, .75, 1], [1, .4, .6], [.4, 1, .7], [.95, .95, .95], [.6, .6, .75]]},
+	"angel": {"dep": [2, 350], "sz": [.5, .9], "sp": [1, 2], "mode": "swim"},
+	"puffer": {"dep": [2, 250], "sz": [.6, 1.1], "sp": [.6, 1.1], "mode": "swim", "puff": true},
+	"shark": {"dep": [15, 3500], "sz": [1.1, 1.7], "sp": [3, 4.5], "mode": "swim", "col": 1.6},
+	"manta": {"dep": [12, 800], "sz": [.9, 1.5], "sp": [1.8, 2.6], "mode": "swim", "col": 1.5},
+	"squid": {"dep": [30, 2200], "sz": [.6, 1.2], "sp": [1.5, 2.5], "mode": "squid"},
+	"octo": {"dep": [3, 900], "sz": [.6, 1.3], "sp": [.25, .5], "mode": "floor"},
+	"jelly": {"dep": [8, 5500], "sz": [.5, 1.2], "sp": [.2, .45], "mode": "jelly", "basic": true, "opacity": .7, "cols": [[1, .55, .85], [.45, .85, 1], [.75, .55, 1], [1, .8, .4]]},
+	"shrimp": {"dep": [2, 2800], "sz": [.25, .45], "sp": [1, 2.4], "mode": "shrimp"},
+	"crab": {"dep": [-3, 300], "sz": [.5, .95], "sp": [.6, 1.2], "mode": "crab"},
+	"lantern": {"dep": [1300, 11000], "sz": [.4, .8], "sp": [1.2, 2.4], "mode": "swim", "basic": true, "cols": [[.3, 1, .95], [.6, .5, 1], [.3, .7, 1]]},
+}
+var kinds: Array = []
+var crits: Array = []
+var cx := 6.0
+var cz := 0.0
+
+func _ready() -> void:
+	G.life = self
+	var M: Models = G.models
+	for s in M.D.species:
+		var def: Dictionary = SPECIES[s.k].duplicate()
+		var m: Dictionary = M.D.mats[int(s.mt)]
+		var code: String = String(m.prog).substr(5)
+		code = code.replace("transformed", "VERTEX").replace("position", "P0").replace("aPh", "INSTANCE_CUSTOM.x").replace("uTime", "TIME")
+		code = code.replace("aw", "UV2.x")
+		var basic: bool = def.get("basic", false)
+		var op: float = def.get("opacity", 1.0)
+		var rm := "cull_disabled"
+		if basic: rm += ", unshaded"
+		if op < 1: rm += ", blend_add, depth_draw_never, shadows_disabled"
+		var sh := Shader.new()
+		sh.code = "shader_type spatial;\nrender_mode %s;\nvarying vec3 tint;\nvoid vertex() {\n\tvec3 P0 = VERTEX;\n\ttint = INSTANCE_CUSTOM.yzw;\n\t%s\n}\nvoid fragment() {\n\tALBEDO = COLOR.rgb * tint%s;\n\tROUGHNESS = 0.45;\n\tMETALLIC = 0.08;\n}\n" % [rm, code, " * %.3f" % op if op < 1 else ""]
+		var mat := ShaderMaterial.new()
+		mat.shader = sh
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = M.mesh(int(s.g), M.is_flat(int(s.mt)))
+		mm.instance_count = int(s.n)
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = mat
+		mi.extra_cull_margin = 16384
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if s.cast else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		def.k = s.k
+		def.mm = mm
+		def.list = []
+		kinds.append(def)
+		for i in int(s.n):
+			var c := {"sp": def, "i": i, "dead": true, "t": 0.0, "x": 0.0, "y": 0.0, "z": 0.0, "h": 0.0, "v": 0.0, "turn": 0.0, "flop": -1.0, "s": 1.0, "ph": 0.0, "pause": 0.0, "tint": [1, 1, 1]}
+			def.list.append(c)
+			crits.append(c)
+
+func spawn(c: Dictionary, near: bool) -> void:
+	var sp: Dictionary = c.sp
+	var colr: float = sp.get("col", 0.0)
+	for tries in 120:
+		var a := randf() * TAU
+		var rr := (45.0 if near else 4.0) + randf() * 170
+		var x := clampf(cx + cos(a) * rr, -G.HALF + 10, G.HALF - 10)
+		var z := clampf(cz + sin(a) * rr, -G.HALF + 10, G.HALF - 10)
+		var bot := G.ground_at(x, z)
+		var d := -bot
+		if d < sp.dep[0] or d > sp.dep[1]: continue
+		var w := G.water_at(x, z)
+		var top: float = w[0] - .4 if w.size() else -1e9
+		if sp.mode == "crab":
+			if G.slope_at(x, z) > .8: continue
+		elif top - bot < (colr if colr else .7): continue
+		var y: float
+		match sp.mode:
+			"floor", "crab": y = bot
+			"shrimp": y = bot + .25 + randf() * 1.2
+			"jelly": y = lerpf(bot + 1.5, top - .6, randf())
+			_: y = lerpf(bot + .4 + colr * .4, top, randf())
+		y = minf(y, maxf(bot, top))
+		c.dead = false; c.x = x; c.y = y; c.z = z; c.h = randf() * TAU
+		c.v = lerpf(sp.sp[0], sp.sp[1], randf()); c.turn = 0.0; c.flop = -1.0
+		c.s = lerpf(sp.sz[0], sp.sz[1], randf()) * (1.6 if sp.k == "reef" and d > 300 else 1.0)
+		c.ph = randf() * 9; c.pause = 0.0
+		c.tint = sp.cols[randi() % sp.cols.size()] if sp.has("cols") else [1, 1, 1]
+		return
+	c.dead = true
+	c.t = 2.0
+	c.erase("row")
+
+func respawn_all() -> void:
+	for c in crits: spawn(c, false)
+
+var frame := 0
+func update(dt0: float) -> void:
+	var t := G.time
+	frame += 1
+	for sp in kinds:
+		var buf := PackedFloat32Array()
+		var colr: float = sp.get("col", 0.0)
+		for c in sp.list:
+			# creatures far from you move in bigger, less frequent steps (they're small on screen)
+			var d2: float = pow(c.x - cx, 2) + pow(c.z - cz, 2)
+			var dt := dt0
+			if d2 > 70 * 70 and not c.dead and c.has("row"):
+				if (c.i + frame) % 3 != 0:
+					buf.append_array(c.row)
+					continue
+				dt = dt0 * 3
+			if c.dead or d2 > 230 * 230:
+				if c.dead and c.t > 0: c.t -= dt
+				else: spawn(c, true)
+			if c.dead:
+				buf.append_array([0, 0, 0, 0, 0, 0, 0, -9999, 0, 0, 0, 0, 0, 1, 1, 1])
+				continue
+			var gy := G.ground_at(c.x, c.z)
+			var w := G.water_at(c.x, c.z)
+			var wl: float = w[0] if w.size() else -1e9
+			var sc: float = c.s
+			var rot := Vector3.ZERO
+			if sp.mode == "crab": # scuttle sideways, stop now and then; fine on dry sand
+				c.pause -= dt
+				if c.pause < -2 - randf() * 3:
+					c.pause = .6 + randf() * 1.5
+					if randf() < .5: c.v = -c.v
+					c.h += (randf() - .5) * 1.2
+				if c.pause < 0:
+					var nx: float = c.x + cos(c.h) * c.v * dt
+					var nz: float = c.z - sin(c.h) * c.v * dt
+					if G.slope_at(nx, nz) > .8 or -G.ground_at(nx, nz) < sp.dep[0]: c.v = -c.v
+					else:
+						c.x = nx; c.z = nz
+				c.y = G.ground_at(c.x, c.z)
+				rot = Vector3(0, c.h, 0)
+			elif sp.mode == "floor": # octopus crawls slowly along the bottom
+				if w.is_empty() or wl - gy < .3:
+					c.dead = true; c.t = 3.0; c.erase("row")
+					buf.append_array([0, 0, 0, 0, 0, 0, 0, -9999, 0, 0, 0, 0, 0, 1, 1, 1])
+					continue
+				c.turn = G.damp(c.turn, sin(t * .3 + c.ph) * .8, 1, dt)
+				c.h += c.turn * dt
+				var nx: float = c.x + sin(c.h) * c.v * dt
+				var nz: float = c.z + cos(c.h) * c.v * dt
+				if G.water_at(nx, nz).is_empty() or G.slope_at(nx, nz) > 1: c.h += PI * .7
+				else:
+					c.x = nx; c.z = nz
+				c.y = G.ground_at(c.x, c.z)
+				rot = Vector3(0, c.h, 0)
+			else:
+				if c.flop < 0 and (w.is_empty() or wl - gy < .25): c.flop = 7.0
+				if c.flop >= 0:
+					c.flop -= dt
+					c.y = gy + .15 + absf(sin(t * 9 + c.ph)) * .35
+					if c.flop <= 0:
+						c.dead = true; c.t = 4.0; c.erase("row")
+						buf.append_array([0, 0, 0, 0, 0, 0, 0, -9999, 0, 0, 0, 0, 0, 1, 1, 1])
+						continue
+					rot = Vector3(0, c.h, PI / 2 + sin(t * 14 + c.ph) * .6)
+				else:
+					var v: float = c.v
+					if sp.mode == "squid": v *= .25 + pow(maxf(0, sin(t * 1.6 + c.ph)), 3) * 2.6
+					var shark: bool = sp.k == "shark"
+					c.turn = G.damp(c.turn, sin(t * (.15 if shark else .4) + c.ph) * (.35 if shark else .9), 1, dt)
+					c.h += c.turn * dt
+					var nx: float = c.x + sin(c.h) * v * dt * 1.6
+					var nz: float = c.z + cos(c.h) * v * dt * 1.6
+					var nw := G.water_at(nx, nz)
+					if nw.is_empty() or nw[0] - G.ground_at(nx, nz) < (colr if colr else .6): c.h += PI * .8
+					else:
+						c.x = nx; c.z = nz
+					var top := wl - .35 - colr * .3
+					var bot := gy + .3 + colr * .4
+					if sp.mode == "shrimp": c.y = G.damp(c.y, minf(top, gy + .3 + (.5 + .5 * sin(t * .5 + c.ph)) * 1.2), 2, dt)
+					elif sp.mode == "jelly": c.y += (maxf(0, sin(t * 2.4 + c.ph)) * .5 - .18) * dt
+					else: c.y += sin(t * .7 + c.ph) * dt * .6
+					c.y = clampf(c.y, bot, maxf(bot, top))
+					var jelly: bool = sp.mode == "jelly"
+					rot = Vector3(0.0 if jelly else sin(t * .7 + c.ph) * .12, t * .2 + c.ph if jelly else c.h, 0)
+					if sp.get("puff", false): sc *= 1 + .35 * pow(maxf(0, sin(t * .45 + c.ph)), 10)
+			var b := Basis.from_euler(rot, EULER_ORDER_XYZ).scaled(Vector3.ONE * sc)
+			var row := PackedFloat32Array([b.x.x, b.y.x, b.z.x, c.x, b.x.y, b.y.y, b.z.y, c.y, b.x.z, b.y.z, b.z.z, c.z, c.ph, c.tint[0], c.tint[1], c.tint[2]])
+			c.row = row
+			buf.append_array(row)
+		sp.mm.buffer = buf

@@ -1,0 +1,1232 @@
+class_name UI
+extends CanvasLayer
+## Everything on screen that isn't the 3D world: the HUD, the Workshop, and the intro and ending screens.
+
+const C_BG := Color("071726")
+const C_INK := Color("eaf6ff")
+const C_SEA := Color("2aa3e6")
+const C_GOLD := Color("ffc93c")
+const C_SAND := Color("e8c98d")
+const C_MUT := Color("8fb2cc")
+const C_LINE := Color(120 / 255.0, 200 / 255.0, 1, .18)
+const C_PANEL := Color(8 / 255.0, 24 / 255.0, 40 / 255.0, .96)
+const C_CARD := Color(4 / 255.0, 18 / 255.0, 32 / 255.0, .74)
+const C_LBL := Color("8fd0f5")
+
+var F := {}
+var root: Control
+var hud: Control
+var rem: Label
+var sub: Label
+var pbar: ColorRect
+var ptxt: Label
+var coins: Label
+var rate: Label
+var cbar: ColorRect
+var ctext: Label
+var jrow: Control
+var fbar: ColorRect
+var ftext: Label
+var ltext: Label
+var dtext: Label
+var ptext: Label
+var prompt: Label
+var prompt_card: PanelContainer
+var toast: PanelContainer
+var toast_l: Label
+var toast_t := 0.0
+var pops: VBoxContainer
+var depmark: Control
+var depdist: Label
+var alt_bot: Label
+var alt_sea: Label
+var b_music: Button
+var b_sfx: Button
+var shop_btn: Button
+var uw: ColorRect
+var menu: Control
+var win: PanelContainer
+var tabs_box: HBoxContainer
+var wbody: ScrollContainer
+var m_coins: Label
+var m_inc: Label
+var menu_sig := ""
+var buy_buttons: Array = []
+var side_buttons: Array = []
+var ov: Control
+var reset_arm := 0.0
+
+const TABS := [["tools", "Tools"], ["upgrades", "Tools Upgrades"], ["robot", "Robot"], ["machines", "Machines"], ["depot", "Depot"], ["secrets", "Secrets"], ["look", "Customize"], ["settings", "Settings"]]
+const ROBOT_CATS := [["move", "Movement", ["servo", "spring", "dbl", "turbo"]], ["tricks", "Tricks", ["jets", "slick", "skim"]], ["water", "Swimming", ["prop"]], ["climb", "Climbing", ["claws"]], ["loot", "Treasure", ["magnet"]]]
+
+func _ready() -> void:
+	_fonts()
+	root = Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var th := Theme.new()
+	th.default_font = F.inter400
+	th.default_font_size = 16
+	th.set_color("font_color", "Label", C_INK)
+	_button_theme(th)
+	root.theme = th
+	add_child(root)
+	G.toast.connect(say)
+	G.pop.connect(pop)
+	_build_hud()
+	_build_menu()
+	ov = Control.new()
+	ov.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ov.visible = false
+	root.add_child(ov)
+
+# ---------------------------------------------------------------- styling helpers
+func _font(path: String, ext := "") -> FontFile:
+	var f: FontFile = load(path)
+	if ext != "": f.fallbacks = [load(ext)]
+	return f
+
+func _fonts() -> void:
+	var ext7 := "res://fonts/inter-latin-ext-700-normal.woff2"
+	var ext6 := "res://fonts/inter-latin-ext-600-normal.woff2"
+	F.inter400 = _font("res://fonts/inter-latin-400-normal.woff2", ext6)
+	F.inter600 = _font("res://fonts/inter-latin-600-normal.woff2", ext6)
+	F.inter700 = _font("res://fonts/inter-latin-700-normal.woff2", ext7)
+	F.baloo800 = _font("res://fonts/baloo2-800.woff2", ext7)
+	F.baloo700 = _font("res://fonts/baloo2-700.woff2", ext7)
+	G.ui_fonts = F
+
+static func sbox(bg: Color, r := 10, border := Color(0, 0, 0, 0), bw := 0, pad := Vector4(0, 0, 0, 0)) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.set_corner_radius_all(r)
+	if bw > 0:
+		s.border_color = border
+		s.set_border_width_all(bw)
+	s.content_margin_left = pad.x; s.content_margin_top = pad.y; s.content_margin_right = pad.z; s.content_margin_bottom = pad.w
+	s.anti_aliasing = true
+	return s
+
+func _button_theme(th: Theme) -> void:
+	th.set_font("font", "Button", F.inter700)
+	th.set_font_size("font_size", "Button", 15)
+	th.set_stylebox("normal", "Button", sbox(C_GOLD, 10, Color(), 0, Vector4(13, 9, 13, 9)))
+	th.set_stylebox("hover", "Button", sbox(C_GOLD.lightened(.08), 10, Color(), 0, Vector4(13, 9, 13, 9)))
+	th.set_stylebox("pressed", "Button", sbox(C_GOLD.darkened(.08), 10, Color(), 0, Vector4(13, 9, 13, 9)))
+	th.set_stylebox("disabled", "Button", sbox(Color("22384b"), 10, Color(), 0, Vector4(13, 9, 13, 9)))
+	th.set_stylebox("focus", "Button", sbox(Color(0, 0, 0, 0), 10, Color.WHITE, 2))
+	th.set_color("font_color", "Button", Color("2a1a00"))
+	th.set_color("font_hover_color", "Button", Color("2a1a00"))
+	th.set_color("font_pressed_color", "Button", Color("2a1a00"))
+	th.set_color("font_focus_color", "Button", Color("2a1a00"))
+	th.set_color("font_disabled_color", "Button", Color("6f8a9e"))
+
+func lbl(text: String, size := 16, color := C_INK, font: Font = null, wrap := false) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	if font: l.add_theme_font_override("font", font)
+	if wrap: l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+func btn(text: String, kind := "gold", cb: Callable = Callable()) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size.y = 44
+	b.focus_mode = Control.FOCUS_NONE
+	match kind:
+		"ghost":
+			for st in ["normal", "hover", "pressed"]: b.add_theme_stylebox_override(st, sbox(Color(1, 1, 1, .06 if st == "hover" else 0.0), 10, Color(1, 1, 1, .2), 1, Vector4(13, 9, 13, 9)))
+			b.add_theme_stylebox_override("disabled", sbox(Color(0, 0, 0, 0), 10, Color(1, 1, 1, .1), 1, Vector4(13, 9, 13, 9)))
+			for c in ["font_color", "font_hover_color", "font_pressed_color"]: b.add_theme_color_override(c, C_MUT)
+			b.add_theme_font_override("font", F.inter600)
+		"sea", "go":
+			for st in ["normal", "hover", "pressed"]: b.add_theme_stylebox_override(st, sbox(C_SEA.lightened(.08 if st == "hover" else 0.0), 10, Color(), 0, Vector4(13, 9, 13, 9)))
+			for c in ["font_color", "font_hover_color", "font_pressed_color"]: b.add_theme_color_override(c, Color.WHITE)
+			if kind == "go": b.add_theme_font_size_override("font_size", 18)
+	if cb.is_valid(): b.pressed.connect(func(): G.sfx.play("click"); cb.call())
+	return b
+
+func card_panel(bg := C_CARD, r := 14, pad := Vector4(14, 10, 14, 10)) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", sbox(bg, r, Color(), 0, pad))
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return p
+
+func bar(h: float, col_a: Color, col_b: Color) -> Array:
+	var back := Panel.new()
+	back.custom_minimum_size = Vector2(0, h)
+	back.add_theme_stylebox_override("panel", sbox(Color("21435f"), int(h / 2)))
+	back.clip_contents = true
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fill := ColorRect.new()
+	var gm := ShaderMaterial.new()
+	gm.shader = preload("res://shaders/ui_grad.gdshader")
+	gm.set_shader_parameter("a", col_a)
+	gm.set_shader_parameter("b", col_b)
+	fill.material = gm
+	fill.size = Vector2(0, h)
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	back.add_child(fill)
+	return [back, fill]
+
+static func set_bar(fill: ColorRect, f: float) -> void:
+	var back: Control = fill.get_parent()
+	fill.size = Vector2(back.size.x * clampf(f, 0, 1), back.size.y)
+
+# ---------------------------------------------------------------- HUD
+func _build_hud() -> void:
+	uw = ColorRect.new()
+	uw.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var um := ShaderMaterial.new()
+	um.shader = preload("res://shaders/ui_underwater.gdshader")
+	uw.material = um
+	uw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	uw.modulate.a = 0
+	root.add_child(uw)
+	hud = Control.new()
+	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(hud)
+	# audio toggles
+	var ab := HBoxContainer.new()
+	ab.position = Vector2(10, 10)
+	ab.add_theme_constant_override("separation", 6)
+	hud.add_child(ab)
+	b_music = _toggle_btn("Music", func(): G.main.toggle_music())
+	b_sfx = _toggle_btn("Sound", func(): G.S.sfx = not G.S.sfx; G.sfx.apply_vol(); G.main.save())
+	ab.add_child(b_music)
+	ab.add_child(b_sfx)
+	# the counter
+	var cc := CenterContainer.new()
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(cc)
+	cc.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE, Control.PRESET_MODE_MINSIZE, 10)
+	var counter := card_panel()
+	cc.add_child(counter)
+	var cv := VBoxContainer.new()
+	cv.alignment = BoxContainer.ALIGNMENT_CENTER
+	cv.add_theme_constant_override("separation", 1)
+	counter.add_child(cv)
+	var t1 := lbl("Ocean left on Earth (cubic meters)", 12, C_LBL, F.inter600)
+	t1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cv.add_child(t1)
+	rem = lbl("", 30, Color.WHITE, F.baloo800)
+	rem.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cv.add_child(rem)
+	sub = lbl("", 12, C_LBL, F.inter600)
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cv.add_child(sub)
+	var pb := bar(6, Color("ffd23c"), Color("fff1a8"))
+	pb[0].custom_minimum_size = Vector2(300, 6)
+	cv.add_child(pb[0])
+	pbar = pb[1]
+	ptxt = lbl("", 12, C_LBL, F.inter600)
+	ptxt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cv.add_child(ptxt)
+	# toast
+	var tc := CenterContainer.new()
+	tc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(tc)
+	tc.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE, Control.PRESET_MODE_MINSIZE, 0)
+	tc.offset_top = 150
+	toast = card_panel(Color("fdf6e3"), 10, Vector4(18, 9, 18, 9))
+	toast_l = lbl("", 16, Color("1b1b1b"), F.inter700)
+	toast_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toast.add_child(toast_l)
+	toast.modulate.a = 0
+	tc.add_child(toast)
+	# stats card
+	var stats := card_panel()
+	stats.custom_minimum_size = Vector2(290, 0)
+	hud.add_child(stats)
+	stats.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	stats.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 10)
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", 2)
+	stats.add_child(sv)
+	coins = lbl("", 24, C_GOLD, F.baloo800)
+	sv.add_child(coins)
+	rate = lbl("", 12, C_LBL, F.inter600)
+	sv.add_child(rate)
+	var cb := bar(8, Color("5fd4ff"), Color("9ff0ff"))
+	sv.add_child(cb[0])
+	cbar = cb[1]
+	ctext = lbl("", 13, Color("dff3ff"), F.inter600, true)
+	sv.add_child(ctext)
+	jrow = VBoxContainer.new()
+	var fb := bar(5, Color("ff9a3c"), Color("ffe08a"))
+	jrow.add_child(fb[0])
+	fbar = fb[1]
+	ftext = lbl("", 12, C_LBL, F.inter600)
+	jrow.add_child(ftext)
+	sv.add_child(jrow)
+	ltext = lbl("", 12, C_LBL, F.inter600)
+	dtext = lbl("", 12, C_LBL, F.inter600)
+	ptext = lbl("", 12, C_LBL, F.inter600)
+	sv.add_child(ltext); sv.add_child(dtext); sv.add_child(ptext)
+	# depot marker
+	depmark = VBoxContainer.new()
+	depmark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	(depmark as VBoxContainer).alignment = BoxContainer.ALIGNMENT_CENTER
+	var ico := DepotIcon.new()
+	ico.custom_minimum_size = Vector2(34, 34)
+	ico.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	depmark.add_child(ico)
+	var dp := card_panel(C_CARD, 8, Vector4(7, 1, 7, 1))
+	dp.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	depdist = lbl("Depot", 12, Color.WHITE, F.inter700)
+	dp.add_child(depdist)
+	depmark.add_child(dp)
+	depmark.visible = false
+	hud.add_child(depmark)
+	# altitude meter
+	var alt := AltMeter.new()
+	alt.ui = self
+	hud.add_child(alt)
+	alt.anchor_left = 1; alt.anchor_right = 1
+	alt.offset_left = -164; alt.offset_right = -14; alt.offset_top = 70; alt.offset_bottom = 330
+	alt_bot = alt.bot
+	alt_sea = alt.sea
+	# prompt
+	var pc := CenterContainer.new()
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(pc)
+	pc.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	pc.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 16)
+	prompt_card = card_panel()
+	prompt = lbl("", 14, Color("dff3ff"), F.inter600)
+	prompt_card.add_child(prompt)
+	pc.add_child(prompt_card)
+	# pops
+	pops = VBoxContainer.new()
+	pops.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pops.alignment = BoxContainer.ALIGNMENT_END
+	hud.add_child(pops)
+	pops.anchor_top = 1; pops.anchor_bottom = 1
+	pops.offset_left = 14; pops.offset_right = 400; pops.offset_top = -420; pops.offset_bottom = -200
+	# workshop button
+	shop_btn = btn("Workshop (Tab)", "sea", func(): if G.state == "play": toggle_menu())
+	shop_btn.add_theme_font_size_override("font_size", 16)
+	root.add_child(shop_btn)
+	shop_btn.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	shop_btn.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	shop_btn.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 14)
+
+func _toggle_btn(text: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size.y = 36
+	b.add_theme_font_size_override("font_size", 13)
+	for st in ["normal", "hover", "pressed"]: b.add_theme_stylebox_override(st, sbox(C_CARD, 10, Color(1, 1, 1, .15), 1, Vector4(11, 6, 11, 6)))
+	b.pressed.connect(cb)
+	return b
+
+func _style_toggle(b: Button, on: bool) -> void:
+	for c in ["font_color", "font_hover_color", "font_pressed_color"]: b.add_theme_color_override(c, Color("dff3ff") if on else Color("6f8a9e"))
+
+func say(t: String, secs := 6.0) -> void:
+	toast_l.text = t
+	toast_t = secs
+	var tw := create_tween()
+	tw.tween_property(toast, "modulate:a", 1.0, .35)
+
+func pop(t: String) -> void:
+	var l := lbl(t, 14, Color("9fe0ff"), F.inter700)
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, .8))
+	l.add_theme_constant_override("shadow_offset_y", 1)
+	pops.add_child(l)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(l, "modulate:a", 0.0, 1.6)
+	tw.tween_property(l, "position:y", l.position.y - 40, 1.6)
+	tw.chain().tween_callback(l.queue_free)
+
+const BIG := 1.0
+func hud_update(P: Player, cam: Camera3D) -> void:
+	var S: Dictionary = G.S
+	var drained: float = minf(G.TOTAL, S.D + S.carry)
+	var left := maxf(0, G.TOTAL - drained)
+	rem.text = G.big_words(left / 1000) + " m³"
+	var si := G.STAGES.size() - 1
+	for i in G.STAGES.size():
+		if drained < G.STAGES[i][0]:
+			si = i
+			break
+	var tgt: float = G.STAGES[si][0]
+	var f := clampf(drained / tgt, 0, 1)
+	set_bar(pbar, f)
+	ptxt.text = "Drained %s · %d%% of a %s (%s)" % [G.vol(drained), floori(f * 100), G.STAGES[si][1], G.vol(tgt)]
+	var pct := drained / G.TOTAL * 100
+	var seaM = -G.sea.L if G.sea else null
+	sub.text = (G.sig4(pct) + "% drained · " if pct >= .01 else "") + ("the sea is gone" if seaM == null else ("sea level 0 m" if seaM < .5 else "sea level −" + G.fmt_int(seaM) + " m"))
+	coins.text = G.RD + G.money(S.coins)
+	rate.text = "+" + G.RD + G.money(G.auto_rate() * G.coin_mult()) + "/s from machines"
+	set_bar(cbar, S.carry / G.cap())
+	ctext.text = "%s: %s / %s L · %s %s L/s" % [G.TANKS[S.tank].n, G.big(S.carry), G.big(G.cap()), G.ARMS[S.arm].n, G.big(G.fill_rate())]
+	jrow.visible = S.jet > 0
+	if S.jet:
+		set_bar(fbar, P.fuel / G.j_fuel_max())
+		ftext.text = "Heli-brella ready · jump, then hold Space" if P.fuel >= G.j_fuel_max() - .01 else ("Heli-brella %.1f s" % P.fuel if P.jetting else "Heli-brella recharging")
+	var si2 := G.stage_idx()
+	dtext.text = "Depot: %s · %d%% full" % [G.STAGES[si2][1], floori(clampf(S.D / G.STAGES[si2][0], 0, 1) * 100)]
+	ptext.text = "Field pumps placed: %d / %d" % [S.pumps.size(), S.fp] if S.fp else ""
+	ptext.visible = S.fp > 0
+	var tcn := G.trapped_count()
+	ltext.text = "%d trapped lake%s · %d/%d secrets" % [tcn, "" if tcn == 1 else "s", S.found.size(), G.depot.secrets.size()]
+	_style_toggle(b_music, S.music)
+	_style_toggle(b_sfx, S.sfx)
+	# altitude meter
+	var myM := -P.y
+	alt_bot.text = ("+" + G.fmt_int(-myM) if myM <= 0 else "−" + G.fmt_int(myM)) + " m  you"
+	alt_bot.position.y = AltMeter.alt_px(myM) - 9
+	alt_sea.visible = seaM != null
+	if seaM != null:
+		alt_sea.text = "sea " + ("0" if seaM < .5 else "−" + G.fmt_int(seaM)) + " m"
+		alt_sea.position.y = AltMeter.alt_px(seaM) - 8
+	# prompt
+	var lk = P.reach_lake()
+	var full: bool = S.carry >= G.cap() - 1e-9
+	var np := P.near_pump()
+	var near := P.at_depot()
+	var msg := ""
+	if G.depot.near_radio(P): msg = "E: change the radio station · now: " + String(G.sfx.SONGS[S.song].n)
+	elif P.dump > 0: msg = "Pouring…"
+	elif P.slide: msg = "Skimming! Space to hop up" if P.skim else "Wheee! Space to hop up"
+	elif P.climb: msg = "Climbing · push into the wall to go up · Space to wall-jump · pull away to let go"
+	elif G.robot.AN.steepT > 0: msg = "Too steep to stand on! Push into the slope to climb it" + (", or fly up with the Heli-brella" if S.jet else "")
+	elif near and S.carry > 0: msg = "The intake drain is pulling it in…" if S.drain else "Press E to pour it into the " + String(G.STAGES[si2][1]).to_lower()
+	elif np >= 0: msg = "F: pick up this field pump"
+	elif full: msg = "Full: press Q to send it home" if S.portal else "Full! Carry it back to the depot"
+	elif lk != null and lk != G.sea: msg = "Trapped lake: hold E to scoop" + (" · F to place a field pump" if S.pumps.size() < S.fp else "")
+	elif lk != null: msg = ("Pumping…" if S.arm else "Scooping…") if P.scoop else ("Hold E to pump" if S.arm else "Hold E to scoop")
+	else:
+		var ns = null
+		var nd := 625.0
+		for s in G.depot.secrets:
+			if s.found: continue
+			var d: float = pow(s.x - P.x, 2) + pow(s.z - P.z, 2)
+			if d < nd:
+				nd = d
+				ns = s
+		if ns: msg = ("Something glints under the water: " + String(ns.name)) if G.is_wet(int(ns.k)) else String(ns.name) + " is right here. Walk over it."
+		else: msg = "Head back to the depot, or find more water" if S.carry > 0 else "Walk to the water · Shift to sprint · walk into a cliff to climb it"
+	prompt.text = msg
+	_dep_mark(P, cam)
+
+func _dep_mark(P: Player, cam: Camera3D) -> void:
+	var dp: Vector2 = G.depot.dump_point()
+	var dy: float = G.depot.depot_y
+	var d := Vector3(P.x - dp.x, (P.y - dy) * .5, P.z - dp.y).length()
+	if d < 60 or G.state != "play" or G.menu_open:
+		depmark.visible = false
+		return
+	var vp := root.get_viewport_rect().size
+	var wp := Vector3(dp.x, dy + 4, dp.y)
+	var behind := cam.is_position_behind(wp)
+	var sp := cam.unproject_position(wp)
+	var x := sp.x / vp.x * 2 - 1
+	var y := 1 - sp.y / vp.y * 2
+	if behind:
+		x = -x; y = -y
+	var xm := .9
+	var yLo := -.42
+	var yHi := .6
+	if behind or absf(x) > xm or y < yLo or y > yHi:
+		var k := minf(minf(xm / maxf(absf(x), 1e-6), -yLo / maxf(-y, 1e-6) if y < 0 else yHi / maxf(y, 1e-6)), 1)
+		x *= k; y *= k
+		if behind: y = maxf(y, yLo * .5)
+	x = clampf(x, -xm, xm)
+	y = clampf(y, yLo, yHi)
+	depmark.visible = true
+	depdist.text = "Depot · " + (str(roundi(d)) + " m" if d < 1000 else "%.1f km" % (d / 1000))
+	depmark.reset_size()
+	depmark.position = Vector2((x + 1) / 2 * vp.x, (1 - y) / 2 * vp.y) - depmark.size / 2
+
+func tick(dt: float, uw_on: bool, depth_below: float) -> void:
+	if toast_t > 0:
+		toast_t -= dt
+		if toast_t <= 0:
+			var tw := create_tween()
+			tw.tween_property(toast, "modulate:a", 0.0, .35)
+	uw.modulate.a = G.damp(uw.modulate.a, clampf(.55 + depth_below / 300, 0, 1) if uw_on else 0.0, 8, dt)
+	shop_btn.text = "Close (Tab)" if G.menu_open else "Workshop (Tab)"
+	shop_btn.visible = G.state == "play"
+	hud.visible = G.state == "play"
+
+# ---------------------------------------------------------------- the workshop
+func _build_menu() -> void:
+	menu = ColorRect.new()
+	(menu as ColorRect).color = Color(2 / 255.0, 10 / 255.0, 20 / 255.0, .45)
+	menu.set_anchors_preset(Control.PRESET_FULL_RECT)
+	menu.visible = false
+	menu.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT: toggle_menu(false))
+	root.add_child(menu)
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu.add_child(cc)
+	win = PanelContainer.new()
+	win.add_theme_stylebox_override("panel", sbox(C_PANEL, 20, Color(120 / 255.0, 200 / 255.0, 1, .25), 1))
+	win.custom_minimum_size = Vector2(980, 680)
+	win.mouse_filter = Control.MOUSE_FILTER_STOP
+	cc.add_child(win)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	win.add_child(v)
+	var head := MarginContainer.new()
+	for m in [["margin_left", 20], ["margin_right", 20], ["margin_top", 16], ["margin_bottom", 10]]: head.add_theme_constant_override(m[0], m[1])
+	v.add_child(head)
+	var hh := HBoxContainer.new()
+	head.add_child(hh)
+	var hl := VBoxContainer.new()
+	hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hl.add_child(lbl("Workshop", 26, C_SAND, F.baloo800))
+	m_inc = lbl("", 13, C_MUT)
+	hl.add_child(m_inc)
+	hh.add_child(hl)
+	m_coins = lbl("", 26, C_GOLD, F.baloo800)
+	m_coins.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hh.add_child(m_coins)
+	var sp := Control.new()
+	sp.custom_minimum_size.x = 14
+	hh.add_child(sp)
+	var cl := btn("Close (Tab)", "ghost", func(): toggle_menu(false))
+	cl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hh.add_child(cl)
+	var tm := MarginContainer.new()
+	tm.add_theme_constant_override("margin_left", 16)
+	tm.add_theme_constant_override("margin_right", 16)
+	v.add_child(tm)
+	tabs_box = HBoxContainer.new()
+	tabs_box.add_theme_constant_override("separation", 4)
+	tm.add_child(tabs_box)
+	var line := ColorRect.new()
+	line.color = C_LINE
+	line.custom_minimum_size.y = 1
+	v.add_child(line)
+	wbody = ScrollContainer.new()
+	wbody.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	wbody.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(wbody)
+
+func toggle_menu(v = null) -> void:
+	G.menu_open = (not G.menu_open) if v == null else bool(v)
+	menu.visible = G.menu_open
+	if G.menu_open:
+		var vp := root.get_viewport_rect().size
+		win.custom_minimum_size = Vector2(minf(980, vp.x - 32), minf(680, vp.y - 32))
+		var ok := false
+		for t in TABS:
+			if t[0] == G.S.tab: ok = true
+		if not ok: G.S.tab = "tools"
+		render_menu()
+
+func _vis_auto() -> int:
+	var hi := -1
+	for k in G.S.own.size():
+		if G.S.own[k] > 0: hi = k
+	return mini(G.AUTO.size(), hi + 2)
+
+func auto_cost(k: int) -> float: return G.AUTO[k].c * pow(1.14, G.S.own[k])
+
+func _sig() -> String:
+	var S: Dictionary = G.S
+	var parts := [S.tab, S.subTab, S.toolCat, S.robCat, S.arm, S.armMax, S.tank, S.tankMax, S.jet, JSON.stringify(S.armUp), JSON.stringify(S.tankUp), S.own, S.fp, S.found.size(), _vis_auto(), S.autoCam, S.shadows, S.song, S.tapes.size(), S.look.face, S.look.body, S.look.accent, S.look.eye, S.look.ant, S.music, S.sfx]
+	for u in G.JET_UP + G.RANGE_UP + G.ROBOT_UP + G.DEPOT_UP: parts.append(S[u.k])
+	var n := 0
+	for i in G.sfx.SONGS.size():
+		if G.sfx.song_unlocked(i): n += 1
+	parts.append(n)
+	return str(parts)
+
+func _pips(n: int, mx: int) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 3)
+	if mx <= 1: return h
+	for i in mx:
+		var p := Panel.new()
+		p.custom_minimum_size = Vector2(12, 6)
+		p.add_theme_stylebox_override("panel", sbox(C_SEA if i < n else Color("22384b"), 3))
+		h.add_child(p)
+	return h
+
+func buy_btn(cost: float, cb: Callable) -> Button:
+	var b := btn(G.RD + G.money(cost), "gold", cb)
+	b.set_meta("cost", cost)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	buy_buttons.append(b)
+	return b
+
+func tag(text: String) -> Label: return lbl(text, 12, Color("7fd8ff"), F.inter600, true)
+
+## one upgrade card: title, level pips, description, effect, and a button (or a status)
+func card(title: String, desc: String, opts := {}) -> PanelContainer:
+	var cls: String = opts.get("cls", "")
+	var bg := Color(1, 1, 1, .04)
+	var border := C_LINE
+	if cls == "hi":
+		bg = Color(1, 201 / 255.0, 60 / 255.0, .06)
+		border = Color(1, 201 / 255.0, 60 / 255.0, .5)
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", sbox(bg, 14, border, 1, Vector4(14, 12, 14, 12)))
+	p.custom_minimum_size = Vector2(230, 0)
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if cls == "done": p.modulate.a = .7
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	p.add_child(v)
+	v.add_child(lbl(title, 15, Color("6f8a9e") if cls == "locked" else C_INK, F.inter700, true))
+	if opts.get("max", 0) > 1: v.add_child(_pips(opts.get("lv", 0), opts.max))
+	var d := lbl(desc, 13, Color("9fc0d8"), F.inter400, true)
+	d.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(d)
+	if opts.get("eff", "") != "": v.add_child(tag(opts.eff))
+	var b = opts.get("btn")
+	if b is Control: v.add_child(b)
+	elif b is String and b != "": v.add_child(tag(b))
+	return p
+
+func grid(cards: Array) -> GridContainer:
+	var g := GridContainer.new()
+	g.columns = 3 if not opts_narrow else 2
+	g.add_theme_constant_override("h_separation", 12)
+	g.add_theme_constant_override("v_separation", 12)
+	for c in cards: g.add_child(c)
+	return g
+var opts_narrow := false
+
+func h3(t: String) -> Label:
+	var l := lbl(t, 18, C_SAND, F.baloo800)
+	return l
+func intro_p(t: String) -> Label: return lbl(t, 14, Color("9fc0d8"), F.inter400, true)
+
+func upg_cards(list: Array) -> Array:
+	var out: Array = []
+	for u in list:
+		var n: int = G.S[u.k]
+		var done: bool = n >= u.max
+		var eff := ""
+		if u.has("eff"): eff = u.eff.call(n) if done else "%s » %s" % [u.eff.call(n), u.eff.call(n + 1)]
+		var k: String = u.k
+		var cost: float = u.cost.call(n)
+		out.append(card(u.n, u.d, {"lv": n, "max": u.max, "eff": eff, "btn": "Maxed" if done else buy_btn(cost, func(): _buy_up(k, cost)), "cls": "done" if done else ""}))
+	return out
+
+func min_cost(list: Array) -> float:
+	var m := INF
+	for u in list:
+		if G.S[u.k] < u.max: m = minf(m, u.cost.call(G.S[u.k]))
+	return m
+
+func part_min(line: String, i: int) -> float:
+	var p := G.parts_of(line, i)
+	var m := INF
+	for d in (G.ARM_PARTS if line == "arm" else G.TANK_PARTS):
+		if p[d[0]] < d[3]: m = minf(m, G.part_cost(line, i, d[0], p[d[0]]))
+	return m
+
+static func lps(r: float) -> String: return G.big(r) + " L/s"
+
+func part_eff(line: String, i: int, k: String, n: int) -> String:
+	var p := G.parts_of(line, i)
+	if line == "arm": return lps(G.ARMS[i].r * pow(1.3, n if k == "imp" else p.imp) * pow(1.3, n if k == "motor" else p.motor))
+	if k == "valve": return "%.2f s to empty" % (.6 * (1 - .3 * n))
+	return G.vol(G.TANKS[i].cap * (1 + .25 * (n if k == "liner" else p.liner)) * (1 + .25 * (n if k == "comp" else p.comp)))
+
+func line_cards(list: Array, cur: int, mx: int, line: String, desc: Callable, eff: Callable) -> Array:
+	var out: Array = []
+	for i in list.size():
+		var c: Dictionary = list[i]
+		var owned := i <= mx
+		var eq := i == cur
+		var nxt := i == mx + 1
+		var b = ""
+		var ii := i
+		if eq: b = "Equipped"
+		elif owned:
+			b = btn("Equip", "ghost", func(): _equip(line, ii))
+			b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		elif nxt:
+			var cost: float = c.c
+			b = buy_btn(cost, func(): _buy_line(line, ii, cost))
+		out.append(card(c.n if owned or nxt else "???", ("%s %s" % [c.d, desc.call(c)]) if owned or nxt else "Buy the one before it to see this.", {"eff": eff.call(i) if owned else "", "btn": b, "cls": "hi" if eq else ("" if owned or nxt else "locked")}))
+	return out
+
+## Shred a Billion-style layout: categories down the left, that category's upgrades in the middle
+func side_layout(cats: Array, cur: String, on_pick: Callable, body: Array) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 18)
+	var side := VBoxContainer.new()
+	side.custom_minimum_size.x = 210
+	side.add_theme_constant_override("separation", 4)
+	h.add_child(side)
+	for c in cats:
+		if c.has("head"):
+			var hl := lbl(String(c.head).to_upper(), 11, C_SAND, F.inter700)
+			side.add_child(hl)
+			continue
+		var b := SideButton.new()
+		b.setup(self, c.label, c.get("sub", ""), c.k == cur, float(c.get("min", INF)))
+		var k: String = c.k
+		b.pressed.connect(func(): G.sfx.play("click"); on_pick.call(k))
+		side.add_child(b)
+		side_buttons.append(b)
+	var sep := ColorRect.new()
+	sep.color = C_LINE
+	sep.custom_minimum_size.x = 1
+	h.add_child(sep)
+	var main := VBoxContainer.new()
+	main.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	main.add_theme_constant_override("separation", 8)
+	for n in body: main.add_child(n)
+	h.add_child(main)
+	return h
+
+func render_menu() -> void:
+	var S: Dictionary = G.S
+	menu_sig = _sig()
+	buy_buttons.clear()
+	side_buttons.clear()
+	for c in tabs_box.get_children(): c.queue_free()
+	for t in TABS:
+		var b := Button.new()
+		b.text = t[1]
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size.y = 44
+		var on: bool = S.tab == t[0]
+		var st := sbox(Color(42 / 255.0, 163 / 255.0, 230 / 255.0, .1) if on else Color(0, 0, 0, 0), 10, Color(), 0, Vector4(14, 10, 14, 10))
+		st.corner_radius_bottom_left = 0; st.corner_radius_bottom_right = 0
+		st.border_width_bottom = 3
+		st.border_color = C_SEA if on else Color(0, 0, 0, 0)
+		for s in ["normal", "hover", "pressed"]: b.add_theme_stylebox_override(s, st)
+		for c in ["font_color", "font_hover_color", "font_pressed_color"]: b.add_theme_color_override(c, Color.WHITE if on else C_MUT)
+		var k: String = t[0]
+		b.pressed.connect(func(): S.tab = k; G.sfx.play("click"); render_menu())
+		tabs_box.add_child(b)
+	for c in wbody.get_children(): c.queue_free()
+	var m := MarginContainer.new()
+	for mm in [["margin_left", 20], ["margin_right", 20], ["margin_top", 16], ["margin_bottom", 24]]: m.add_theme_constant_override(mm[0], mm[1])
+	m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	wbody.add_child(m)
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", 10)
+	m.add_child(body)
+	opts_narrow = true
+	match S.tab:
+		"tools": body.add_child(_tab_tools())
+		"upgrades": body.add_child(_tab_upgrades())
+		"robot": body.add_child(_tab_robot())
+		"machines": opts_narrow = false; _tab_machines(body)
+		"depot": opts_narrow = false; _tab_depot(body)
+		"secrets": _tab_secrets(body)
+		"look": _tab_look(body)
+		"settings": _tab_settings(body)
+	update_menu()
+
+func _tab_tools() -> Control:
+	var S: Dictionary = G.S
+	var cat: String = S.toolCat if S.toolCat in ["arm", "tank", "fly"] else "arm"
+	var nA = G.ARMS[S.armMax + 1] if S.armMax + 1 < G.ARMS.size() else null
+	var nT = G.TANKS[S.tankMax + 1] if S.tankMax + 1 < G.TANKS.size() else null
+	var cats := [{"k": "arm", "label": "Pump Arms", "sub": "Using: " + String(G.ARMS[S.arm].n), "min": nA.c if nA else INF},
+		{"k": "tank", "label": "Back Tanks", "sub": "Using: " + String(G.TANKS[S.tank].n), "min": nT.c if nT else INF},
+		{"k": "fly", "label": "Heli-brella", "sub": "Owned" if S.jet else "Fly with an umbrella", "min": INF if S.jet else G.JETPACK_COST}]
+	var body: Array = []
+	if cat == "arm":
+		body = [h3("Pump arms"), intro_p("Your right arm is a pump. A hose carries what it pulls in up to the tank on your back. Better pumps fill your tank faster."), grid(line_cards(G.ARMS, S.arm, S.armMax, "arm", func(c): return "Pulls in %s." % lps(c.r), func(i): return "With its parts: " + lps(G.rate_of(i))))]
+	elif cat == "tank":
+		body = [h3("Back tanks"), intro_p("The tank on your back. Bigger tanks carry more water per trip."), grid(line_cards(G.TANKS, S.tank, S.tankMax, "tank", func(c): return "Holds %s." % G.vol(c.cap), func(i): return "With its parts: " + G.vol(G.cap_of(i))))]
+	else:
+		var b = "Owned" if S.jet else buy_btn(G.JETPACK_COST, func(): _buy_jet())
+		body = [h3("Heli-brella"), intro_p("An umbrella with a motor in it. Jump, then hold Space: you hold it up and it spins like a helicopter. It runs on a battery that recharges on the ground or while you climb."), grid([card("Heli-brella", "Hold Space in the air to fly. Upgrade its rotor, steering, battery and charger in Tools Upgrades.", {"eff": "%.1f s of flight" % G.j_fuel_max() if S.jet else "", "btn": b, "cls": "hi" if S.jet else ""})])]
+	return side_layout(cats, cat, func(k): S.toolCat = k; render_menu(), body)
+
+func _tab_upgrades() -> Control:
+	var S: Dictionary = G.S
+	var sp := String(S.subTab).split(":")
+	var line := sp[0]
+	var ix := int(sp[1]) if sp.size() > 1 else 0
+	if line == "jet" and not S.jet: line = "arm"
+	if not line in ["arm", "tank", "jet", "range"]: line = "arm"
+	ix = clampi(ix, 0, S.armMax if line == "arm" else (S.tankMax if line == "tank" else 0))
+	var cats: Array = [{"head": "Pump arms"}]
+	for i in S.armMax + 1: cats.append({"k": "arm:" + str(i), "label": String(G.ARMS[i].n) + (" •" if i == S.arm else ""), "sub": lps(G.rate_of(i)), "min": part_min("arm", i)})
+	cats.append({"head": "Back tanks"})
+	for i in S.tankMax + 1: cats.append({"k": "tank:" + str(i), "label": String(G.TANKS[i].n) + (" •" if i == S.tank else ""), "sub": G.vol(G.cap_of(i)), "min": part_min("tank", i)})
+	cats.append({"head": "Other"})
+	if S.jet: cats.append({"k": "jet", "label": "Heli-brella", "sub": "%.1f s of flight" % G.j_fuel_max(), "min": min_cost(G.JET_UP)})
+	cats.append({"k": "range", "label": "Range", "sub": "Pump and pour from farther away", "min": min_cost(G.RANGE_UP)})
+	var cur := line + ":" + str(ix) if line in ["arm", "tank"] else line
+	var body: Array = []
+	if line == "jet": body = [h3("Heli-brella"), intro_p("Bigger rotor = faster climb. Tilt gears = faster sideways. Battery = longer flights."), grid(upg_cards(G.JET_UP))]
+	elif line == "range": body = [h3("Range"), intro_p("Reach water from farther away, and pour into the depot without walking right up to it."), grid(upg_cards(G.RANGE_UP))]
+	else:
+		var defs: Array = G.ARM_PARTS if line == "arm" else G.TANK_PARTS
+		var p := G.parts_of(line, ix)
+		var item: Dictionary = (G.ARMS if line == "arm" else G.TANKS)[ix]
+		var eq: bool = ix == S.arm if line == "arm" else ix == S.tank
+		var cards: Array = []
+		for d in defs:
+			var k: String = d[0]
+			var lv: int = p[k]
+			var done: bool = lv >= d[3]
+			var cost := G.part_cost(line, ix, k, lv)
+			var ln := line
+			var iix := ix
+			cards.append(card(d[1], d[2], {"lv": lv, "max": d[3], "eff": part_eff(line, ix, k, lv) if done else "%s » %s" % [part_eff(line, ix, k, lv), part_eff(line, ix, k, lv + 1)], "btn": "Maxed" if done else buy_btn(cost, func(): _buy_part(ln, iix, k, cost)), "cls": "done" if done else ""}))
+		body = [h3(String(item.n) + ("  · equipped" if eq else "")), intro_p("%s %s with its parts. Parts stay with this %s." % [item.d, ("Pumps " + lps(G.rate_of(ix))) if line == "arm" else ("Holds " + G.vol(G.cap_of(ix))), "pump" if line == "arm" else "tank"]), grid(cards)]
+	return side_layout(cats, cur, func(k): S.subTab = k; render_menu(), body)
+
+func _tab_robot() -> Control:
+	var S: Dictionary = G.S
+	var ci := 0
+	for i in ROBOT_CATS.size():
+		if ROBOT_CATS[i][0] == S.robCat: ci = i
+	var rc: Array = ROBOT_CATS[ci]
+	var list: Array = G.ROBOT_UP.filter(func(u): return u.k in rc[2])
+	var cats: Array = []
+	for c in ROBOT_CATS:
+		var L: Array = G.ROBOT_UP.filter(func(u): return u.k in c[2])
+		cats.append({"k": c[0], "label": c[1], "sub": " · ".join(L.map(func(u): return u.n)), "min": min_cost(L)})
+	var intro: String = {"move": "Shift sprints. C crouches.", "tricks": "Jump, then press E to dive. Land it to belly-slide downhill.", "water": "Space swims up, C swims down.", "climb": "Walk into a cliff to climb it. Space wall-jumps.", "loot": "Treasure on dry land comes to you."}[rc[0]]
+	return side_layout(cats, rc[0], func(k): S.robCat = k; render_menu(), [h3(rc[1]), intro_p(intro), grid(upg_cards(list))])
+
+func _tab_machines(body: VBoxContainer) -> void:
+	var S: Dictionary = G.S
+	body.add_child(intro_p("Machines pump from the sea (whatever is currently the biggest body of water) straight to the depot, around the clock. Each one doubles its output at 10, 25, 50, 100 and 200 owned."))
+	var cards: Array = []
+	for k in _vis_auto():
+		var a: Dictionary = G.AUTO[k]
+		var n: int = S.own[k]
+		var nb = null
+		for b in G.BONUS:
+			if n < b:
+				nb = b
+				break
+		var cost := auto_cost(k)
+		var kk := k
+		cards.append(card(String(a.n) + (" ×%d" % n if n else ""), a.d, {"eff": "%s/s each%s%s" % [G.vol(a.r), " · ×%d bonus" % G.mult(n) if G.mult(n) > 1 else "", " · next ×2 at %d" % nb if nb != null else ""], "btn": buy_btn(cost, func(): _buy_auto(kk, cost))}))
+	if _vis_auto() < G.AUTO.size(): cards.append(card("???", "Buy the machine before it to reveal this one.", {"cls": "locked"}))
+	body.add_child(grid(cards))
+
+func _tab_depot(body: VBoxContainer) -> void:
+	var S: Dictionary = G.S
+	body.add_child(intro_p("The depot grows on its own every time it fills. These help you feed it."))
+	var cards := upg_cards(G.DEPOT_UP)
+	var fc := G.fp_cost(S.fp)
+	cards.append(card("Field Pump" + (" ×%d" % S.fp if S.fp else ""), "Machines can't reach lakes that get cut off from the sea. Press F at a trapped lake to drop one; F beside it to pick it up. Drains at 25% of your machine rate.", {"lv": S.fp, "max": G.FP_MAX, "btn": "Maxed" if S.fp >= G.FP_MAX else buy_btn(fc, func(): _buy_fp(fc))}))
+	body.add_child(grid(cards))
+	body.add_child(h3("Depot ladder"))
+	var lad: Array = []
+	var si := G.stage_idx()
+	for i in G.STAGES.size(): lad.append(card(G.STAGES[i][1], "Holds %s in total" % G.vol(G.STAGES[i][0]), {"cls": "done" if i < si else ("hi" if i == si else "locked")}))
+	body.add_child(grid(lad))
+
+func _tab_secrets(body: VBoxContainer) -> void:
+	var S: Dictionary = G.S
+	var secrets: Array = G.depot.secrets
+	body.add_child(intro_p("%d of %d found. You can see things through the water, but only pick them up once they're on dry ground. Mixtapes unlock songs for the radio." % [S.found.size(), secrets.size()]))
+	body.add_child(h3("Landmarks & mixtapes"))
+	var items: Array = []
+	for s in secrets:
+		if s.tier == 4: items.append([String(s.name) if s.found else "???", "lm" if s.found else "q"])
+	body.add_child(_found_list(items))
+	for tr in 4:
+		var l: Array = secrets.filter(func(s): return s.tier == tr)
+		var f: Array = l.filter(func(s): return s.found)
+		body.add_child(h3("%s · %d/%d" % [["Shallows", "Slope", "Abyss", "Hadal"][tr], f.size(), l.size()]))
+		var it: Array = []
+		for s in f.slice(maxi(0, f.size() - 24)): it.append([String(s.name), ""])
+		if it.is_empty(): it.append(["Nothing yet", "q"])
+		body.add_child(_found_list(it))
+
+func _found_list(items: Array) -> GridContainer:
+	var g := GridContainer.new()
+	g.columns = 4
+	g.add_theme_constant_override("h_separation", 6)
+	g.add_theme_constant_override("v_separation", 6)
+	for it in items:
+		var p := PanelContainer.new()
+		p.add_theme_stylebox_override("panel", sbox(Color(1, 1, 1, .04), 8, Color(1, 201 / 255.0, 60 / 255.0, .4) if it[1] == "lm" else Color(), 1 if it[1] == "lm" else 0, Vector4(10, 6, 10, 6)))
+		p.custom_minimum_size.x = 180
+		p.add_child(lbl(it[0], 13, Color("4f6b80") if it[1] == "q" else Color("bcd6ea"), F.inter400, true))
+		g.add_child(p)
+	return g
+
+func _tab_look(body: VBoxContainer) -> void:
+	var S: Dictionary = G.S
+	body.add_child(intro_p("Changes apply instantly."))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 18)
+	body.add_child(h)
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(left)
+	for grp in [["body", "Body", G.PAL], ["accent", "Accent", G.PAL], ["eye", "Face colour", G.FACEC], ["ant", "Antenna light", G.FACEC]]:
+		left.add_child(h3(grp[1]))
+		var fl := HFlowContainer.new()
+		fl.add_theme_constant_override("h_separation", 6)
+		fl.add_theme_constant_override("v_separation", 6)
+		for c in grp[2]:
+			var b := Button.new()
+			b.custom_minimum_size = Vector2(36, 36)
+			b.focus_mode = Control.FOCUS_NONE
+			var on: bool = String(S.look[grp[0]]).to_lower() == String(c).to_lower()
+			var st := sbox(Color(c), 18, Color.WHITE if on else Color(1, 1, 1, .2), 3 if on else 2)
+			for s in ["normal", "hover", "pressed"]: b.add_theme_stylebox_override(s, st)
+			var k: String = grp[0]
+			var v: String = c
+			b.pressed.connect(func(): S.look[k] = v; G.robot.apply_look(); G.sfx.play("click"); G.main.save(); render_menu())
+			fl.add_child(b)
+		left.add_child(fl)
+	left.add_child(btn("Back to default", "ghost", func(): S.look = G.LOOK0.duplicate(); G.robot.apply_look(); G.main.save(); render_menu()))
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(right)
+	right.add_child(h3("Face"))
+	right.add_child(intro_p("How he looks when he's just standing around."))
+	var fg := GridContainer.new()
+	fg.columns = 4
+	fg.add_theme_constant_override("h_separation", 8)
+	fg.add_theme_constant_override("v_separation", 8)
+	for fc in G.FACES:
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(104, 84)
+		var on: bool = S.look.face == fc[0]
+		var st := sbox(Color(42 / 255.0, 163 / 255.0, 230 / 255.0, .12) if on else Color(1, 1, 1, .04), 12, C_SEA if on else Color(0, 0, 0, 0), 2)
+		for s in ["normal", "hover", "pressed"]: b.add_theme_stylebox_override(s, st)
+		var face := Face.new()
+		face.size = Vector2(256, 148)
+		face.scale = Vector2(.36, .36)
+		face.position = Vector2(6, 6)
+		face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		face.setup("idle", false, 0, fc[0], Color(S.look.eye))
+		b.add_child(face)
+		var l := lbl(fc[1], 13, C_INK, F.inter600)
+		l.position = Vector2(0, 60)
+		l.size = Vector2(104, 20)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.add_child(l)
+		var k: String = fc[0]
+		b.pressed.connect(func(): S.look.face = k; G.sfx.play("click"); G.main.save(); render_menu())
+		fg.add_child(b)
+	right.add_child(fg)
+
+func _tab_settings(body: VBoxContainer) -> void:
+	var S: Dictionary = G.S
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 24)
+	body.add_child(h)
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(left)
+	left.add_child(h3("Audio"))
+	for v in [["master", "Master"], ["music", "Music"], ["sfx", "Sound effects"]]:
+		var row := HBoxContainer.new()
+		var l := lbl(v[1], 15)
+		l.custom_minimum_size.x = 120
+		row.add_child(l)
+		var sl := HSlider.new()
+		sl.min_value = 0; sl.max_value = 100; sl.value = roundf(S.vol[v[0]] * 100)
+		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sl.custom_minimum_size.y = 30
+		var val := lbl(str(int(sl.value)), 15)
+		val.custom_minimum_size.x = 48
+		var k: String = v[0]
+		sl.value_changed.connect(func(x): S.vol[k] = x / 100.0; val.text = str(int(x)); G.sfx.apply_vol())
+		sl.drag_ended.connect(func(_c): G.main.save())
+		row.add_child(sl)
+		row.add_child(val)
+		left.add_child(row)
+	left.add_child(_check("Music on", S.music, func(on): S.music = on; G.sfx.apply_vol(); G.main.save()))
+	left.add_child(_check("Sound effects on", S.sfx, func(on): S.sfx = on; G.sfx.apply_vol(); G.main.save()))
+	left.add_child(h3("Songs"))
+	left.add_child(lbl("Or walk up to the radio at the Salt Shack and press E.", 13, Color("bcd6ea")))
+	for i in G.sfx.SONGS.size():
+		var s: Dictionary = G.sfx.SONGS[i]
+		var ii = i
+		if G.sfx.song_unlocked(i):
+			var b := btn(String(s.n) + (" · playing" if S.song == i else ""), "ghost", func(): G.sfx.set_song(ii, false); G.main.save(); render_menu())
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			if S.song == i:
+				b.add_theme_stylebox_override("normal", sbox(Color(42 / 255.0, 163 / 255.0, 230 / 255.0, .12), 10, C_SEA, 1, Vector4(13, 9, 13, 9)))
+				b.add_theme_color_override("font_color", Color.WHITE)
+			left.add_child(b)
+		else:
+			var b := btn("Locked · " + G.sfx.unlock_hint(i), "ghost")
+			b.disabled = true
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			left.add_child(b)
+	left.add_child(h3("Camera & graphics"))
+	left.add_child(_check("Camera turns to follow you", S.autoCam, func(on): S.autoCam = on; G.main.save()))
+	left.add_child(_check("Shadows (turn off if it stutters)", S.shadows, func(on): S.shadows = on; G.world.set_shadows(on); G.main.save()))
+	left.add_child(h3("Save"))
+	left.add_child(lbl("Progress saves automatically. Machines keep working for up to 2 hours while you're away.", 13, Color("bcd6ea"), F.inter400, true))
+	var rb := btn("Reset progress", "ghost")
+	rb.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	rb.pressed.connect(func():
+		var now := Time.get_ticks_msec() / 1000.0
+		if now - reset_arm < 3:
+			G.main.new_world()
+			toggle_menu(false)
+			say("Fresh start. The oceans are back.")
+		else:
+			reset_arm = now
+			rb.text = "Click again to reset")
+	left.add_child(rb)
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(right)
+	right.add_child(h3("Controls"))
+	right.add_child(keys_grid([["W A S D", "Move"], ["Shift", "Sprint (on land and in water)"], ["Space", "Jump · again in the air to double-jump · swim up"], ["Hold Space in the air", "Fly with the Heli-brella (once you own it)"], ["Walk into a cliff", "Climb · Space wall-jumps"], ["E in the air", "Dive (belly-slide on landing)"], ["C", "Crouch · swim down in water"], ["Hold E", "Pump water · pour at the depot · radio"], ["F", "Field pump"], ["Q", "Pocket Portal"], ["Tab  Esc", "Workshop"], ["M", "Music on/off"], ["Drag  Scroll", "Camera"]]))
+
+func _check(text: String, on: bool, cb: Callable) -> CheckBox:
+	var c := CheckBox.new()
+	c.text = text
+	c.button_pressed = on
+	c.focus_mode = Control.FOCUS_NONE
+	c.add_theme_font_size_override("font_size", 15)
+	c.add_theme_color_override("font_color", C_INK)
+	c.add_theme_color_override("font_hover_color", Color.WHITE)
+	c.add_theme_color_override("font_pressed_color", C_INK)
+	c.add_theme_color_override("font_hover_pressed_color", Color.WHITE)
+	c.toggled.connect(cb)
+	return c
+
+func keys_grid(rows: Array) -> GridContainer:
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 14)
+	g.add_theme_constant_override("v_separation", 6)
+	for r in rows:
+		var kb := PanelContainer.new()
+		kb.add_theme_stylebox_override("panel", sbox(Color("16344f"), 6, Color("2c5574"), 1, Vector4(7, 2, 7, 2)))
+		kb.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		kb.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		kb.add_child(lbl(r[0], 13, C_INK, F.inter600))
+		g.add_child(kb)
+		var d := lbl(r[1], 15, C_INK, F.inter400, true)
+		d.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		g.add_child(d)
+	return g
+
+func update_menu() -> void:
+	if not G.menu_open: return
+	if _sig() != menu_sig:
+		render_menu()
+		return
+	var S: Dictionary = G.S
+	m_coins.text = G.RD + G.money(S.coins)
+	m_inc.text = "+%s%s/s · %s/s from machines" % [G.RD, G.money(G.auto_rate() * G.coin_mult()), G.vol(G.auto_rate())]
+	for b in buy_buttons:
+		if is_instance_valid(b): b.disabled = S.coins < float(b.get_meta("cost"))
+	for b in side_buttons:
+		if is_instance_valid(b): b.set_can(S.coins >= b.min_cost)
+
+# ---------------------------------------------------------------- purchases
+func _done_buy() -> void:
+	G.sfx.play("buy")
+	G.robot.AN.happy = 1.2
+	G.main.save()
+	render_menu()
+
+func _pay(cost: float) -> bool:
+	if G.S.coins < cost: return false
+	G.S.coins -= cost
+	return true
+
+func _equip(line: String, i: int) -> void:
+	if line == "arm":
+		G.S.arm = i
+		G.S.subTab = "arm:" + str(i)
+	else:
+		G.S.tank = i
+		G.S.subTab = "tank:" + str(i)
+		G.S.carry = minf(G.S.carry, G.cap())
+	G.main.save()
+	render_menu()
+
+func _buy_line(line: String, i: int, cost: float) -> void:
+	if not _pay(cost): return
+	if line == "arm":
+		G.S.armMax = i; G.S.arm = i; G.S.subTab = "arm:" + str(i)
+	else:
+		G.S.tankMax = i; G.S.tank = i; G.S.subTab = "tank:" + str(i)
+		G.S.carry = minf(G.S.carry, G.cap())
+	_done_buy()
+
+func _buy_jet() -> void:
+	if not _pay(G.JETPACK_COST): return
+	G.S.jet = 1
+	G.player.fuel = G.j_fuel_max()
+	say("Heli-brella! Jump, then hold Space to fly.", 5)
+	_done_buy()
+
+func _buy_part(line: String, i: int, k: String, cost: float) -> void:
+	if not _pay(cost): return
+	G.parts_of(line, i)[k] += 1
+	_done_buy()
+
+func _buy_auto(k: int, cost: float) -> void:
+	if not _pay(cost): return
+	G.S.own[k] += 1
+	G.depot.update_machines()
+	_done_buy()
+
+func _buy_fp(cost: float) -> void:
+	if not _pay(cost): return
+	G.S.fp += 1
+	_done_buy()
+
+func _buy_up(k: String, cost: float) -> void:
+	for u in G.ROBOT_UP + G.DEPOT_UP + G.JET_UP + G.RANGE_UP:
+		if u.k == k and G.S[k] < u.max:
+			if not _pay(cost): return
+			G.S[k] += 1
+	_done_buy()
+
+# ---------------------------------------------------------------- intro + ending
+func _overlay(kick: String, title: String, paras: Array, keys: Array, after: String, button: String, cb: Callable) -> void:
+	for c in ov.get_children(): c.queue_free()
+	ov.visible = true
+	var bg := ColorRect.new()
+	bg.color = Color(3 / 255.0, 12 / 255.0, 22 / 255.0, .6)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ov.add_child(bg)
+	var sc := ScrollContainer.new()
+	sc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	ov.add_child(sc)
+	var cc := CenterContainer.new()
+	cc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cc.custom_minimum_size = root.get_viewport_rect().size
+	sc.add_child(cc)
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", sbox(C_PANEL, 18, Color(120 / 255.0, 200 / 255.0, 1, .25), 1, Vector4(32, 30, 32, 30)))
+	p.custom_minimum_size.x = 660
+	cc.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	v.custom_minimum_size.x = 596
+	p.add_child(v)
+	v.add_child(lbl(kick, 14, C_SEA, F.inter600))
+	v.add_child(lbl(title, 52, C_SAND, F.baloo800))
+	for t in paras: v.add_child(lbl(t, 16, Color("bcd6ea"), F.inter400, true))
+	if keys.size(): v.add_child(keys_grid(keys))
+	if after != "": v.add_child(lbl(after, 16, Color("bcd6ea"), F.inter400, true))
+	var b := btn(button, "go", cb)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(b)
+
+func hide_overlay() -> void:
+	ov.visible = false
+	for c in ov.get_children(): c.queue_free()
+
+func show_intro() -> void:
+	_overlay("A public works project", "Drain the Earth", [
+		"There are 1.335 quintillion cubic meters of water in Earth's oceans. That's 1,335,000,000,000,000,000,000 liters. Somebody has to get rid of it. You are a small robot.",
+		"Your right hand is a little scoop, and there's a water bottle on your back. Fill it at the shore, carry it up the boardwalk and pour it into the depot to earn Robo-Dollars. Right now the depot is a water bottle too. It gets bigger every time you fill it.",
+		"Everything is to scale: the deepest trench is really 10,935 meters down. Cliffs can be climbed, and there's a flying umbrella in the Workshop."],
+		[["W A S D", "Walk and swim"], ["Hold E", "Scoop water · at the depot, pour it in"], ["Walk into a cliff", "Climb it"], ["Shift", "Sprint"], ["Space, then E", "Jump, then dive onto your belly"], ["Tab", "Workshop: upgrades, customizing, settings"], ["Drag / Scroll", "Turn and zoom the camera"]],
+		"Your machines pump from the sea, the biggest body of water. When the sea drops below a ridge, the water behind it is cut off into a lake, and that's on you.",
+		"Power on", func(): G.main.start_game())
+
+func show_ending() -> void:
+	var S: Dictionary = G.S
+	var hh := floori(S.played / 3600)
+	var m := floori(fmod(S.played, 3600) / 60)
+	_overlay("%dh %dm · %d secrets" % [hh, m, S.found.size()], "The Earth is dry.", [
+		"At the bottom of the deepest trench, 10,935 meters down, there's a plug. You've been draining the planet into it the whole time.",
+		"Every country has filed a lawsuit. It is extremely quiet. Your battery is at 3%."], [], "", "Refill the oceans and start over", func(): G.main.new_world(); G.state = "play"; hide_overlay())
+
+# ---------------------------------------------------------------- small custom widgets
+class SideButton extends Button:
+	var min_cost := INF
+	var dot: Panel
+	func setup(ui, label: String, sub: String, on: bool, mc: float) -> void:
+		min_cost = mc
+		focus_mode = Control.FOCUS_NONE
+		custom_minimum_size = Vector2(210, 48 if sub != "" else 40)
+		var st: StyleBoxFlat = UI.sbox(Color(42 / 255.0, 163 / 255.0, 230 / 255.0, .15) if on else Color(0, 0, 0, 0), 10, C_SEA if on else Color(0, 0, 0, 0), 1, Vector4(10, 8, 10, 8))
+		var hv: StyleBoxFlat = st.duplicate()
+		if not on: hv.bg_color = Color(1, 1, 1, .04)
+		add_theme_stylebox_override("normal", st)
+		add_theme_stylebox_override("hover", hv)
+		add_theme_stylebox_override("pressed", st)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 0)
+		v.position = Vector2(10, 6)
+		v.size = Vector2(176, 36)
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(ui.lbl(label, 15, C_INK, ui.F.inter700))
+		if sub != "":
+			var s: Label = ui.lbl(sub, 12, C_MUT, ui.F.inter600)
+			s.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			s.custom_minimum_size.x = 176
+			v.add_child(s)
+		add_child(v)
+		dot = Panel.new()
+		dot.add_theme_stylebox_override("panel", UI.sbox(C_GOLD, 4))
+		dot.size = Vector2(8, 8)
+		dot.position = Vector2(192, 14)
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dot.visible = false
+		add_child(dot)
+	func set_can(c: bool) -> void: dot.visible = c
+
+class DepotIcon extends Control:
+	func _draw() -> void:
+		draw_circle(Vector2(17, 17), 17, Color.WHITE)
+		draw_circle(Vector2(17, 17), 15, C_SEA)
+		var p := PackedVector2Array()
+		for i in 25:
+			var a := PI + i / 24.0 * PI
+			p.append(Vector2(17 + cos(a) * 6 * -1, 23 + sin(a) * -6))
+		p.append(Vector2(17, 9))
+		draw_colored_polygon(p, Color.WHITE)
+
+class AltMeter extends Control:
+	var ui
+	var bot: Label
+	var sea: Label
+	static func alt_px(m: float) -> float:
+		var f := .03 * (1 - clampf(-m / 100, 0, 1)) if m <= 0 else .03 + sqrt(clampf(m / G.MAXD_M, 0, 1)) * .97
+		return f * 260
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0, .03, .07, .25, .55, 1])
+		g.colors = PackedColorArray([Color("a7d86a"), Color("e8c98d"), Color("47b6e8"), Color("1d6fb0"), Color("0d3a78"), Color("1a1236")])
+		var gt := GradientTexture2D.new()
+		gt.gradient = g
+		gt.fill_from = Vector2(0, 0)
+		gt.fill_to = Vector2(0, 1)
+		gt.width = 4
+		gt.height = 256
+		var tr := TextureRect.new()
+		tr.texture = gt
+		tr.stretch_mode = TextureRect.STRETCH_SCALE
+		tr.position = Vector2(136, 0)
+		tr.size = Vector2(14, 260)
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(tr)
+		for z in [[0.0, "+"]] + G.ZONES:
+			var l: Label = ui.lbl(z[1], 10, Color(1, 1, 1, .45), ui.F.inter600)
+			l.size = Vector2(114, 14)
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			l.position = Vector2(0, (0.0 if z[1] == "+" else alt_px(z[0])) - 7)
+			add_child(l)
+		sea = ui.lbl("", 11, Color("7fd8ff"), ui.F.inter700)
+		sea.size = Vector2(130, 16)
+		sea.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		add_child(sea)
+		bot = ui.lbl("", 12, Color("ffb070"), ui.F.inter700)
+		bot.size = Vector2(130, 18)
+		bot.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		add_child(bot)

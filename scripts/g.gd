@@ -1,0 +1,713 @@
+extends Node
+## Drain the Earth: shared state, the numbers, world sampling, lakes and the economy.
+## Autoloaded as "G" so every system can reach it.
+
+signal toast(text: String, secs: float)
+signal pop(text: String)
+signal lakes_changed
+
+# =====================================================================
+# helpers
+# =====================================================================
+func smooth(t: float) -> float:
+	t = clampf(t, 0.0, 1.0)
+	return t * t * (3.0 - 2.0 * t)
+
+func damp(a: float, b: float, k: float, dt: float) -> float:
+	return lerpf(a, b, 1.0 - exp(-k * dt))
+
+func ang_lerp(a: float, b: float, t: float) -> float:
+	var d := b - a
+	d = atan2(sin(d), cos(d))
+	return a + d * t
+
+const WORDS := ["", "thousand", "million", "billion", "trillion", "quadrillion", "quintillion", "sextillion"]
+const SHORT := ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc"]
+
+func fmt_int(n: float) -> String:
+	var s := str(int(floor(n)))
+	var neg := s.begins_with("-")
+	if neg: s = s.substr(1)
+	var out := ""
+	while s.length() > 3:
+		out = "," + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	return ("-" if neg else "") + s + out
+
+func fixed(n: float, d: int) -> String:
+	return ("%." + str(d) + "f") % n
+
+func big(n: float) -> String:
+	if n < 10: return str(snappedf(n, 0.01))
+	if n < 100: return fixed(n, 1)
+	if n < 1e6: return fmt_int(n)
+	var e := mini(7, int(floor(log(n) / log(10.0) / 3.0)))
+	return fixed(n / pow(10.0, 3 * e), 2) + " " + WORDS[e]
+
+func money(n: float) -> String:
+	if n < 10: return fixed(n, 2)
+	if n < 100: return fixed(n, 1)
+	if n < 1e6: return fmt_int(n)
+	var e := mini(9, int(floor(log(n) / log(10.0) / 3.0)))
+	return fixed(n / pow(10.0, 3 * e), 2) + SHORT[e]
+
+func vol(l: float) -> String:
+	return big(l) + " L"
+
+## "1.335 quintillion": three decimals of the biggest word that fits; small amounts are written out
+func big_words(n: float) -> String:
+	if n < 1e6: return fixed(n, 2) if n < 10 else fmt_int(n)
+	var e := mini(7, int(floor(log(n) / log(10.0) / 3.0)))
+	return fixed(floor(n / pow(10.0, 3 * e) * 1000.0) / 1000.0, 3) + " " + WORDS[e]
+
+func nice(x: float) -> float:
+	var p := pow(10.0, floor(log(x) / log(10.0)) - 1.0)
+	return round(x / p) * p
+
+var seed_v: int = 1
+## the same little LCG as the web version, so seeded layouts match
+func rnd() -> float:
+	seed_v = (seed_v * 1664525 + 1013904223) & 0xFFFFFFFF
+	return float(seed_v) / 4294967296.0
+
+func pick(a: Array):
+	return a[int(rnd() * a.size()) % a.size()]
+
+## integer hash, bit-for-bit the web version's
+func hash2(x: int, y: int) -> float:
+	var n := (x * 374761393 + y * 668265263 + 1013) & 0xFFFFFFFF
+	n = ((n ^ (n >> 13)) * 1274126177) & 0xFFFFFFFF
+	return float((n ^ (n >> 16)) & 0xFFFFFFFF) / 4294967295.0
+
+func lin(c: Array) -> Color:
+	return Color(pow(c[0], 2.2), pow(c[1], 2.2), pow(c[2], 2.2))
+
+func srgb(c: Array) -> Color:
+	return Color(c[0], c[1], c[2])
+
+# =====================================================================
+# the numbers (tuned for roughly a six-hour run)
+# =====================================================================
+const TOTAL := 1.335e21 # liters (1.335 quintillion m³)
+const LOGK := 1e5
+var LOGT := log(1.0 + TOTAL / LOGK) / log(10.0)
+
+func _mk(rows: Array, keys: Array) -> Array:
+	var out := []
+	for r in rows:
+		var d := {}
+		for i in keys.size(): d[keys[i]] = r[i]
+		out.append(d)
+	return out
+
+## pump arms: how fast you pull water in (liters per second)
+var ARMS := _mk([["Cupped Hand", .05, 0, "A hand, cupped. Honest work."], ["Squeeze Bulb", .25, 10, "A rubber bulb. Squish, slurp."], ["Crank Pump", 1.5, 25, "Turn the handle. Feel the burn."], ["Bilge Pump", 12, 400, "Proper marine hardware."], ["Fire Nozzle", 120, 6000, "A fire hose, running backwards."], ["Turbine Intake", 3000, 2e5, "A jet-engine fan pointed at the sea."], ["Vortex Nozzle", 1e5, 1e7, "Makes a little whirlpool, then drinks it."], ["Hydro-Vac", 1e7, 2e9, "Industrial vacuum. Very loud."], ["Gravity Gauntlet", 1e11, 1e13, "Bends the water toward you."]], ["n", "r", "c", "d"])
+## back tanks: how much you carry (liters)
+var TANKS := _mk([["Water Bottle", .5, 0, "Half a liter. A start."], ["Canteen", 2, 3, "Army surplus."], ["Jerry Can", 20, 60, "Sturdy, red, slightly dented."], ["Scuba Tank", 100, 600, "Twin cylinders. Now holding water instead of air."], ["Keg", 500, 8000, "Do not ask what it held before."], ["Barrel Pack", 5000, 2e5, "A whole drum, strapped on."], ["Tanker Pack", 1e6, 1e8, "A backpack the size of a decision."], ["Pocket Dimension Tank", 1e13, 1e15, "Small on the outside. Very not on the inside."]], ["n", "cap", "c", "d"])
+var ARM_PARTS := [["imp", "Impeller", "Spins faster, pumps more.", 4, [.1, .18, .3, .45]], ["motor", "Motor", "More torque behind the pump.", 4, [.12, .22, .36, .54]]]
+var TANK_PARTS := [["liner", "Stretch Liner", "Holds more.", 4, [.1, .18, .3, .45]], ["comp", "Compressor", "Squeezes even more in.", 4, [.12, .22, .36, .54]], ["valve", "Release Valve", "Empties into the depot faster.", 2, [.15, .3]]]
+const JETPACK_COST := 40.0
+## the Heli-brella: hold it up and it spins like a helicopter
+var JET_UP := [
+	{"k": "jThrust", "n": "Bigger Rotor", "d": "Lifts you up faster.", "max": 5, "cost": func(n): return 30 * pow(6, n), "eff": func(n): return "%d m/s climb" % (9 + 7 * n)},
+	{"k": "jVec", "n": "Tilt Gears", "d": "Fly faster sideways.", "max": 5, "cost": func(n): return 30 * pow(6, n), "eff": func(n): return "%d%% flight speed" % roundi((1.25 + .45 * n) * 100)},
+	{"k": "jFuel", "n": "Battery", "d": "Spin for longer before it needs a recharge.", "max": 5, "cost": func(n): return 40 * pow(6, n), "eff": func(n): return "%.1f s of flight" % (2.5 * (1 + .5 * n))},
+	{"k": "jRech", "n": "Fast Charger", "d": "Recharges faster on the ground or while you climb.", "max": 4, "cost": func(n): return 50 * pow(7, n), "eff": func(n): return "%d%% of a charge per second" % roundi((.35 + .25 * n) * 100)},
+]
+## range: pump from farther away, and pour into the depot from farther away
+var RANGE_UP := [
+	{"k": "reach", "n": "Long Intake", "d": "Your pump arm reaches water farther ahead of you and farther below you.", "max": 6, "cost": func(n): return 8 * pow(5, n), "eff": func(n): return "%.1f m ahead · %.1f m down" % [1.4 + 1.1 * n, 1.8 + 1.6 * n]},
+	{"k": "spout", "n": "Depot Sprayer", "d": "Pour into the depot from farther away. The stream arcs over to it.", "max": 6, "cost": func(n): return 25 * pow(6, n), "eff": func(n): return ("pour from %d m farther away" % (3 * n)) if n > 0 else "pour from right next to it"},
+]
+var AUTO := []
+const BONUS := [10, 25, 50, 100, 200]
+var ROBOT_UP := [
+	{"k": "servo", "n": "Servo Motors", "d": "Walk and run faster.", "max": 8, "cost": func(n): return 15 * pow(6, n), "eff": func(n): return "%d%% speed" % roundi(pow(1.2, n) * 100)},
+	{"k": "spring", "n": "Spring Legs", "d": "Jump higher.", "max": 5, "cost": func(n): return 40 * pow(9, n), "eff": func(n): return "%d%% jump height" % (100 + n * 15)},
+	{"k": "dbl", "n": "Double Jump", "d": "Press Space again in mid-air. Comes with a flip.", "max": 1, "cost": func(_n): return 600.0},
+	{"k": "turbo", "n": "Turbo Treads", "d": "Shift sprints. Treads make the sprint faster.", "max": 3, "cost": func(n): return 300 * pow(25, n), "eff": func(n): return "sprint %d%% speed" % [145, 165, 185, 210][n]},
+	{"k": "jets", "n": "Dive Jets", "d": "Air dives (E while airborne) go farther and faster.", "max": 4, "cost": func(n): return 150 * pow(14, n), "eff": func(n): return "%d%% dive speed" % (100 + n * 20)},
+	{"k": "slick", "n": "Slick Belly", "d": "Belly-slides last longer and pick up speed downhill.", "max": 3, "cost": func(n): return 400 * pow(20, n), "eff": func(n): return ["normal", "slippery", "very slippery", "frictionless-ish"][n]},
+	{"k": "prop", "n": "Propellers", "d": "A little propeller on your tank. Swim faster.", "max": 5, "cost": func(n): return 120 * pow(10, n), "eff": func(n): return "%d%% swim speed" % (100 + n * 30)},
+	{"k": "skim", "n": "Skimmer Plating", "d": "Fast belly-slides skip across water instead of sinking.", "max": 1, "cost": func(_n): return 8000.0},
+	{"k": "claws", "n": "Climbing Claws", "d": "Push into a cliff to climb it. Claws climb faster.", "max": 5, "cost": func(n): return 60 * pow(8, n), "eff": func(n): return "%.1f m/s climbing" % (2.4 * (1 + .5 * n))},
+	{"k": "magnet", "n": "Treasure Magnet", "d": "Pulls in exposed treasure from farther away.", "max": 3, "cost": func(n): return 1500 * pow(30, n), "eff": func(n): return "%d m reach" % [2, 8, 16, 30][n]},
+]
+var DEPOT_UP := [
+	{"k": "drain", "n": "Intake Drain", "d": "The depot sucks the water out of your tank when you walk up. No more pressing E.", "max": 1, "cost": func(_n): return 150.0},
+	{"k": "ref", "n": "Salt Refinery", "d": "Earn more Robo-Dollars per liter.", "max": 10, "cost": func(n): return 500 * pow(40, n), "eff": func(n): return "%d%% Robo-Dollars per liter" % (100 + n * 25)},
+	{"k": "portal", "n": "Pocket Portal", "d": "Press Q to send what's in your tank to the depot from anywhere.", "max": 1, "cost": func(_n): return 2.5e4},
+]
+const FP_MAX := 12
+func fp_cost(n: int) -> float: return round(300 * pow(6, n))
+const RD := "Ɍ" # Robo-Dollars
+const STAGES := [[1.0, "Water Bottle"], [10.0, "Bucket"], [150.0, "Bathtub"], [1500.0, "Hot Tub"], [5e4, "Backyard Pool"], [2.5e6, "Olympic Pool"], [1e9, "Reservoir Tank"], [7.4e12, "Loch Ness Dome"], [1.51e14, "Lake Tahoe Tank"], [1.21e16, "Lake Superior Silo"], [3.75e18, "Mediterranean Silo"], [1.875e19, "Arctic Ocean Silo"], [3.1e20, "Atlantic Ocean Silo"], [7.14e20, "Pacific Ocean Silo"], [1.335e21, "Every Ocean on Earth"]]
+const NEWS := [[30, "Coastal towns report the tide is \"extremely out.\""], [200, "The continental shelf is now one very large beach."], [1000, "Sunlight zone drained. Fish request sunscreen."], [2300, "Atlantis is above water. Residents say they were fine, actually."], [4000, "The abyssal plain is open for picnics."], [6000, "Hadal zone exposed. It is very, very far down."], [9000, "The sea is now one deep, narrow trench."]]
+const LEVELMAP := [[0.0, 0.0], [.1, 200.0], [.45, 3800.0], [.82, 5300.0], [1.0, 10935.0]]
+const ZONES := [[200, "200 m"], [1000, "1,000"], [4000, "4,000"], [6000, "6,000"], [10935, "10,935"]]
+const LOOK0 := {"body": "#ff8a3d", "accent": "#f5f4ef", "eye": "#8ffbff", "ant": "#ffd23c", "face": "classic"}
+const FACES := [["classic", "Classic"], ["happy", "Happy"], ["cat", ":3"], ["angry", "Grumpy"], ["sad", "Sad"], ["sleepy", "Sleepy"], ["star", "Starstruck"], ["heart", "Smitten"], ["wink", "Wink"], ["shades", "Cool"]]
+const PAL := ["#ff8a3d", "#e8463c", "#ff5b7a", "#ff6fb5", "#c86bff", "#7d5cff", "#4f6bff", "#2aa3e6", "#2ad1c9", "#3fbf7f", "#8ed14b", "#ffd23c", "#ffae2b", "#a0703c", "#f5f4ef", "#d8dde3", "#8a94a3", "#3a3f4a", "#222630"]
+const FACEC := ["#8ffbff", "#5fd4ff", "#7aa8ff", "#c58cff", "#ff8ad8", "#ff6b6b", "#ffb35c", "#ffe066", "#9dff8a", "#ffffff"]
+
+func _init() -> void:
+	var autos := [["Intern Bot", "Unpaid. Very enthusiastic. Carries a cup."], ["Garden Hose", "Gravity does the rest. Somehow."], ["Fire Engine", "Running in reverse."], ["Pump Station", "Industrial suction."], ["Pipeline to the Desert", "Nevada has questions."], ["Tanker Fleet", "Fill up, sail off, don't come back."], ["River Reverser", "Rivers now flow out of the sea."], ["Cloud Factory", "Mass-produced evaporation."], ["Orbital Straw", "A very long straw. From orbit."], ["Comet Cannon", "Fires frozen water into deep space."], ["Black Hole Drain", "Tiny, tame, terrifyingly thirsty."], ["Siphon to Mars", "Mars wanted oceans anyway."]]
+	for k in autos.size():
+		AUTO.append({"n": autos[k][0], "d": autos[k][1], "r": nice(.1 * pow(30, k)), "c": nice(12 * pow(26, k))})
+
+func mult(n: int) -> float:
+	var c := 0
+	for b in BONUS:
+		if n >= b: c += 1
+	return pow(2, c)
+
+# =====================================================================
+# the world: a real-scale basin (1 unit = 1 meter)
+# =====================================================================
+const GN := 256
+const CELL := 24.0
+const NV := GN * GN
+const HALF := (GN - 1) * CELL / 2.0
+const A := CELL * CELL
+const MAXD_M := 10935.0
+const EPS := 0.02
+const STEEP := 1.1 # steeper than this (about 48°) is a cliff: you slide off it, or climb it
+var h := PackedFloat32Array()
+var land := PackedByteArray()
+var rock := PackedFloat32Array()
+var noise := PackedFloat32Array()
+var color_bytes := PackedByteArray()
+var TRENCH := 0
+var V0 := 1.0
+var hypF := PackedFloat32Array()
+
+func EZ(d: float) -> float: return HALF - d
+func vX(v: int) -> float: return (v % GN) * CELL - HALF
+func vZ(v: int) -> float: return floor(v / GN) * CELL - HALF
+func vAt(x: float, z: float) -> int:
+	return clampi(roundi((z + HALF) / CELL), 0, GN - 1) * GN + clampi(roundi((x + HALF) / CELL), 0, GN - 1)
+
+func load_world() -> void:
+	h = FileAccess.get_file_as_bytes("res://data/h.f32").to_float32_array()
+	color_bytes = FileAccess.get_file_as_bytes("res://data/color.rgba8")
+	var nb := FileAccess.get_file_as_bytes("res://data/noise.r8")
+	noise.resize(nb.size())
+	for i in nb.size(): noise[i] = nb[i] / 255.0
+	land.resize(NV)
+	rock.resize(NV)
+	for k in NV:
+		land[k] = 1 if h[k] >= 0 else 0
+		rock[k] = color_bytes[4 * k + 3] / 255.0
+	var meta: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/meta.json"))
+	TRENCH = int(meta.trench)
+	V0 = float(meta.V0)
+	hypF = PackedFloat32Array(meta.hypF)
+	_load_lake_tree(meta.initialLakes)
+
+## the 24 m grid, interpolated over the same triangles the terrain mesh uses
+func base_at(x: float, z: float) -> float:
+	var fx := clampf((x + HALF) / CELL, 0, GN - 1.001)
+	var fz := clampf((z + HALF) / CELL, 0, GN - 1.001)
+	var i := int(fx)
+	var j := int(fz)
+	var tx := fx - i
+	var tz := fz - j
+	var k := j * GN + i
+	if tx + tz <= 1.0:
+		return h[k] + (h[k + 1] - h[k]) * tx + (h[k + GN] - h[k]) * tz
+	return h[k + GN + 1] + (h[k + GN] - h[k + GN + 1]) * (1 - tx) + (h[k + 1] - h[k + GN + 1]) * (1 - tz)
+
+## value noise on a 256-wide tileable lattice (the GPU samples the very same lattice)
+func vn(x: float, z: float) -> float:
+	var xi := floori(x)
+	var zi := floori(z)
+	var fx := x - xi
+	var fz := z - zi
+	var u := fx * fx * (3 - 2 * fx)
+	var v := fz * fz * (3 - 2 * fz)
+	var i0 := xi & 255
+	var i1 := (xi + 1) & 255
+	var j0 := (zi & 255) * 256
+	var j1 := ((zi + 1) & 255) * 256
+	return lerpf(lerpf(noise[j0 + i0], noise[j0 + i1], u), lerpf(noise[j1 + i0], noise[j1 + i1], u), v) * 2.0 - 1.0
+
+func rock_at(x: float, z: float) -> float:
+	var fx := clampf((x + HALF) / CELL, 0, GN - 1.001)
+	var fz := clampf((z + HALF) / CELL, 0, GN - 1.001)
+	var i := int(fx)
+	var j := int(fz)
+	var k := j * GN + i
+	return lerpf(lerpf(rock[k], rock[k + 1], fx - i), lerpf(rock[k + GN], rock[k + GN + 1], fx - i), fz - j)
+
+## small-scale relief: sand ripples on gentle ground, broken rock on slopes (the shader draws the same thing)
+func detail_at(x: float, z: float) -> float:
+	var m := 1.0
+	if z > EZ(74): m = 1.0 - smooth((z - EZ(74)) / 12.0) * smooth((x + 80) / 12.0) * smooth((112 - x) / 12.0)
+	if m <= 0: return 0.0
+	var r := rock_at(x, z)
+	var b := base_at(x, z)
+	var d := sin((x * .8 + z * .6) * 1.9 + vn(x * .05, z * .05) * 5) * .045 + vn(x * .13 + 17, z * .13 + 5) * .2 + vn(x * .5 + 3, z * .5 + 1) * .05
+	if b > 0: d *= .5
+	if r > .01:
+		var n := vn(x * .08 + 3, z * .08 + 9)
+		var rk := pow(1 - absf(n), 2) - .3 + vn(x * .3 + 1, z * .3 + 2) * .24 + vn(x * .9 + 5, z * .9) * .06
+		d = lerpf(d, rk, r)
+	return d * m
+
+func ground_at(x: float, z: float) -> float:
+	return base_at(x, z) + detail_at(x, z)
+
+## props sit on the plain grid but never above it, so nothing floats where the far terrain has no relief drawn
+func prop_y(x: float, z: float) -> float:
+	return base_at(x, z) + minf(0.0, detail_at(x, z))
+
+func grad_at(x: float, z: float) -> Vector2:
+	var e := 0.5
+	return Vector2((ground_at(x + e, z) - ground_at(x - e, z)) / (2 * e), (ground_at(x, z + e) - ground_at(x, z - e)) / (2 * e))
+
+func slope_at(x: float, z: float) -> float:
+	return grad_at(x, z).length()
+
+# =====================================================================
+# lakes: a drainage tree baked offline (tools/bake.js).
+# Each node is a basin; its vertices are one contiguous run of `dfs`. A lake is a node with a level.
+# Draining past the node's merge height splits it into its child basins.
+# =====================================================================
+class Lake:
+	var node: int
+	var L: float
+	var vol: float
+	var slot: int
+
+var t_parent := PackedInt32Array()
+var t_merge := PackedFloat64Array()
+var t_lo := PackedInt32Array()
+var t_hi := PackedInt32Array()
+var t_own := PackedInt32Array()
+var dfs := PackedInt32Array()
+var cell_node := PackedInt32Array()
+var pre := PackedFloat64Array()
+var hD := PackedFloat32Array()
+var lakes: Array = []
+var sea: Lake = null
+var lake_owner := PackedInt32Array() # per vertex: the slot of the lake whose basin holds it, or -1
+var slot_lake: Array = [] # slot -> Lake (or null)
+const MAX_SLOTS := 1024
+var levels := PackedFloat32Array() # slot -> water level (the water shader reads this)
+var lake_struct_dirty := true
+var _init_lakes := []
+
+func _load_lake_tree(init: Array) -> void:
+	var b := FileAccess.get_file_as_bytes("res://data/lakes.bin")
+	var hdr := b.slice(0, 8).to_int32_array()
+	var n := hdr[0]
+	var o := 8
+	t_parent = b.slice(o, o + 4 * n).to_int32_array(); o += 4 * n
+	t_merge = b.slice(o, o + 8 * n).to_float64_array(); o += 8 * n
+	t_lo = b.slice(o, o + 4 * n).to_int32_array(); o += 4 * n
+	t_hi = b.slice(o, o + 4 * n).to_int32_array(); o += 4 * n
+	t_own = b.slice(o, o + 4 * n).to_int32_array(); o += 4 * n
+	dfs = b.slice(o, o + 4 * NV).to_int32_array(); o += 4 * NV
+	cell_node = b.slice(o, o + 4 * NV).to_int32_array(); o += 4 * NV
+	pre = b.slice(o, o + 8 * (NV + 1)).to_float64_array()
+	hD.resize(NV)
+	for p in NV: hD[p] = h[dfs[p]]
+	_init_lakes = init
+	lake_owner.resize(NV)
+	levels.resize(MAX_SLOTS)
+	slot_lake.resize(MAX_SLOTS)
+
+## water volume (m³) of basin `node` filled to level L (valid for L >= its merge height)
+func basin_volume(node: int, L: float) -> float:
+	var lo := t_lo[node]
+	var ow := t_own[node]
+	var cnt := ow - lo
+	var sum := pre[ow] - pre[lo]
+	var a := ow
+	var b := t_hi[node]
+	while a < b:
+		var m := (a + b) >> 1
+		if hD[m] < L: a = m + 1
+		else: b = m
+	cnt += a - ow
+	sum += pre[a] - pre[ow]
+	return (cnt * L - sum) * A
+
+func _level_for(node: int, vol_target: float, hi: float) -> float:
+	var lo := t_merge[node]
+	for _i in 48:
+		var m := (lo + hi) * .5
+		if basin_volume(node, m) < vol_target: lo = m
+		else: hi = m
+	return (lo + hi) * .5
+
+func _new_lake(node: int, L: float) -> Lake:
+	var lk := Lake.new()
+	lk.node = node
+	lk.L = L
+	lk.vol = basin_volume(node, L)
+	lk.slot = -1
+	return lk
+
+func reset_lakes() -> void:
+	lakes.clear()
+	for nd in _init_lakes: lakes.append(_new_lake(int(nd), 0.0))
+	_rebuild_lake_index()
+
+func lakes_to_save() -> Array:
+	var out := []
+	for lk in lakes: out.append([lk.node, lk.L])
+	return out
+
+func lakes_from_save(a: Array) -> void:
+	lakes.clear()
+	for e in a:
+		var lk := _new_lake(int(e[0]), float(e[1]))
+		if lk.vol >= A * .3: lakes.append(lk)
+	_rebuild_lake_index()
+
+func _rebuild_lake_index() -> void:
+	lake_owner.fill(-1)
+	slot_lake.fill(null)
+	var s := 0
+	for lk in lakes:
+		lk.slot = s
+		slot_lake[s] = lk
+		levels[s] = lk.L
+		for p in range(t_lo[lk.node], t_hi[lk.node]): lake_owner[dfs[p]] = s
+		s += 1
+		if s >= MAX_SLOTS: break
+	_pick_sea()
+	lake_struct_dirty = true
+	lakes_changed.emit()
+
+func _pick_sea() -> void:
+	sea = null
+	for lk in lakes:
+		if sea == null or lk.vol > sea.vol: sea = lk
+
+func is_wet(k: int) -> bool:
+	var s := lake_owner[k]
+	return s >= 0 and levels[s] > h[k] + EPS
+
+func lake_of(k: int) -> Lake:
+	var s := lake_owner[k]
+	if s < 0 or levels[s] <= h[k] + EPS: return null
+	return slot_lake[s]
+
+func level_at(k: int) -> float:
+	return levels[lake_owner[k]]
+
+## take dV m³ out of a lake; splits it at saddles. Returns what actually came out.
+func drain_lake(lk: Lake, dV: float) -> float:
+	if lk == null or dV <= 0 or lk.vol <= 0: return 0.0
+	var before := lk.vol
+	var target := before - dV
+	var floor_vol := basin_volume(lk.node, t_merge[lk.node])
+	if target > floor_vol:
+		lk.L = _level_for(lk.node, target, lk.L)
+		lk.vol = target
+		levels[lk.slot] = lk.L
+		return dV
+	# drained down to the saddle: this lake becomes its child basins (or dries up)
+	var mh := t_merge[lk.node]
+	lakes.erase(lk)
+	var got := before
+	for c in _children_of(lk.node):
+		var nl := _new_lake(c, mh)
+		if nl.vol >= A * .3:
+			lakes.append(nl)
+			got -= nl.vol
+	_rebuild_lake_index()
+	return got
+
+var _kids_cache := {}
+func _children_of(node: int) -> Array:
+	if _kids_cache.is_empty():
+		for i in t_parent.size():
+			var p := t_parent[i]
+			if p >= 0:
+				if not _kids_cache.has(p): _kids_cache[p] = []
+				_kids_cache[p].append(i)
+	return _kids_cache.get(node, [])
+
+## pick the biggest body again now and then (volumes change as the sea drains)
+func refresh_sea() -> void:
+	var old := sea
+	_pick_sea()
+	if sea != old: lakes_changed.emit()
+
+func trapped_count() -> int:
+	var c := 0
+	for lk in lakes:
+		if lk != sea and lk.vol > A * 4: c += 1
+	return c
+
+func lake_deep_cell(lk: Lake) -> int:
+	return dfs[t_lo[lk.node]] # the lowest vertex of the basin
+
+func level_for_m(D: float) -> float:
+	var p := clampf(log(1.0 + D / LOGK) / log(10.0) / LOGT, 0, 1)
+	for k in range(1, LEVELMAP.size()):
+		var p1: float = LEVELMAP[k][0]
+		var d1: float = LEVELMAP[k][1]
+		var p0: float = LEVELMAP[k - 1][0]
+		var d0: float = LEVELMAP[k - 1][1]
+		if p <= p1: return lerpf(d0, d1, (p - p0) / (p1 - p0))
+	return MAXD_M
+
+func phi(D: float) -> float:
+	var hn := hypF.size()
+	var q := clampf(level_for_m(D) / MAXD_M, 0, 1) * (hn - 1)
+	var i := int(q)
+	if i >= hn - 1: return 1.0
+	return lerpf(hypF[i], hypF[i + 1], q - i)
+
+## liters → visual water removed. The sea level follows a log curve so every depth gets its share of the game.
+func take_liters(lk: Lake, x: float) -> float:
+	if lk == null or x <= 0: return 0.0
+	var want := maxf(V0 * (phi(S.D + x) - phi(S.D)), x / TOTAL * V0 * 30)
+	if want <= 0: return 0.0
+	if want < 1e-6: return x
+	# when the sea drops past a saddle it splits; keep draining whichever part is now the sea
+	var got := 0.0
+	var was_sea: bool = lk == sea
+	for _i in 12:
+		got += drain_lake(lk, want - got)
+		if got >= want * .999 or not was_sea or sea == null: break
+		lk = sea
+	return x * minf(1.0, got / want)
+
+# =====================================================================
+# state + save
+# =====================================================================
+const SAVE_PATH := "user://drain_the_earth.json"
+var S := {}
+
+func fresh() -> Dictionary:
+	var own := []
+	for _i in AUTO.size(): own.append(0)
+	return {"D": 0.0, "coins": 0.0, "carry": 0.0, "arm": 0, "armMax": 0, "tank": 0, "tankMax": 0, "armUp": [], "tankUp": [],
+		"jet": 0, "jThrust": 0, "jVec": 0, "jFuel": 0, "jRech": 0, "claws": 0, "reach": 0, "spout": 0,
+		"subTab": "arm:0", "toolCat": "arm", "robCat": "move", "song": 0, "maxDepth": 0.0, "tapes": [], "own": own,
+		"servo": 0, "spring": 0, "dbl": 0, "turbo": 0, "jets": 0, "slick": 0, "prop": 0, "skim": 0, "magnet": 0,
+		"drain": 0, "ref": 0, "portal": 0, "found": [], "fp": 0, "pumps": [], "x": 6.0, "z": EZ(30), "news": 0,
+		"played": 0.0, "started": false, "won": false, "saved": 0, "maxTrap": -1, "music": true, "sfx": true,
+		"vol": {"master": .8, "music": .6, "sfx": .8}, "autoCam": true, "shadows": true, "look": LOOK0.duplicate(), "tab": "tools"}
+
+func save_game(px: float, pz: float) -> void:
+	if not S.started: return
+	S.saved = Time.get_unix_time_from_system()
+	S.x = px
+	S.z = pz
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f: f.store_string(JSON.stringify({"S": S, "lakes": lakes_to_save()}))
+
+func load_game() -> bool:
+	if not FileAccess.file_exists(SAVE_PATH): return false
+	var o = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	if typeof(o) != TYPE_DICTIONARY or not o.has("S") or not o.S.get("started", false): return false
+	var f := fresh()
+	for k in o.S: f[k] = o.S[k]
+	var own: Array = []
+	for i in AUTO.size(): own.append(int(o.S.own[i]) if o.S.has("own") and i < o.S.own.size() else 0)
+	f.own = own
+	var v: Dictionary = fresh().vol
+	for k in f.vol: v[k] = f.vol[k]
+	f.vol = v
+	var lk := LOOK0.duplicate()
+	for k in f.look: lk[k] = f.look[k]
+	f.look = lk
+	for k in ["armMax", "arm", "tank", "tankMax", "jet", "jThrust", "jVec", "jFuel", "jRech", "claws", "reach", "spout", "song", "servo", "spring", "dbl", "turbo", "jets", "slick", "prop", "skim", "magnet", "drain", "ref", "portal", "fp", "news", "maxTrap"]:
+		f[k] = int(f[k])
+	S = f
+	lakes_from_save(o.get("lakes", []))
+	return true
+
+func delete_save() -> void:
+	if FileAccess.file_exists(SAVE_PATH): DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
+
+func auto_rate() -> float:
+	var r := 0.0
+	for k in AUTO.size(): r += AUTO[k].r * S.own[k] * mult(S.own[k])
+	return r
+
+func coin_mult() -> float: return 1.0 + .25 * S.ref
+
+## each pump arm and each tank keeps its own parts
+func parts_of(line: String, i: int) -> Dictionary:
+	var arr: Array = S.armUp if line == "arm" else S.tankUp
+	while arr.size() <= i: arr.append({})
+	var d: Dictionary = arr[i] if arr[i] is Dictionary else {}
+	var base := {"imp": 0, "motor": 0} if line == "arm" else {"liner": 0, "comp": 0, "valve": 0}
+	for k in base:
+		base[k] = int(d.get(k, 0))
+	arr[i] = base
+	return base
+
+func cap_of(i: int) -> float:
+	var p := parts_of("tank", i)
+	return TANKS[i].cap * (1 + .25 * p.liner) * (1 + .25 * p.comp)
+
+func rate_of(i: int) -> float:
+	var p := parts_of("arm", i)
+	return ARMS[i].r * pow(1.3, p.imp) * pow(1.3, p.motor)
+
+func cap() -> float: return cap_of(S.tank)
+func fill_rate() -> float: return rate_of(S.arm)
+func pour_time() -> float: return .6 * (1 - .3 * parts_of("tank", S.tank).valve)
+func reach_fwd() -> float: return 1.4 + 1.1 * S.reach
+func reach_down() -> float: return 1.8 + 1.6 * S.reach
+func pour_range() -> float: return 3.0 * S.spout
+
+func part_base(line: String, i: int) -> float:
+	var L: Array = ARMS if line == "arm" else TANKS
+	var c: float = L[i + 1].c if i + 1 < L.size() else L[i].c * 20
+	return c if c > 0 else 2.0
+
+## the cupped hand's parts are cheap, so they're worth buying before the bulb
+func part_cost(line: String, i: int, k: String, n: int) -> float:
+	var defs: Array = ARM_PARTS if line == "arm" else TANK_PARTS
+	var fr := 0.0
+	for d in defs:
+		if d[0] == k: fr = d[4][n]
+	var cheap := line == "arm" and i == 0
+	return maxf(.5 if cheap else 1.0, part_base(line, i) * fr * (.5 if cheap else 1.0))
+
+func base_speed() -> float: return 7.0 * pow(1.2, S.servo)
+func jump_v() -> float: return 9.5 * sqrt(1 + .15 * S.spring) # jump height grows 15% per level
+func swim_mult() -> float: return .62 * (1 + .3 * S.prop)
+func climb_speed() -> float: return 2.4 * (1 + .5 * S.claws)
+func j_fuel_max() -> float: return 2.5 * (1 + .5 * S.jFuel)
+func j_thrust() -> float: return 18.0 + 10 * S.jThrust
+func j_up_max() -> float: return 9.0 + 7 * S.jThrust
+func j_h_mult() -> float: return 1.25 + .45 * S.jVec
+func j_recharge() -> float: return j_fuel_max() * (.35 + .25 * S.jRech)
+func pump_rate() -> float: return maxf(3.0, .25 * auto_rate())
+
+func stage_idx() -> int:
+	for i in STAGES.size():
+		if S.D < STAGES[i][0]: return i
+	return STAGES.size() - 1
+
+func credit(c: float) -> void:
+	if c <= 0: return
+	S.D = minf(TOTAL, S.D + c)
+	S.coins += c * coin_mult()
+
+func income() -> float: return maxf(auto_rate(), .2) * coin_mult()
+
+func say(t: String, secs := 6.0) -> void: toast.emit(t, secs)
+func popup(t: String) -> void: pop.emit(t)
+
+func hex(c: String) -> Color: return Color.html(c)
+
+# =====================================================================
+# collision: circles and boxes for things you shouldn't walk through
+# {x,z,r} or {x,z,hx,hz}, with y0 (bottom) and top. You can stand on top of anything you get above.
+# =====================================================================
+const CG := 16.0
+var col_static := {}
+var col_dyn := {}
+var col_stage: Array = []
+
+func col_key(i: int, j: int) -> int: return (i + 2048) * 4096 + (j + 2048)
+
+func add_col(c: Dictionary, map: Dictionary) -> void:
+	var r: float = c.r if c.has("r") else Vector2(c.hx, c.hz).length()
+	for i in range(floori((c.x - r) / CG), floori((c.x + r) / CG) + 1):
+		for j in range(floori((c.z - r) / CG), floori((c.z + r) / CG) + 1):
+			var k := col_key(i, j)
+			if not map.has(k): map[k] = []
+			map[k].append(c)
+
+func cols_at(x: float, z: float) -> Array:
+	var k := col_key(floori(x / CG), floori(z / CG))
+	var out: Array = []
+	if col_static.has(k): out.append_array(col_static[k])
+	if col_dyn.has(k): out.append_array(col_dyn[k])
+	out.append_array(col_stage)
+	return out
+
+## how far (x,z) is from the collider's edge (negative = inside)
+func col_dist(c: Dictionary, x: float, z: float) -> float:
+	if c.has("r"): return Vector2(x - c.x, z - c.z).length() - c.r
+	var dx: float = absf(x - c.x) - c.hx
+	var dz: float = absf(z - c.z) - c.hz
+	if dx > 0 or dz > 0: return Vector2(maxf(dx, 0), maxf(dz, 0)).length()
+	return maxf(dx, dz)
+
+## the highest thing you're standing over: terrain, or the top of a rock/counter/etc. you're above
+func floor_at(x: float, z: float, y: float) -> float:
+	var g := ground_at(x, z)
+	for c in cols_at(x, z):
+		if c.top > g and c.top <= y + .4 and col_dist(c, x, z) < 0: g = c.top
+	return g
+
+# =====================================================================
+# water queries (what the player and the creatures see)
+# =====================================================================
+## the water surface as it's drawn: the highest wet corner of the grid cell you're in. Returns [level, vertex] or [].
+func water_at(x: float, z: float) -> Array:
+	var fx := clampf((x + HALF) / CELL, 0, GN - 1.001)
+	var fz := clampf((z + HALF) / CELL, 0, GN - 1.001)
+	var k := int(fz) * GN + int(fx)
+	var L := -1e9
+	var kk := -1
+	for c in [k, k + 1, k + GN, k + GN + 1]:
+		if lake_owner[c] >= 0:
+			var lv := levels[lake_owner[c]]
+			if lv > h[c] + EPS and lv > L:
+				L = lv
+				kk = c
+	if kk < 0 or L <= ground_at(x, z) + .03: return []
+	return [L, kk]
+
+func lake_cells(lk) -> PackedInt32Array:
+	return dfs.slice(t_lo[lk.node], t_hi[lk.node])
+
+func swell_at(x: float, z: float, depth: float, t: float) -> float:
+	var a := .28 * clampf((depth - 1) / 10, 0, 1)
+	if a == 0: return 0.0
+	return (sin(x * .06 + t * .9) * .5 + sin(z * .05 - t * .7) * .35 + sin((x + z) * .11 + t * 1.3) * .15) * a
+
+const CSTOPS := [[-300, [.5, .68, .36]], [-35, [.62, .72, .4]], [-8, [.93, .85, .63]], [0, [.95, .87, .66]], [200, [.88, .74, .5]], [1000, [.78, .6, .42]], [2500, [.64, .48, .38]], [4000, [.5, .4, .38]], [5000, [.42, .36, .42]], [6500, [.32, .28, .42]], [11000, [.16, .13, .28]]]
+func depth_color(d: float) -> Array:
+	for k in range(1, CSTOPS.size()):
+		if d <= CSTOPS[k][0]:
+			var d0: float = CSTOPS[k - 1][0]
+			var d1: float = CSTOPS[k][0]
+			var c0: Array = CSTOPS[k - 1][1]
+			var c1: Array = CSTOPS[k][1]
+			var t := clampf((d - d0) / (d1 - d0), 0, 1)
+			return [lerpf(c0[0], c1[0], t), lerpf(c0[1], c1[1], t), lerpf(c0[2], c1[2], t)]
+	return CSTOPS[CSTOPS.size() - 1][1]
+
+var keys := {} # named models from the scene export (flames, radio, the robot's parts, ...)
+var models = null
+
+# =====================================================================
+# runtime shared by the systems
+# =====================================================================
+var time := 0.0
+var menu_open := false
+var state := "intro"
+var fx = null      # Fx
+var sfx = null     # Audio
+var depot = null   # Depot
+var world = null   # World
+var robot = null   # Robot
+var player = null  # Player
+var life = null    # Life
+var cam_shake := 0.0
+
+func key(k: Key) -> bool:
+	return Input.is_physical_key_pressed(k)
+var ui_fonts = null
+var main = null
+
+## four significant digits, like JavaScript's toPrecision(4)
+func sig4(x: float) -> String:
+	if x <= 0: return "0"
+	var d := clampi(3 - floori(log(x) / log(10.0)), 0, 10)
+	return ("%." + str(d) + "f") % x

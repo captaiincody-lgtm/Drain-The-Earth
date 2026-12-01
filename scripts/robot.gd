@@ -1,0 +1,295 @@
+class_name Robot
+extends Node3D
+## The player's robot: built from the exported model; tools and tanks swap in; animation as in the web version.
+
+const ARM_L := .54
+var K := {} # parts by name: rig, torso, legs, arms, head, ant, ...
+var face: Face
+var face_vp: SubViewport
+var tool_node: Node3D
+var tank_node: Node3D
+var hose_node: Node3D
+var TK := {}
+var TL := {}
+var built_arm := -1
+var built_tank := -1
+var AN := {"sq": 0.0, "sqV": 0.0, "lean": 0.0, "roll": 0.0, "antX": 0.0, "antZ": 0.0, "avX": 0.0, "avZ": 0.0, "blink": 2.5, "bl": 0.0, "idle": 0.0, "happy": 0.0,
+	"lastStepI": 0, "prevFace": 0.0, "crouch": 0.0, "dumpArm": 0.0, "flip": 0.0, "ouch": 0.0, "pitch": 0.0, "beep": 0.0, "slideSnd": 0.0, "wallOff": 0.0, "wdx": 0.0, "wdz": 1.0,
+	"lift": 0.0, "jetSnd": 0.0, "climbSnd": 0.0, "brOpen": 0.0, "pvx": 0.0, "pvy": 0.0, "pvz": 0.0, "steepT": 0.0, "wakeT": 0.0, "skimT": 0.0, "ripT": 0.0}
+var halo_mat: ShaderMaterial
+var shadow_blob: MeshInstance3D
+
+func _init() -> void:
+	var M: Models = G.models
+	var fv := Face.make_viewport(self)
+	face_vp = fv[0]
+	face = fv[1]
+	M.textures["face"] = face_vp.get_texture()
+	var keys := {}
+	var g := M.build(M.D.robot, keys)
+	add_child(g)
+	for k in keys:
+		K[k.substr(2)] = keys[k] # "R.torso" -> "torso"
+	# the exported root group is the robot's own node; we drive this node instead
+	g.transform = Transform3D()
+	# the export carries whatever tool and tank were equipped at the time: those get swapped in below
+	for n in ["tankG", "hoseT", "tool"]:
+		K[n].free()
+		K.erase(n)
+	halo_mat = K["halo"].material_override
+	halo_mat.set_shader_parameter("opacity", 0.0)
+	K["halo"].scale = Vector3.ONE * .7
+	shadow_blob = MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = .55; disc.bottom_radius = .55; disc.height = .001; disc.radial_segments = 20
+	shadow_blob.mesh = disc
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.albedo_color = Color(0, 0, 0, .22)
+	sm.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	shadow_blob.material_override = sm
+	shadow_blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shadow_blob.top_level = true
+
+func _ready() -> void:
+	add_child(shadow_blob)
+
+func part(n: String) -> Node3D: return K[n]
+
+func mat(k: String) -> BaseMaterial3D:
+	return G.models.mat_by_index[int(G.models.D.matKeys[k])]
+
+func apply_look() -> void:
+	mat("body").albedo_color = Color(G.S.look.body)
+	mat("acc").albedo_color = Color(G.S.look.accent)
+	mat("eye").albedo_color = Color(G.S.look.eye)
+	mat("tip").albedo_color = Color(G.S.look.ant)
+
+# ---------------------------------------------------------------- equipment
+func build_tools() -> void:
+	var M: Models = G.models
+	if built_tank != G.S.tank:
+		built_tank = G.S.tank
+		var d: Dictionary = M.D.tanks[built_tank]
+		var keys := {}
+		var torso := part("torso")
+		if tank_node: tank_node.queue_free()
+		if hose_node: hose_node.queue_free()
+		tank_node = M.build(d.tank, keys)
+		hose_node = M.build(d.hose, keys)
+		torso.add_child(tank_node)
+		torso.add_child(hose_node)
+		TK = {"fill": keys.get("TK.fill"), "fmax": float(d.fmax), "axis": d.axis, "swirl": keys.get("TK.swirl")}
+		if TK.swirl: TK.swirl.material_override = TK.swirl.material_override.duplicate()
+		part("prop").position = Vector3(d.prop[0], d.prop[1], d.prop[2])
+	if built_arm != G.S.arm:
+		built_arm = G.S.arm
+		var d: Dictionary = M.D.arms[built_arm]
+		var keys := {}
+		if tool_node: tool_node.queue_free()
+		tool_node = M.build(d.tool, keys)
+		part("arms.0").add_child(tool_node)
+		TL = {"spin": keys.get("TL.spin"), "squash": keys.get("TL.squash"), "crank": keys.get("TL.crank")}
+		part("nozzle").position = Vector3(d.nozzle[0], d.nozzle[1], d.nozzle[2])
+		part("scoop").visible = d.scoop
+
+func hand_pos() -> Vector3:
+	return part("nozzle").global_position
+
+# ---------------------------------------------------------------- animation
+func animate(dt: float, P: Player) -> void:
+	var S: Dictionary = G.S
+	var t_ := G.time
+	if built_arm != S.arm or built_tank != S.tank: build_tools()
+	var hs := Vector2(P.vx, P.vz).length()
+	var norm := clampf(hs / G.base_speed(), 0, 1.6)
+	var moving := hs > .4 and not P.climb
+	# on a wall, hang a little out from the face so no part of him sinks into it
+	AN.steepT = .3 if P.steep else maxf(0, AN.steepT - dt)
+	var steepV: bool = AN.steepT > 0 and not P.climb and not P.swim
+	var onWall: bool = P.climb or steepV
+	AN.wallOff = G.damp(AN.wallOff, .45 if onWall else 0.0, 10, dt)
+	AN.wdx = G.damp(AN.wdx, P.wx, 10, dt)
+	AN.wdz = G.damp(AN.wdz, P.wz, 10, dt)
+	# on ordinary slopes, lift him so the toes of his feet never dip into the hill
+	var lift := 0.0
+	if P.onG and not P.swim and not onWall and not P.slide:
+		var fx := sin(P.face); var fz := cos(P.face); var cx := cos(P.face); var cz := -sin(P.face)
+		for s in [-.19, .19]:
+			lift = maxf(lift, maxf(G.ground_at(P.x + fx * .26 + cx * s, P.z + fz * .26 + cz * s) - P.y, G.ground_at(P.x - fx * .14 + cx * s, P.z - fz * .14 + cz * s) - P.y))
+	AN.lift = G.damp(AN.lift, clampf(lift, 0, .6), 18, dt)
+	position = Vector3(P.x - AN.wdx * AN.wallOff, P.y + AN.lift, P.z - AN.wdz * AN.wallOff)
+	rotation = Vector3(0, P.face, 0)
+	var dFace: float = P.face - AN.prevFace
+	dFace = atan2(sin(dFace), cos(dFace))
+	AN.prevFace = P.face
+	AN.roll = G.damp(AN.roll, clampf(-dFace / maxf(dt, 1e-3) * .05 * minf(norm, 1), -.3, .3), 8, dt)
+	var swimming: bool = P.swim and not P.rest
+	var vSwim: bool = swimming and not G.menu_open and (G.key(KEY_SPACE) or G.key(KEY_C) or G.key(KEY_CTRL)) and absf(P.vy) > maxf(1, hs * .7)
+	AN.brOpen = G.damp(AN.brOpen, 1.0 if P.jetting or (AN.brOpen > .5 and not P.onG and not P.swim and not P.climb and P.vy > -12) else 0.0, 9.0 if P.jetting else 5.0, dt)
+	var flying: bool = AN.brOpen > .3
+	var leanT := .1 if P.climb else (-.22 if steepV else (.12 if flying else ((.95 if P.vy < 0 else -.12) if vSwim else .62 * minf(norm, 1.15)) if swimming else minf(norm, 1.3) * .16 + (0.0 if P.onG else -.1)))
+	AN.lean = G.damp(AN.lean, leanT, 6, dt)
+	AN.pitch = G.damp(AN.pitch, 1.38 if P.dive or P.slide else 0.0, 14.0 if P.dive or P.slide else 9.0, dt)
+	if AN.flip > 0: AN.flip = maxf(0, AN.flip - dt / .42)
+	AN.sqV += (-AN.sq * 170 - AN.sqV * 13) * dt
+	AN.sq += AN.sqV * dt
+	var s := clampf(AN.sq, -.35, .4)
+	var rig := part("rig")
+	rig.scale = Vector3(1 - s * .45, 1 + s, 1 - s * .45)
+	AN.crouch = G.damp(AN.crouch, .17 if P.crouch else (.1 if P.scoop else (.03 if P.dump > 0 else 0.0)), 14.0 if P.crouch else 10.0, dt)
+	part("torso").position.y = .42 - AN.crouch
+	rig.position.y = ((absf(sin(P.walk)) * .07 * minf(norm, 1) * (.4 if P.crouch else 1.0)) if P.onG and moving and not P.swim and not P.slide else 0.0) + (sin(t_ * 3) * .05 if swimming else 0.0) + (sin(t_ * 2.2) * .012 if not moving and P.onG and not P.slide and not steepV else 0.0) + AN.pitch * .28 + (absf(sin(P.climbPh)) * .05 if P.climb else 0.0)
+	rig.rotation = Vector3(AN.lean + (.35 if P.scoop else 0.0) + AN.pitch + ((1 - AN.flip) * PI * 2 if AN.flip > 0 else 0.0), 0, AN.roll + (sin(t_ * 3) * .08 if swimming else 0.0))
+	# legs
+	var amp := .8 * minf(1, norm * 1.3)
+	var lA := 0.0
+	var lB := 0.0
+	if P.dive or P.slide:
+		var w := 6.0 if P.slide else 14.0
+		lA = .35 + sin(t_ * w) * .12; lB = .35 - sin(t_ * w) * .12
+	elif P.climb: lA = -.35 + sin(P.climbPh) * .45; lB = -.35 - sin(P.climbPh) * .45
+	elif steepV: lA = -.35; lB = .15
+	elif flying: lA = .18 + sin(t_ * 5) * .12; lB = .1 - sin(t_ * 5) * .12
+	elif swimming:
+		if vSwim: lA = .25 + sin(t_ * 6) * .45; lB = lA
+		else: lA = sin(t_ * 10) * .6; lB = -lA
+	elif P.rest: lA = 0; lB = 0
+	elif not P.onG and not P.swim: lA = -.5 if P.vy > 0 else .25; lB = .3 if P.vy > 0 else -.15
+	elif moving: lA = sin(P.walk) * amp; lB = -lA
+	var snapLeg: bool = moving and P.onG and not P.slide and not P.swim and not steepV
+	var L0 := part("legs.0"); var L1 := part("legs.1")
+	L0.rotation.x = lA if snapLeg else G.damp(L0.rotation.x, lA, 12, dt)
+	L1.rotation.x = lB if snapLeg else G.damp(L1.rotation.x, lB, 12, dt)
+	L0.position.y = .46 + (maxf(0, -cos(P.walk)) * .05 if snapLeg else 0.0)
+	L1.position.y = .46 + (maxf(0, cos(P.walk)) * .05 if snapLeg else 0.0)
+	# arms: a = swing out from the body, b = swing forward/back. arms[0] (on -x) is the pump; arms[1] is free.
+	var t: int = S.arm
+	var aF := 0.0; var aP := 0.0; var bF := 0.0; var bP := 0.0
+	AN.dumpArm = G.damp(AN.dumpArm, 1.0 if P.dump > 0 else 0.0, 10.0 if P.dump > 0 else 8.0, dt)
+	if P.dive or P.slide: aF = .3; aP = .3; bF = -2.95; bP = -2.95
+	elif P.climb: aF = .24; aP = .3; bF = -2.55 + sin(P.climbPh) * .4; bP = -2.55 - sin(P.climbPh) * .4
+	elif steepV: aF = .5; aP = .55; bF = -2.4 + sin(t_ * 9) * .25; bP = -2.4 - sin(t_ * 9) * .25
+	elif flying: aF = .2; bF = -3.02; aP = .42; bP = .3 + sin(t_ * 4) * .08
+	else:
+		if t == 0:
+			aP = .02 if P.scoop else -.22
+			bP = -1.02 + sin(t_ * 16) * .14 if P.scoop else -1.25 - AN.dumpArm * .7 + (sin(P.walk * 2) * .05 if moving else 0.0)
+		else:
+			aP = .26
+			bP = -1.05 + sin(t_ * 16) * .05 if P.scoop else -.58 - AN.dumpArm * .85 + (sin(P.walk) * .25 * minf(norm, 1) if moving else sin(t_ * 2) * .03)
+			if swimming: bP = -2.2 if vSwim else -1.5
+		if swimming: aF = .35; bF = sin(t_ * 5) * 1.3 - .6
+		elif P.rest: aF = .1; bF = 0
+		else: aF = .1; bF = -sin(P.walk) * .7 * minf(norm, 1) if moving else sin(t_ * 2) * .04
+	if vSwim and P.dump <= 0 and not P.climb: # breaststroke
+		var s2 := (sin(t_ * 6) + 1) / 2
+		var w := sin(PI * s2)
+		bF = lerpf(-2.9, -.35, s2); aF = .1 + .8 * w
+		if t == 0: bP = bF; aP = aF
+	var fs := .12 + .18 * maxf(0, sin(t_ * 6)) if vSwim else 0.0
+	L0.rotation.z = G.damp(L0.rotation.z, -fs, 10, dt)
+	L1.rotation.z = G.damp(L1.rotation.z, fs, 10, dt)
+	if t > 0: aP = maxf(aP, .2) # a pump always angles out enough to clear the body
+	var A0 := part("arms.0"); var A1 := part("arms.1")
+	A0.rotation.z = G.damp(A0.rotation.z, -aP, 16, dt)
+	A1.rotation.z = G.damp(A1.rotation.z, aF, 16, dt)
+	A0.rotation.x = G.damp(A0.rotation.x, bP, 16, dt)
+	A1.rotation.x = G.damp(A1.rotation.x, bF, 16, dt)
+	# the scoop hand stays level so water doesn't spill; tips forward to pour
+	var scoop := part("scoop")
+	scoop.rotation.x = -A0.rotation.x - AN.lean - (.35 if P.scoop else 0.0) + AN.dumpArm * 1.5
+	scoop.rotation.z = -A0.rotation.z
+	# pump parts move while pumping
+	var pumping: bool = P.scoop or P.dump > 0
+	if TL.get("spin"): TL.spin.rotation.y += dt * ((38.0 if t >= 5 else 14.0) if pumping else (2.0 if t == 8 else 1.2))
+	if TL.get("crank"): TL.crank.rotation.x += dt * (14.0 if pumping else 0.0)
+	if TL.get("squash"):
+		var q := sin(t_ * (14.0 if t == 1 else 6.0)) if pumping else 0.0
+		if t == 1: TL.squash.scale = Vector3(1 + q * .08, 1.2 - q * .16, 1 + q * .08)
+		else: TL.squash.scale = Vector3.ONE * (1 + .25 * maxf(0, q) + .06 * sin(t_ * 3))
+	# face
+	AN.blink -= dt
+	if AN.blink <= 0:
+		AN.bl = .12
+		AN.blink = 2 + randf() * 3.5
+	AN.bl = maxf(0, AN.bl - dt)
+	AN.happy = maxf(0, AN.happy - dt)
+	AN.ouch = maxf(0, AN.ouch - dt)
+	var expr := "idle"
+	if P.slide: expr = "slide"
+	elif P.dive or AN.flip > 0: expr = "dive"
+	elif AN.ouch > 0 or steepV: expr = "ouch"
+	elif P.climb: expr = "scoop"
+	elif P.dump > 0: expr = "pour"
+	elif P.scoop: expr = "scoop"
+	elif flying: expr = "happy"
+	elif not P.onG and not P.swim: expr = "jump"
+	elif AN.happy > 0: expr = "happy"
+	elif P.swim: expr = "swim"
+	AN.idle = 0.0 if moving or P.scoop or P.climb else AN.idle + dt
+	var look := roundf(sin(t_ * .8) * 2) / 2 if AN.idle > 3 else clampf(roundf(-dFace / maxf(dt, 1e-3) * .3 * 2) / 2, -1, 1)
+	face.setup(expr, AN.bl > 0, look, S.look.face, Color(S.look.eye))
+	var head := part("head")
+	head.rotation.y = G.damp(head.rotation.y, sin(t_ * .8) * .5 if AN.idle > 3 else clampf(-dFace / maxf(dt, 1e-3) * .08, -.4, .4), 4, dt)
+	head.rotation.x = G.damp(head.rotation.x, .35 if P.scoop else (-.4 if P.dive or P.slide or P.climb else (-.3 if vSwim and P.vy > 0 else 0.0)), 6, dt)
+	# antenna spring + beacon blink
+	var ax: float = (P.vx - AN.pvx) / maxf(dt, 1e-3)
+	var az: float = (P.vz - AN.pvz) / maxf(dt, 1e-3)
+	var ay: float = (P.vy - AN.pvy) / maxf(dt, 1e-3)
+	AN.pvx = P.vx; AN.pvz = P.vz; AN.pvy = P.vy
+	var c := cos(P.face); var sn := sin(P.face)
+	var fwd := ax * sn + az * c
+	var side := ax * c - az * sn
+	AN.avX += (-AN.antX * 90 - AN.avX * 6 - clampf(fwd, -80, 80) * .05 - clampf(ay, -200, 200) * .004) * dt
+	AN.antX += AN.avX * dt
+	AN.avZ += (-AN.antZ * 90 - AN.avZ * 6 + clampf(side, -80, 80) * .05) * dt
+	AN.antZ += AN.avZ * dt
+	var ant := part("ant")
+	ant.rotation.x = clampf(AN.antX, -.8, .8)
+	ant.rotation.z = clampf(AN.antZ, -.8, .8)
+	AN.beep = fmod(AN.beep + dt, 1.6)
+	var on: bool = AN.beep < .14 or (AN.beep > .26 and AN.beep < .36)
+	var ac := Color(S.look.ant)
+	mat("tip").albedo_color = ac if on else ac * Color(.25, .25, .25)
+	halo_mat.set_shader_parameter("col", ac)
+	var op: float = halo_mat.get_shader_parameter("opacity")
+	op = G.damp(op, .95 if on else 0.0, 30.0 if on else 10.0, dt)
+	halo_mat.set_shader_parameter("opacity", op)
+	part("halo").scale = Vector3.ONE * (.55 + op * .35)
+	# tank gauge + chest meter + scoop
+	var f := clampf(S.carry / G.cap(), 0, 1)
+	part("meter").scale.x = maxf(.001, f)
+	part("scoopW").scale = Vector3(maxf(.001, f), maxf(.001, f) * .5, maxf(.001, f))
+	if TK.get("fill"):
+		var v: float = maxf(.001, TK.fmax * f)
+		if TK.axis == "z": TK.fill.scale.z = v
+		else: TK.fill.scale.y = v
+	if TK.get("swirl"):
+		TK.swirl.rotation.z += dt * (2 + 6 * f)
+		TK.swirl.scale = Vector3.ONE * (.25 + .75 * f)
+		TK.swirl.material_override.albedo_color = Color(.35 + .5 * f, .2 + .35 * f, .6 + .4 * f)
+	# Heli-brella: folded on the back, pops open in the left hand and spins when you fly
+	var opn: float = AN.brOpen
+	part("jet").visible = bool(S.jet) and opn < .5
+	part("brella").visible = bool(S.jet) and opn > .03
+	if part("brella").visible:
+		var o := maxf(.08, G.smooth(opn))
+		var rotor := part("rotor")
+		rotor.scale = Vector3(o, lerpf(1.7, 1, o), o)
+		rotor.rotation.y += dt * (26.0 if P.jetting else 6 * opn)
+		if P.jetting and randf() < dt * 22:
+			var gy2 := G.ground_at(P.x, P.z)
+			if P.y - gy2 < 7:
+				var a2 := randf() * TAU
+				G.fx.emit(Vector3(P.x + cos(a2) * .8, gy2 + .08, P.z + sin(a2) * .8), Vector3(cos(a2) * 5, .6, sin(a2) * 5), .6, .24, Fx.SAND if -gy2 < 200 else Fx.DUST, -1, 2)
+			else:
+				var w := rotor.global_position
+				G.fx.emit(Vector3(w.x + (randf() - .5) * 1.4, w.y - .3, w.z + (randf() - .5) * 1.4), Vector3(0, -5, 0), .4, .1, Fx.FOAM, 0, 1)
+	part("prop").visible = S.prop > 0
+	if part("prop").visible: part("prop").rotation.y += dt * ((40.0 if hs > 1 else 12.0) if P.swim else 2.0)
+	var gy := G.ground_at(P.x, P.z)
+	shadow_blob.global_position = Vector3(P.x, gy + .04, P.z)
+	shadow_blob.visible = not P.swim and not S.shadows
+	(shadow_blob.material_override as StandardMaterial3D).albedo_color.a = .22 * clampf(1 - (P.y - gy) / 6, 0, 1)
