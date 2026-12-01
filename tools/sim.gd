@@ -1,18 +1,22 @@
-extends SceneTree
+extends Node
 ## Headless balance runner: drives the real economy and lake code in G with the baked world data.
-##   godot --headless --path . --script res://tools/sim.gd -- [strategy] [minutes] [seed coins]
+##   godot --headless --path . res://tools/sim.tscn -- [strategy] [minutes] [seed coins]
 ## strategies:
 ##   machine  — buy the next machine tier when affordable, otherwise the unit with the best payback
 ##   naive    — only ever buy the next tier, then keep buying the top tier
+##   hybrid   — like machine, and the chapters' field tasks get done (each takes FIELD_MIN minutes
+##              of play once its chapter opens), so new machine tiers get commissioned
+## Machine tiers are hard-locked behind chapters (Chapters.tier_open); "machine" and "naive" only
+## ever finish the first chapter (the starter orders, assumed done at 8 min), so they stall.
 ## No manual pumping, travel, events, bubbles or field pumps. Prints a summary and writes
 ## user://sim_<strategy>.json (stage times, lake counts, money and water by source).
 
-func _initialize() -> void:
+func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	var strategy: String = args[0] if args.size() > 0 else "machine"
 	var minutes: float = float(args[1]) if args.size() > 1 else 480.0
 	var seed_coins: float = float(args[2]) if args.size() > 2 else 50.0
-	var G = root.get_node("G")
+	var G = get_node("/root/G")
 	# optional tuning overrides: rx= cx= growth= ms=a,b,c,d,e
 	for a in args:
 		if a.begins_with("cx="): G.AUTO_CX = float(a.substr(3))
@@ -28,6 +32,9 @@ func _initialize() -> void:
 	G.S.coins = seed_coins
 	var dt := 2.0
 	var t := 0.0
+	const FIELD_MIN := [8.0, 14.0, 16.0, 18.0, 20.0, 15.0]
+	var ch_open_t := -1.0
+	var ch_log: Array = []
 	var log := {"strategy": strategy, "seed": seed_coins, "stages": [], "tiers": [], "end": {}}
 	var stage: int = G.stage_idx()
 	var tier_seen := -1
@@ -37,8 +44,19 @@ func _initialize() -> void:
 	while t < minutes * 60:
 		t += dt
 		var ar: float = G.auto_rate()
-		if ar > 0 and G.sea: G.credit(G.take_liters(G.sea, ar * dt))
+		if ar > 0 and G.sea: G.credit(G.take_liters(G.sea, ar * dt), "machine")
 		G.refresh_sea()
+		# the chapters: open when the sea is deep enough, done after their field time
+		var cd: int = G.S.chDone
+		if cd < Chapters.LIST.size():
+			var open := Chapters.opened()
+			if open and ch_open_t < 0: ch_open_t = t
+			if not open: ch_open_t = -1.0
+			var may: bool = strategy == "hybrid" or cd == 0
+			if may and open and ch_open_t >= 0 and t - ch_open_t >= FIELD_MIN[cd] * 60 and cd < Chapters.LIST.size() - 1:
+				G.S.chDone = cd + 1
+				ch_open_t = -1.0
+				ch_log.append([snappedf(t / 60, .1), Chapters.LIST[cd].n])
 		_buy(G, strategy)
 		var top := -1
 		for k in G.AUTO.size():
@@ -49,11 +67,33 @@ func _initialize() -> void:
 		var si: int = G.stage_idx()
 		while stage < si:
 			stage += 1
-			log.stages.append([snappedf(t / 60, .1), G.STAGES[stage][1], G.S.D, G.auto_rate() * G.coin_mult()])
+			log.stages.append([snappedf(t / 60, .1), G.STAGES[stage][1], G.S.D, G.auto_rate() * G.machine_mult()])
+		if fmod(t, 600.0) < dt:
+			var tl := 0
+			for lk in G.lakes:
+				if not lk.ocean and lk.vol > G.A * 20: tl += 1
+			var line := "  t %5.0f min  sea %s m  stage %s  trapped %d  top %s" % [t / 60, str(roundi(-G.sea.L)) if G.sea else "gone", G.STAGES[G.stage_idx()][1], tl, G.AUTO[maxi(0, tier_seen)].n]
+			if "timeline" in args: print(line)
 		if G.S.R - last_R < 1e-12 * G.TOTAL: stall += dt
 		else: stall = 0.0
 		last_R = G.S.R
 		if G.sea == null and stall > 120: break
+		if strategy != "hybrid" and t > 60 * 60 * 8: break
+	if "regions" in args:
+		var groups := {}
+		for lk in G.lakes:
+			var r: int = lk.node
+			while G.t_parent[r] >= 0 and not G.basin_has(G.t_parent[r], G.TRENCH): r = G.t_parent[r]
+			if not groups.has(r): groups[r] = [0, 0.0, 0.0]
+			groups[r][0] += 1
+			groups[r][1] += lk.vol
+			var pr: int = G.t_parent[r]
+			groups[r][2] = G.basin_volume(r, G.t_merge[pr]) if pr >= 0 else 0.0
+		var ks := groups.keys()
+		ks.sort_custom(func(a, b): return groups[a][2] > groups[b][2])
+		for r in ks:
+			var v: int = G.dfs[G.t_lo[r]]
+			print("  region %d  lakes %d  now %.0f m3  full %.0f m3  at (%d, %d)  bottom %d m" % [r, groups[r][0], groups[r][1], groups[r][2], G.vX(v), G.vZ(v), G.h[v]])
 	var trapped := 0
 	var trapped_vol := 0.0
 	for lk in G.lakes:
@@ -65,10 +105,12 @@ func _initialize() -> void:
 	print("== ", strategy, " (seed Ɍ", seed_coins, ")")
 	for tr in log.tiers: print("  tier  %6.1f min  %s" % [tr[0], tr[1]])
 	for st in log.stages: print("  stage %6.1f min  %s  income Ɍ%s/s" % [st[0], st[1], String.num_scientific(st[3])])
+	for c in ch_log: print("  chapter done %6.1f min  %s" % [c[0], c[1]])
+	print("  sea at end: %s m" % (str(roundi(-G.sea.L)) if G.sea else "gone"))
 	print("  end: ", JSON.stringify(log.end))
 	var f := FileAccess.open("user://sim_%s.json" % strategy, FileAccess.WRITE)
 	if f: f.store_string(JSON.stringify(log, "  "))
-	quit()
+	get_tree().quit()
 
 func _cost(G, k: int) -> float: return G.auto_cost(k)
 
@@ -78,6 +120,7 @@ func _buy(G, strategy: String) -> void:
 		for k in G.AUTO.size():
 			if G.S.own[k] > 0: top = k
 		var nxt := top + 1
+		if nxt < G.AUTO.size() and not Chapters.tier_open(nxt): nxt = G.AUTO.size() + 1 # locked: not yet commissioned
 		if nxt < G.AUTO.size() and G.S.coins >= _cost(G, nxt):
 			G.S.coins -= _cost(G, nxt)
 			G.S.own[nxt] += 1
@@ -89,7 +132,7 @@ func _buy(G, strategy: String) -> void:
 				continue
 			return
 		# best payback among owned tiers, if it beats waiting for the next tier
-		var income: float = maxf(G.auto_rate() * G.coin_mult(), 1e-9)
+		var income: float = maxf(G.auto_rate() * G.machine_mult(), 1e-9)
 		var wait := INF
 		if nxt < G.AUTO.size(): wait = maxf(0, _cost(G, nxt) - G.S.coins) / income
 		var best := -1

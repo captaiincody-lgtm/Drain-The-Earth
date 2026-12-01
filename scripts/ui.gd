@@ -426,7 +426,8 @@ func hud_update(P: Player, cam: Camera3D) -> void:
 	ptext.text = "Field pumps placed: %d / %d" % [S.pumps.size(), S.fp] if S.fp else ""
 	ptext.visible = S.fp > 0
 	var tcn := G.trapped_count()
-	ltext.text = "%d trapped lake%s · %d/%d secrets" % [tcn, "" if tcn == 1 else "s", S.found.size(), G.depot.secrets.size()]
+	var rc := Regions.counts()
+	ltext.text = ("Cleanup: %d region%s to clear%s" % [rc.open, "" if rc.open == 1 else "s", " (%d unsurveyed)" % rc.unsurveyed if rc.unsurveyed else ""] if rc.open else ("Cleanup: all %d regions clear" % rc.done if rc.done else "No trapped lakes yet")) + " · %d/%d secrets" % [S.found.size(), G.depot.secrets.size()]
 	# altitude meter
 	var myM := -P.y
 	alt_bot.text = ("+" + G.fmt_int(-myM) if myM <= 0 else "−" + G.fmt_int(myM)) + " m  you"
@@ -442,7 +443,12 @@ func hud_update(P: Player, cam: Camera3D) -> void:
 	var near := P.at_depot()
 	var msg := ""
 	var sea_hint: String = G.sea_extras.hint(P) if G.sea_extras else ""
-	if P.relax != null: msg = "Relaxing… E or move to get up"
+	var ride_hint: String = G.rides.hint(P) if G.rides else ""
+	var boat_hint: String = G.boat.hint(P) if G.boat else ""
+	if P.ride is Boat: msg = "W/S throttle · A/D steer · Shift full throttle · E leave the wheel · Space jump off"
+	elif P.ride != null or ride_hint != "": msg = ride_hint
+	elif boat_hint != "": msg = boat_hint
+	elif P.relax != null: msg = "Relaxing… E or move to get up"
 	elif G.finale.hint(P) != "": msg = G.finale.hint(P)
 	elif G.events.uncle_near(P): msg = "E: talk to " + G.events.visitor_name()
 	elif P.onG and G.beach.near_chair(P) != null: msg = "E: kick back in the beach chair"
@@ -484,25 +490,89 @@ func _update_project() -> void:
 	if proj_panel == null:
 		proj_panel = PanelContainer.new()
 		proj_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		proj_panel.add_theme_stylebox_override("panel", sbox(Color(.04, .1, .17, .82), 12, Color("ffd23c"), 2, Vector4(12, 8, 12, 9)))
+		proj_panel.add_theme_stylebox_override("panel", sbox(Color(.04, .1, .17, .84), 12, Color("ffd23c"), 2, Vector4(12, 8, 12, 9)))
 		proj_panel.position = Vector2(14, 196)
-		proj_panel.custom_minimum_size.x = 300
+		proj_panel.custom_minimum_size.x = 320
 		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 3)
+		v.add_theme_constant_override("separation", 2)
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		proj_panel.add_child(v)
-		proj_lbls = [lbl("", 14, Color("ffd23c"), F.baloo800, true), lbl("", 13, Color("e8f4ff"), F.inter600, true), lbl("", 12, C_LBL, F.inter600, true)]
+		# chapter · 3 entries (title + detail) · upgrade · footer
+		proj_lbls = [lbl("", 12, Color("9fc0d8"), F.inter700, true)]
+		for i in 3:
+			proj_lbls.append(lbl("", 14 if i == 0 else 13, Color("ffd23c") if i == 0 else Color("e8f4ff"), F.baloo800 if i == 0 else F.inter600, true))
+			proj_lbls.append(lbl("", 11, C_LBL, F.inter600, true))
+		proj_lbls.append(lbl("", 12, Color("7fd8ff"), F.inter600, true))
+		proj_lbls.append(lbl("", 10, Color("6f8aa3"), F.inter600, true))
 		for l in proj_lbls:
-			l.custom_minimum_size.x = 276
+			l.custom_minimum_size.x = 296
 			v.add_child(l)
 		hud.add_child(proj_panel)
 	_proj_t -= get_process_delta_time()
 	if _proj_t > 0: return
 	_proj_t = .5
-	var tx: Array = Orders.card_text() if G.S.get("showProject", true) else []
-	proj_panel.visible = not tx.is_empty() and G.state == "play"
-	for i in 3: proj_lbls[i].text = tx[i] if i < tx.size() else ""
+	var on: bool = G.S.get("showProject", true) and G.state == "play"
+	proj_panel.visible = on
+	if not on: return
+	var c := Notebook.card(G.player)
+	var es: Array = c.entries
+	proj_lbls[0].text = String(c.head).to_upper()
+	for i in 3:
+		var t: Label = proj_lbls[1 + i * 2]
+		var d: Label = proj_lbls[2 + i * 2]
+		if i < es.size():
+			var pinned: bool = c.pin == i and es[i].target != null
+			t.text = ("» " if pinned else ("" if i == 0 else "· ")) + String(es[i].t)
+			d.text = String(es[i].sub)
+			t.visible = true
+			d.visible = d.text != ""
+			if i > 0: t.add_theme_font_size_override("font_size", 12)
+		else:
+			t.visible = false
+			d.visible = false
+	proj_lbls[7].text = String(c.up)
+	proj_lbls[7].visible = c.up != ""
+	proj_lbls[8].text = "N: pin %s" % ("the next entry" if c.pin >= 0 else "the project") + (" · pinned: none" if c.pin < 0 else "")
 	proj_panel.reset_size()
+
+func cycle_pin() -> void:
+	var n := Notebook.entries(G.player).size()
+	var p := int(G.S.get("pin", 0)) + 1
+	if p >= n: p = -1
+	G.S.pin = p
+	_proj_t = 0
+	G.sfx.play("click")
+	var es := Notebook.entries(G.player)
+	G.popup("Pinned: " + (String(es[p].t) if p >= 0 else "nothing"))
+
+## a big title card when a chapter opens
+var _ch_card: Control
+func chapter_card(num: int, title: String, blurb: String) -> void:
+	if _ch_card and is_instance_valid(_ch_card): _ch_card.queue_free()
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.position = Vector2(root.get_viewport_rect().size.x / 2 - 360, 150)
+	box.custom_minimum_size = Vector2(720, 0)
+	var k := lbl("CHAPTER %d" % num, 16, Color("9fc0d8"), F.inter700)
+	k.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var t := lbl(title, 46, C_SAND, F.baloo800)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_constant_override("outline_size", 10)
+	t.add_theme_color_override("font_outline_color", Color(0, 0, 0, .55))
+	var b := lbl(blurb, 16, Color("e8f4ff"), F.inter600, true)
+	b.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.add_theme_constant_override("outline_size", 6)
+	b.add_theme_color_override("font_outline_color", Color(0, 0, 0, .55))
+	for n in [k, t, b]: box.add_child(n)
+	hud.add_child(box)
+	_ch_card = box
+	box.modulate.a = 0
+	var tw := box.create_tween()
+	tw.tween_property(box, "modulate:a", 1.0, .6)
+	tw.tween_interval(4.5)
+	tw.tween_property(box, "modulate:a", 0.0, 1.2)
+	tw.tween_callback(box.queue_free)
 
 ## the active boosts, listed down the left side: name, what it does, and how long it has left
 var boost_box: VBoxContainer
@@ -566,7 +636,7 @@ func _dep_mark(P: Player, cam: Camera3D) -> void:
 		_place_mark(cratemark, cratedist, Vector3(c.x, c.y + 2.5, c.z), dc, "Supply drop", dc >= 6)
 	var em = G.finale.marker(P) if G.finale else null
 	if em == null and G.events: em = G.events.marker(P)
-	if em == null: em = Orders.marker(P)
+	if em == null: em = Notebook.pinned_target(P)
 	if em == null and G.sea_extras:
 		var s = G.sea_extras.sonar_target(P)
 		if s != null: em = [Vector3(s.x, s.y + 1.5, s.z), "Sonar: " + ("relic" if s.kind == "relic" else "treasure")]
@@ -710,7 +780,7 @@ func _vis_auto() -> int:
 	var hi := -1
 	for k in G.S.own.size():
 		if G.S.own[k] > 0: hi = k
-	return mini(G.AUTO.size(), hi + 2)
+	return mini(G.AUTO.size(), hi + 2) # what you own, plus the next one (shown locked until it's commissioned)
 
 func auto_cost(k: int) -> float: return G.auto_cost(k)
 
@@ -1001,6 +1071,10 @@ func _tab_machines(body: VBoxContainer) -> void:
 	for k in _vis_auto():
 		var a: Dictionary = G.AUTO[k]
 		var n: int = S.own[k]
+		if not Chapters.tier_open(k):
+			var ci := Chapters.tier_chapter(k)
+			cards.append(card(String(a.n), a.d, {"eff": "%s/s each" % G.vol(a.r), "btn": "Locked · commissioned when you finish Chapter %d: %s" % [ci + 1, Chapters.LIST[ci].n], "cls": "locked"}))
+			continue
 		var nb = null
 		for b in G.BONUS:
 			if n < b:
@@ -1032,7 +1106,11 @@ func _tab_depot(body: VBoxContainer) -> void:
 	body.add_child(intro_p("The depot grows on its own every time it fills. These help you feed it."))
 	var cards := upg_cards(G.DEPOT_UP)
 	var fc := G.fp_cost(S.fp)
-	cards.append(card("Field Pump" + (" ×%d" % S.fp if S.fp else ""), "Machines can't reach lakes that get cut off from the sea. Press F at a trapped lake to drop one; it empties the lake in a minute or two and comes back to you (F beside it picks it up early).", {"lv": S.fp, "max": G.FP_MAX, "btn": "Maxed" if S.fp >= G.FP_MAX else buy_btn(fc, func(): _buy_fp(fc))}))
+	cards.append(card("Field Pump" + (" ×%d" % S.fp if S.fp else ""), "Machines can't reach lakes that get cut off from the ocean. Press F at a trapped lake to drop one; it empties the lake in a minute or two and comes back to you (F beside it picks it up early)." + (" Networked: when its lake runs dry, it walks on to the next lake in the same region." if S.get("pumpNet", false) else ""), {"lv": S.fp, "max": G.FP_MAX, "btn": "Maxed" if S.fp >= G.FP_MAX else buy_btn(fc, func(): _buy_fp(fc))}))
+	# the Speed Boat: from the Shallows on
+	if Chapters.done() >= 1 or S.get("boat", 0):
+		var bc := BOAT_COST
+		cards.append(card("Speed Boat", "A little planing hull with an outboard. It rides the real waves: get air off the swells. Press E beside it to drive, B to call it over to you. There's room on deck to walk around.", {"btn": "Owned · B to call it" if S.get("boat", 0) else buy_btn(bc, func(): _buy_boat(bc))}))
 	body.add_child(grid(cards))
 	body.add_child(h3("Depot ladder"))
 	var lad: Array = []
@@ -1134,13 +1212,31 @@ func _tab_explore(body: VBoxContainer) -> void:
 	var items: Array = []
 	for i in G.RELICS.size():
 		var got: bool = S.relics.has(i) or S.relics.has(float(i))
-		items.append([String(G.RELICS[i].n) + " · " + String(G.RELICS[i].d) if got else "???", "lm" if got else "q"])
+		items.append([String(G.RELICS[i].n) + " · " + String(G.RELICS[i].d) if got else "??? · " + _relic_hint(i), "lm" if got else "q"])
 	body.add_child(_found_list(items))
 	body.add_child(h3("Sunken treasure"))
 	body.add_child(intro_p("%d of %d treasure chests opened, %d pearls collected. Shipwrecks always have a big one nearby." % [opened, total, S.pearls.size()]))
 
+## a rough lead on where an unfound relic is: its depth band and which way from the shack
+func _relic_hint(i: int) -> String:
+	var sx = G.sea_extras
+	if sx == null: return ""
+	for r in sx.relics:
+		if int(r.id) != i: continue
+		var d := -float(r.y)
+		var band := "in the shallows" if d < 60 else ("on the shelf, ~%s m down" % G.fmt_int(snappedf(d, 50)) if d < 600 else "~%s m down" % G.fmt_int(snappedf(d, 500)))
+		var dx: float = r.x - (-18.0)
+		var dz: float = r.z - G.EZ(34)
+		var dirs := ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
+		var a := fposmod(atan2(dx, -dz), TAU)
+		var km := Vector2(dx, dz).length() / 1000.0
+		return "%s, %.1f km %s of the shack" % [band, km, dirs[int(roundf(a / (TAU / 8))) % 8]]
+	return ""
+
 func _tab_map(body: VBoxContainer) -> void:
-	body.add_child(intro_p("The whole basin, to scale. Drag to turn it, scroll to zoom. The blue sheet is the sea at its current level."))
+	body.add_child(intro_p("The whole basin, to scale. Drag to turn it, scroll to zoom. The blue sheet is the open ocean. Trapped lakes are coloured by region: grey not surveyed yet (go near to survey it), blue to clear, orange a field pump is working on it. Orange lines are zip lines, teal lines cliff slides."))
+	var rc := Regions.counts()
+	body.add_child(intro_p("Cleanup: %d region%s open (%d unsurveyed), %d cleared." % [rc.open, "" if rc.open == 1 else "s", rc.unsurveyed, rc.done]))
 	body.add_child(MapView.new())
 
 func _found_list(items: Array) -> GridContainer:
@@ -1349,7 +1445,7 @@ func _tab_settings(body: VBoxContainer) -> void:
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(right)
 	right.add_child(h3("Controls"))
-	right.add_child(keys_grid([["W A S D", "Move"], ["Shift", "Sprint (on land and in water)"], ["Space", "Jump · again in the air to double-jump · swim up"], ["Hold V in the air", "Fly with the Heli-brella (once you own it)"], ["Walk into a cliff", "Climb · Space wall-jumps"], ["Space after your last jump", "Dive (belly-slide on landing)"], ["C", "Crouch · swim down in water"], ["Hold E", "Pump water · pour at the depot · radio"], ["F", "Field pump"], ["Q", "Pocket Portal"], ["R", "Aqua Jet (under water)"], ["T", "Treasure Sonar ping"], ["Tab", "Workshop"], ["Esc", "Pause · settings · save · quit"], ["M", "Music on/off"], ["Drag  Scroll", "Camera"]]))
+	right.add_child(keys_grid([["W A S D", "Move"], ["Shift", "Sprint (on land and in water)"], ["Space", "Jump · again in the air to double-jump · swim up"], ["Hold V in the air", "Fly with the Heli-brella (once you own it)"], ["Walk into a cliff", "Climb · Space wall-jumps"], ["Space after your last jump", "Dive (belly-slide on landing)"], ["C", "Crouch · swim down in water"], ["Hold E", "Pump water · pour at the depot · radio"], ["F", "Field pump"], ["Q", "Pocket Portal"], ["R", "Aqua Jet (under water)"], ["T", "Treasure Sonar ping"], ["E at a tower · G", "Zip down · winch back up"], ["E at the boat · B", "Drive the Speed Boat · call it over"], ["N", "Pin a Field Notebook entry"], ["Tab", "Workshop"], ["Esc", "Pause · settings · save · quit"], ["M", "Music on/off"], ["Drag  Scroll", "Camera"]]))
 
 func _check(text: String, on: bool, cb: Callable) -> CheckBox:
 	var c := CheckBox.new()
@@ -1441,17 +1537,28 @@ func _buy_part(line: String, i: int, k: String, cost: float) -> void:
 	_done_buy()
 
 func _buy_auto(k: int, cost: float) -> void:
+	if not Chapters.tier_open(k): return
 	if not _pay(cost): return
 	G.S.own[k] += 1
 	G.depot.update_machines()
 	_done_buy()
 
 func _buy_auto_n(k: int, n: int) -> void:
+	if not Chapters.tier_open(k): return
 	var total := 0.0
 	for i in n: total += G.AUTO[k].c * pow(G.AUTO_GROWTH, G.S.own[k] + i)
 	if not _pay(total): return
 	G.S.own[k] += n
 	G.depot.update_machines()
+	_done_buy()
+
+const BOAT_COST := 120.0
+func _buy_boat(cost: float) -> void:
+	if not _pay(cost): return
+	G.S.boat = 1
+	var dp: Vector2 = G.depot.dump_point()
+	G.boat.launch_near(dp.x, dp.y)
+	G.say("Your Speed Boat is in the water near the depot. Walk up to it and press E to drive.", 7)
 	_done_buy()
 
 func _buy_fp(cost: float) -> void:

@@ -36,7 +36,7 @@ static func update() -> void:
 		S.order = idx() + 1
 		G.sfx.play("level")
 		if idx() >= LIST.size():
-			G.say("The shack is running! From here on the card on the left suggests what's worth buying next.", 8)
+			G.say("The shack is running! The Field Notebook on the left will point you at what to do next (N pins a different entry).", 8)
 			G.sfx.fanfare(false)
 		else:
 			G.popup("Work order done · +%s%s" % [G.RD, G.money(o.pay)])

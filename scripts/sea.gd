@@ -30,7 +30,95 @@ func _rand_floor(rng: RandomNumberGenerator, dmin: float, dmax: float, slope := 
 		return Vector3(x, gy, z)
 	return Vector3.INF
 
+## hand-placed first sites, so the opening has somewhere to go: a chest in the shallows you can see
+## from the boardwalk, a small wreck a short swim out, and Lookout Rock (a sea stack with a chest on
+## top that you need the Heli-brella to reach)
+var first_wreck = null
+var starter_chest = null
+var lookout := Vector3.INF
+func _shore_point(x: float, depth: float) -> Vector3:
+	var z := G.HALF - 40
+	while z > G.HALF - 900:
+		if G.ground_at(x, z) < -depth: return Vector3(x, G.ground_at(x, z), z)
+		z -= 2.0
+	return Vector3.INF
+
+func _place_curated() -> void:
+	var c := _shore_point(-34, 2.2)
+	if c != Vector3.INF:
+		starter_chest = {"id": 2000, "x": c.x, "y": c.y, "z": c.z, "big": false, "rot": .4}
+		_add(chests, starter_chest)
+	var w := _shore_point(78, 11.0)
+	if w != Vector3.INF:
+		first_wreck = {"x": w.x, "y": w.y, "z": w.z, "rot": 1.1, "skel": true, "kind": "wreck", "first": true}
+		_add(wrecks, first_wreck)
+		_add(chests, {"id": 2001, "x": w.x + cos(1.1) * 1.2, "y": G.ground_at(w.x + cos(1.1) * 1.2, w.z - sin(1.1) * 1.2), "z": w.z - sin(1.1) * 1.2, "big": true, "rot": 1.1})
+		for k in [-5.0, -1.7, 1.7, 5.0]:
+			var cx: float = w.x + sin(1.1) * k
+			var cz: float = w.z + cos(1.1) * k
+			G.add_col({"x": cx, "z": cz, "r": 2.1, "y0": G.ground_at(cx, cz) - 1, "top": G.ground_at(cx, cz) + 2.2}, G.col_static)
+	var l := _shore_point(-110, 3.5)
+	if l != Vector3.INF:
+		lookout = Vector3(l.x, 15.0, l.z)
+		G.add_col({"x": l.x, "z": l.z, "r": 3.6, "y0": l.y - 2, "top": 15.0, "rock": true}, G.col_static)
+		_add(chests, {"id": 2002, "x": l.x, "y": 15.0, "z": l.z, "big": false, "rot": 2.2})
+		_build_lookout(l)
+
+func _build_lookout(base: Vector3) -> void:
+	var g := Node3D.new()
+	g.position = Vector3(base.x, 0, base.z)
+	add_child(g)
+	var rock := _mat(Color("8a7f74"), .95)
+	var moss := _mat(Color("6f9a55"), .95)
+	var h := 15.0 - base.y
+	# a stack of slightly offset drums, so it reads as a weathered sea stack
+	var n := 5
+	for i in n:
+		var y0 := base.y - 1.5 + h * i / n
+		var r := 3.9 - i * .18 + sin(i * 2.1) * .2
+		_cyl(g, r, h / n + .4, Vector3(sin(i * 1.7) * .25, y0 + h / n / 2, cos(i * 1.3) * .25), rock, Vector3(0, i * .7, 0), r + .15)
+	_cyl(g, 3.35, .35, Vector3(0, 15.0 - .17, 0), moss)
+	for k in 5:
+		var a := k * 1.3
+		_ball(g, .7 + k * .12, Vector3(cos(a) * 3.2, base.y + .2, sin(a) * 3.2), rock, Vector3(1, .6, 1))
+	var sign := Label3D.new()
+	sign.text = "Lookout Rock"
+	sign.font_size = 48
+	sign.pixel_size = .01
+	sign.outline_size = 10
+	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sign.position = Vector3(0, 17.2, 0)
+	if G.ui_fonts and G.ui_fonts.has("baloo800"): sign.font = G.ui_fonts.baloo800
+	g.add_child(sign)
+
+## the nearest unopened chest worth heading to (for the Field Notebook)
+func nearest_chest(P):
+	var best = null
+	var bd := INF
+	for c in chests:
+		if is_open(c): continue
+		var d := Vector3(c.x - P.x, (c.y - P.y) * 1.5, c.z - P.z).length()
+		if d < bd:
+			bd = d
+			best = c
+	if best == null: return null
+	return [Vector3(best.x, best.y + 1.5, best.z), "Treasure chest"]
+
+## a lead on the nearest relic you haven't found
+func relic_lead(P):
+	var best = null
+	var bd := INF
+	for r in relics:
+		if has_relic(r): continue
+		var d := Vector3(r.x - P.x, (r.y - P.y) * .5, r.z - P.z).length()
+		if d < bd:
+			bd = d
+			best = r
+	if best == null: return null
+	return [Vector3(best.x, best.y + 2, best.z), "Relic"]
+
 func _place_sites() -> void:
+	_place_curated()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 90210
 	# shallow water gets a lot of the chests: that's where you are most of the time
@@ -263,6 +351,10 @@ func update(dt: float, P: Player) -> void:
 		_scan(P)
 		_update_cells(P)
 	var t := G.time
+	if first_wreck and not G.S.get("firstWreck", false) and Vector3(P.x - first_wreck.x, (P.y - first_wreck.y) * .6, P.z - first_wreck.z).length() < 16:
+		G.S.firstWreck = true
+		G.sfx.play("level")
+		G.popup("Wreck surveyed! Its captain's chest is right beside it.")
 	for s in built:
 		match s.kind:
 			"chest":
@@ -396,6 +488,13 @@ func ping(P: Player) -> void:
 			if d < R:
 				_mark(p.p + Vector3(0, .6, 0), "Pearl", d, Color("ffd9ec"))
 				found += 1
+	# the sonar also surveys trapped-lake regions in range (sound carries well across water)
+	for k in Regions.all():
+		var r: Dictionary = Regions.all()[k]
+		if r.sv or r.done: continue
+		if Vector2(float(r.x) - P.x, float(r.z) - P.z).length() < R * 2.5:
+			Regions.survey(k)
+			found += 1
 	G.popup("Sonar: %d thing%s found within %d m" % [found, "" if found == 1 else "s", int(R)] if found else "Sonar: nothing within %d m" % int(R))
 
 func _mark(p: Vector3, what: String, d: float, col: Color) -> void:

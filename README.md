@@ -24,6 +24,10 @@ The project uses the **Compatibility** renderer (OpenGL 3), so it runs on almost
 | T | Treasure Sonar ping (Explorer gear) |
 | C | Crouch, swim down |
 | F | Place or pick up a field pump |
+| E at a zip line tower / G | Zip down / winch back up (Space lets go mid-ride, A/D swing) |
+| E at a cliff slide | Ride the chute (A/D lean into the turns, Space jumps out) |
+| E at the boat / B | Drive the Speed Boat (W/S throttle, A/D steer, Shift full throttle, Space jumps off) / call it over |
+| N | Pin the next Field Notebook entry (its marker stays on screen) |
 | Q | Pocket Portal (send your tank home, at least half full) |
 | Tab | Workshop |
 | Esc | Pause menu (settings, save, quit) |
@@ -76,7 +80,12 @@ contrast and bloom. The beach sand has wind ripples, grains, shells and a wet ba
 | `scripts/fun.gd` | Quackers, lucky bubbles and boosts, trails |
 | `scripts/drops.gd` | The pirate supply ship and crates |
 | `scripts/events.gd` | Events (one every 4–8 minutes of play, never the same kind twice in a row) and visitors |
-| `scripts/orders.gd` | The project card: starter work orders, then the suggested next purchase |
+| `scripts/orders.gd` | The starter work orders and the "next upgrade" suggestion |
+| `scripts/chapters.gd` | The six chapters: when each opens, its commissioning tasks, which machines it commissions |
+| `scripts/regions.gd` | Trapped lakes grouped into regions: surveying, clearing, rewards |
+| `scripts/notebook.gd` | The Field Notebook card: recommended project, two optional leads, pins |
+| `scripts/rides.gd` | Zip lines (towers planned from the shack to the trench) and cliff slides |
+| `scripts/boat.gd` | The Speed Boat: buoyancy on the real waves, driving, riders on deck |
 | `tools/sim.gd` | Headless economy runner (see below) |
 | `scripts/fx.gd` | Particles, ripples, streams, whirlpool, footprints, underwater effects |
 | `scripts/audio.gd` | Procedural music (9 songs) and sound effects, synthesized at runtime |
@@ -107,13 +116,21 @@ The ocean keeps its identity as it drops: when it splits at a ridge, the part le
 
 Machine water pays the depot-wide bonuses only (relics, refinery); the Mineral Filter and cash boosts apply to water you carry. Treasure, drops and visitors pay from a fixed reference for how far the depot has grown (`G.ref_income`), not from your own income.
 
+## The campaign
+
+Six chapters (`scripts/chapters.gd`): The Salt Shack, The Shallows, Continental Shelf, The Deep, The Abyss and Last Drop. A chapter opens when the ocean has dropped far enough (0, 0, 100, 3,000, 5,000 and 10,000 m) and the one before it is finished. Each has a few commissioning tasks (survey a wreck, ride a zip line, clear lake regions, find a relic...). Finishing them commissions the next machines: a machine tier can't be bought until its chapter is done, so buying machines alone stalls (in the simulator, at about −1,400 m).
+
+Trapped lakes are grouped into regions (`scripts/regions.gd`). Each basin cut off from the ocean is a region; small ones (shelf terraces, rock pools) are grouped by area and depth. Getting close to a region (or a sonar ping) surveys it: puddles under 20 grid cells' worth finish on their own and the real lakes go on the map. Clearing a region pays coins and gems. From the Continental Shelf on, field pumps are networked: when a lake runs dry the pump walks on to the next lake in its region.
+
+Getting around: zip lines run from a tower next to the shack down to the bottom of the Mariana Trench (14 towers, planned at load so every cable clears the ground; some legs are motorised winches up a ridge). A line opens once its start is above water. Cliff slides are chutes down the steepest slopes near the towers. The Speed Boat (Depot tab, from The Shallows on) floats on the same waves the water shader draws.
+
 ## Balance simulator
 
 ```
-godot --headless --path . --script res://tools/sim.gd -- machine 900 50
+godot --headless --path . res://tools/sim.tscn -- hybrid 600 50
 ```
 
-Runs the economy with no rendering: `machine` buys the best-value machine as it goes, `naive` only the cheapest; then the number of minutes and the starting coins. It prints when each machine tier and depot stage arrives and how much water is left in trapped lakes. Tuning overrides: `cx=32 growth=1.15 ms=1.5,1.5,1.5,1.5,2`.
+Runs the economy with no rendering: `machine` buys the best-value machine as it goes, `naive` only the cheapest, and `hybrid` also gets each chapter's field tasks done a set number of minutes after the chapter opens; then the number of minutes and the starting coins. Add `timeline` for the sea level every ten minutes, `regions` for the trapped lakes at the end. It prints when each machine tier and depot stage arrives and how much water is left in trapped lakes. Tuning overrides: `cx=32 growth=1.15 ms=1.5,1.5,1.5,1.5,2`.
 
 ## Fonts
 

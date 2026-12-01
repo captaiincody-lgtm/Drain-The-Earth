@@ -144,6 +144,11 @@ func _build_marks() -> void:
 		for r in sx.relics:
 			if sx.has_relic(r): _pin(Vector3(r.x, r.y, r.z), Color("ffd36a"), String(G.RELICS[int(r.id)].n), 220, 55)
 			elif lv >= 2: _pin(Vector3(r.x, r.y, r.z), Color("ffd36a"), "?", 220, 55)
+	_build_regions()
+	_build_routes()
+	if G.boat and G.boat.placed: _pin(G.boat.position, Color("ff6a3d"), "Boat", 160, 50)
+	var pt = Notebook.pinned_target(G.player) if G.player else null
+	if pt != null: _pin(pt[0], Color("3ff0ff"), "» " + String(pt[1]), 420, 60)
 	me = Node3D.new()
 	marks.add_child(me)
 	var mm := MeshInstance3D.new()
@@ -166,6 +171,70 @@ func _build_marks() -> void:
 	l.outline_size = 14
 	l.position.y = 280
 	me.add_child(l)
+
+## the trapped lakes as they really are (every wet cell, at its own level), coloured by region state,
+## with a pin per open region: grey ? unsurveyed, blue surveyed, orange a pump is on it
+const REGION_COLS := [Color("aab4c0"), Color("3fa9ff"), Color("ff9a3d"), Color("57d38c")]
+const REGION_WORDS := ["unsurveyed", "to clear", "pump working", "cleared"]
+func _build_regions() -> void:
+	var by := Regions.lakes_by_region()
+	var pumped := Regions.pumped_keys()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var any := false
+	for k in by:
+		var stt := Regions.state_of(k, pumped) if Regions.all().has(k) else 0
+		var col: Color = REGION_COLS[stt]
+		col.a = .85
+		for lk in by[k]:
+			var y: float = lk.L * YS + 6
+			for c in G.lake_cells(lk):
+				if not G.is_wet(c): continue
+				var x := G.vX(c)
+				var z := G.vZ(c)
+				var h := G.CELL * .55
+				st.set_color(col)
+				st.add_vertex(Vector3(x - h, y, z - h)); st.add_vertex(Vector3(x + h, y, z - h)); st.add_vertex(Vector3(x + h, y, z + h))
+				st.add_vertex(Vector3(x - h, y, z - h)); st.add_vertex(Vector3(x + h, y, z + h)); st.add_vertex(Vector3(x - h, y, z + h))
+				any = true
+	if any:
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		var m := StandardMaterial3D.new()
+		m.vertex_color_use_as_albedo = true
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mi.material_override = m
+		marks.add_child(mi)
+	for k in Regions.all():
+		var r: Dictionary = Regions.all()[k]
+		var stt := Regions.state_of(k, pumped)
+		if stt == 3: continue
+		var label = ("? " if stt == 0 else "") + String(r.n) + ("" if stt == 0 else " · " + REGION_WORDS[stt])
+		_pin(Vector3(float(r.x), -float(r.d), float(r.z)), REGION_COLS[stt], label, 340, 60)
+
+## zip lines and cliff slides that are open
+func _build_routes() -> void:
+	if not G.rides: return
+	for l in G.rides.map_lines():
+		var a: Vector3 = l[0]
+		var b: Vector3 = l[1]
+		var col := Color("ff7a3d") if l[2] == "zip" else Color("2ad1c9")
+		var A := Vector3(a.x, a.y * YS + 20, a.z)
+		var B := Vector3(b.x, b.y * YS + 20, b.z)
+		var mi := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 9; cm.bottom_radius = 9; cm.height = A.distance_to(B)
+		mi.mesh = cm
+		var m := StandardMaterial3D.new()
+		m.albedo_color = col
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mi.material_override = m
+		var d := (B - A).normalized()
+		var side := d.cross(Vector3.FORWARD if absf(d.z) < .9 else Vector3.RIGHT).normalized()
+		mi.basis = Basis(side, d, side.cross(d))
+		mi.position = (A + B) / 2
+		marks.add_child(mi)
 
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton:

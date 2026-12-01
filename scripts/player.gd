@@ -45,6 +45,8 @@ var turn_t := 0.0
 var puff_cd := 0.0
 var wake_t := 0.0
 var relax = null # the beach chair you are lounging in
+var ride = null  # a zip line or chute ride (a Dictionary from Rides), or the Boat while you drive it
+var on_deck := false # standing on the boat's deck (it carries you along)
 var reach_pt := Vector3.ZERO
 var src_pt := Vector3.ZERO # where the water visibly lifts out of the sea: wanders 0.5–2 m in front of you
 var src_d := 1.0
@@ -116,10 +118,21 @@ func pump_action() -> void:
 			if d < bd:
 				bd = d
 				best = k
-	G.S.pumps.append({"v": best})
+	G.S.pumps.append({"v": best, "rk": Regions.key_of(lk)})
 	G.depot.sync_pumps()
 	G.sfx.play("pump")
 	G.say("Field pump placed. It'll empty this lake in a minute or two, then come back to you.", 4)
+
+func _edge_cell(lk, px: float, pz: float) -> int:
+	var best := -1
+	var bd := 1e18
+	for k in G.lake_cells(lk):
+		if G.is_wet(k):
+			var d := pow(G.vX(k) - px, 2) + pow(G.vZ(k) - pz, 2)
+			if d < bd:
+				bd = d
+				best = k
+	return best
 
 func start_dump(auto: bool) -> void:
 	if dump > 0 or G.S.carry <= 0: return
@@ -249,11 +262,29 @@ func update(dt: float) -> void:
 	while q >= 0:
 		var lk = G.depot.pump_lake(S.pumps[q])
 		if lk == null:
-			S.pumps.remove_at(q)
-			G.say("A lake ran dry. Its field pump came back to you.", 4)
+			S.fpCleared = int(S.get("fpCleared", 0)) + 1
+			# with the Pump Network, it walks on to the next lake in the same region
+			var nxt = null
+			var rk: String = S.pumps[q].get("rk", "")
+			if S.get("pumpNet", false) and rk != "":
+				var v0 := int(S.pumps[q].v)
+				nxt = Regions.next_lake_in_region(rk, Vector2(G.vX(v0), G.vZ(v0)))
+			if nxt != null:
+				var c: int = G.lake_deep_cell(nxt)
+				S.pumps[q] = {"v": _edge_cell(nxt, G.vX(c), G.vZ(c)), "rk": rk}
+				G.depot.sync_pumps()
+				G.say("A lake ran dry. The networked field pump moved on to the next lake in the region.", 4)
+			else:
+				S.pumps.remove_at(q)
+				G.say("A lake ran dry. Its field pump came back to you.", 4)
 		else:
 			G.credit(G.take_liters(lk, G.field_pump_liters(lk, dt)))
 		q -= 1
+	if ride != null: # riding: the zip line, the chute or the boat is in charge of where you are
+		if ride is Dictionary: G.rides.drive(self, dt)
+		else: ride.drive(self, dt)
+		e_tap = false
+		if ride != null: return
 	var busy: bool = dump > 0 or G.menu_open
 	if relax != null: # lounging in a beach chair: get up with E, a move key or Space
 		var up := not busy and (e_tap or jump_buf > 0 or G.key(KEY_W) or G.key(KEY_S) or G.key(KEY_A) or G.key(KEY_D) or G.key(KEY_UP) or G.key(KEY_DOWN) or G.key(KEY_LEFT) or G.key(KEY_RIGHT))
@@ -278,7 +309,7 @@ func update(dt: float) -> void:
 	var wa0 := G.surface_at(x, z) # the moving surface, waves and all
 	var surf: float = wa0[0] if wa0.size() else -1e9
 	var wasSwim := swim
-	swim = not skim and y < surf - .75
+	swim = not skim and not on_deck and y < surf - .75
 	if swim and not wasSwim and vy < -3:
 		G.sfx.splash(minf(1, -vy / 22))
 		G.fx.big_splash(Vector3(x, surf, z), -vy * .6)
@@ -309,6 +340,11 @@ func update(dt: float) -> void:
 	if tapE and not busy and G.finale.near(self):
 		G.finale.press(self)
 		tapE = false
+	if tapE and not busy and G.boat and G.boat.hint(self) == "E: take the wheel":
+		G.boat.take_wheel(self)
+		return
+	if tapE and not busy and G.rides and G.rides.try_start(self, false):
+		return
 	if tapE and not busy and G.events.uncle_near(self):
 		G.events.talk_uncle()
 		tapE = false
@@ -551,6 +587,9 @@ func update(dt: float) -> void:
 				G.cam_shake = .2
 			vx -= cnx * vn; vz -= cnz * vn
 	var g2 := G.floor_at(x, z, y)
+	var deck_h: float = G.boat.deck_at(x, z) if G.boat else -INF
+	var deck_here := deck_h > g2 and deck_h <= y + .45
+	if deck_here: g2 = deck_h
 	var wa2 := G.water_at(x, z)
 	var surf2: float = wa2[0] if wa2.size() else -1e9
 	var wasOn := onG
@@ -595,7 +634,9 @@ func update(dt: float) -> void:
 			y = g2; onG = true
 		else:
 			onG = false
-	steep = not swim and not slide and not skim and not climb and y - g2 < .5 and g2 <= G.ground_at(x, z) + .05 and G.slope_at(x, z) > G.STEEP
+	on_deck = deck_here and onG
+	if G.boat: G.boat.carry(self, on_deck)
+	steep = not deck_here and not swim and not slide and not skim and not climb and y - g2 < .5 and g2 <= G.ground_at(x, z) + .05 and G.slope_at(x, z) > G.STEEP
 	if steep:
 		var g := G.grad_at(x, z)
 		var gl := g.length()

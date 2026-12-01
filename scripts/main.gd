@@ -94,6 +94,8 @@ func _ready() -> void:
 	add_child(Sea.new())
 	add_child(WorldLife.new())
 	add_child(Finale.new())
+	add_child(Rides.new())
+	add_child(Boat.new())
 	cam = Camera3D.new()
 	cam.fov = 55
 	cam.near = .5
@@ -253,6 +255,7 @@ func _boot() -> void:
 	world.refresh_levels()
 	world.update_patch(P.x, P.z)
 	robot.build_tools()
+	G.boat.restore()
 	life.cx = P.x
 	life.cz = P.z
 	life.cy = P.y
@@ -366,6 +369,8 @@ func new_world() -> void:
 	for c in drops.crates: c.node.queue_free()
 	drops.crates.clear()
 	events.end()
+	G.boat.reset()
+	G.rides.reset()
 	depot.sync_pumps()
 	depot.set_stage(0, false)
 	depot.update_machines()
@@ -402,6 +407,28 @@ func _input(e: InputEvent) -> void:
 				KEY_E: P.e_tap = true
 				KEY_R: G.sea_extras.aqua_jet(P)
 				KEY_T: G.sea_extras.ping(P)
+				KEY_G: if G.rides: G.rides.try_start(P, true)
+				KEY_B: _call_boat()
+				KEY_N: ui.cycle_pin()
+
+## B: whistle for the Speed Boat (it motors over to the nearest open water near you)
+var _boat_cd := 0.0
+func _call_boat() -> void:
+	if not G.S.get("boat", 0):
+		G.say("You don't have a boat yet. The Speed Boat is in the Workshop, under Depot.", 4)
+		return
+	if P.ride is Boat: return
+	if G.time < _boat_cd: return
+	_boat_cd = G.time + 3
+	var d := Vector2(G.boat.position.x - P.x, G.boat.position.z - P.z).length()
+	if G.boat.placed and not G.boat.beached and d < 60:
+		G.say("Your boat is right there.", 2)
+		return
+	if G.boat.launch_near(P.x, P.z):
+		G.sfx.play("whoosh")
+		G.say("Your Speed Boat came round to meet you.", 3)
+	else:
+		G.say("There's no open ocean near here for the boat.", 3)
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton:
@@ -446,7 +473,7 @@ func _process(delta: float) -> void:
 			if tc > G.S.maxTrap:
 				G.S.maxTrap = tc
 				audio.play("trapped")
-				G.say("A lake just got cut off from the sea. Your machines can't reach it." if tc <= 3 else "Another lake is trapped. Scoop it, or drop a field pump (F).", 6)
+				G.say("A lake just got cut off from the ocean. Your machines can't reach it: it's a new region on the map (go and survey it)." if tc <= 3 else "Another lake is trapped. Survey it, then scoop it or drop a field pump (F).", 6)
 		# once the ocean itself is gone, tiny leftover puddles dry up by themselves (still counted);
 		# the real trapped lakes are yours to clear with the pump or field pumps
 		if G.sea == null and not G.lakes.is_empty():
@@ -483,6 +510,8 @@ func _process(delta: float) -> void:
 	depot.update_depot(dt if sim else 0.0)
 	robot.animate(dt, P)
 	G.beach.pose(dt, P)
+	G.rides.pose(dt, P)
+	G.boat.pose(dt, P)
 	tp = _pt("robot", tp)
 	life.cx = P.x
 	life.cz = P.z
@@ -493,6 +522,9 @@ func _process(delta: float) -> void:
 	tp = _pt("props", tp)
 	depot.animate(dt)
 	if G.state == "play" and sim:
+		Regions.update(dt, P)
+		Chapters.update(dt)
+		G.rides.update(dt, P)
 		fun.update(dt, P)
 		drops.update(dt, P)
 		events.update(dt, P)
@@ -545,7 +577,7 @@ func _camera(dt: float) -> void:
 	if G.S.autoCam and not dragging and not G.menu_open and G.time - last_drag > 1.6:
 		if P.climb: yaw = G.ang_lerp(yaw, P.face + PI, 1 - exp(-1.2 * dt))
 		elif hs > 2: yaw = G.ang_lerp(yaw, P.face + PI, 1 - exp(-.7 * dt * clampf(hs / G.base_speed(), 0, 1)))
-	cam_dist = G.damp(cam_dist, dist, 6, dt)
+	cam_dist = G.damp(cam_dist, dist + (G.cam_extra if dist > 0 else 0.0), 6, dt)
 	if dist == 0.0 and cam_dist < .05: cam_dist = 0.0
 	var cd := cam_dist
 	var back := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) # from the head toward the camera
@@ -597,7 +629,8 @@ func _camera(dt: float) -> void:
 	# the view widens with speed, and kicks out on dives and fast slides
 	G.fov_kick = maxf(0, G.fov_kick - dt * 9)
 	var slide_k := clampf((hs - 15) / 35, 0, 1) * 8 if P.slide else 0.0
-	var fov := 55 + clampf(hs / G.base_speed() - .2, 0, 1.4) * 6 + G.fov_kick + slide_k
+	if P.ride == null: G.ride_fov = maxf(0, G.ride_fov - dt * 20)
+	var fov := 55 + clampf(hs / G.base_speed() - .2, 0, 1.4) * 6 + G.fov_kick + slide_k + G.ride_fov
 	if absf(cam.fov - fov) > .05: cam.fov = G.damp(cam.fov, fov, 6.0 if fov > cam.fov else 3.0, dt)
 
 # ---------------------------------------------------------------- automated checks

@@ -664,7 +664,7 @@ var S := {}
 func fresh() -> Dictionary:
 	var own := []
 	for _i in AUTO.size(): own.append(0)
-	return {"ver": 2, "D": 0.0, "R": 0.0, "oceanGone": false, "order": 0, "bubblePopped": false, "coins": 0.0, "carry": 0.0, "arm": 0, "armMax": 0, "tank": 0, "tankMax": 0, "armUp": [], "tankUp": [],
+	return {"ver": 2, "D": 0.0, "R": 0.0, "oceanGone": false, "order": 0, "bubblePopped": false, "chDone": 0, "chSeen": -1, "taskPaid": [], "regions": {}, "regionsCleared": 0, "boat": 0, "boatPos": [], "pin": 0, "zipRides": 0, "slideRides": 0, "fpCleared": 0, "pumpNet": false, "firstWreck": false, "coins": 0.0, "carry": 0.0, "arm": 0, "armMax": 0, "tank": 0, "tankMax": 0, "armUp": [], "tankUp": [],
 		"jet": 0, "jThrust": 0, "jVec": 0, "jFuel": 0, "jRech": 0, "claws": 0, "reach": 0, "spout": 0,
 		"subTab": "arm:0", "toolCat": "arm", "robCat": "move", "funCat": "luck", "song": 0, "maxDepth": 0.0, "tapes": [], "own": own,
 		"servo": 0, "spring": 0, "dbl": 0, "turbo": 0, "jets": 0, "slick": 0, "prop": 0, "skim": 0, "magnet": 0, "ballast": 0, "floaty": 0, "cannon": 0, "luck": 0, "compound": 0, "bubbleVal": 0, "rainbow": 0, "duck": 0, "petCrab": 0, "petSlug": 0, "pet": "", "duckPaddle": 0, "duckNose": 0, "hats": [""], "hat": "", "trails": [""], "trail": "", "drops": [], "nextDrop": 0.0, "nextEvent": 0.0, "tod": .32, "gems": 0, "fins": 0, "aqjet": 0, "lamp": 0, "sonar": 0, "relics": [], "chests": [], "pearls": [], "pinged": [], "knits": [], "wear": {"ant": false, "scarf": false, "charm": "", "warmers": false}, "bottles": 0,
@@ -702,6 +702,7 @@ func load_game() -> bool:
 		f.pet = "crab"
 	S = f
 	if not o.S.has("order") and float(S.D) >= 150: S.order = Orders.LIST.size() # past the starter orders already
+	Chapters.migrate(S, o.S.has("chDone"))
 	lakes_from_save(o.get("lakes", []))
 	# saves from before the water ledger: work out R from what's physically left, and make sure the
 	# depot has at least that much banked (old saves could be physically far ahead of their liters)
@@ -1051,6 +1052,10 @@ var player = null  # Player
 var life = null    # Life
 var cam_shake := 0.0
 var fov_kick := 0.0 # a short widening of the view (dives, fast slides)
+var ride_fov := 0.0 # extra view width while riding something fast (zip lines, chutes, the boat)
+var cam_extra := 0.0 # the camera pulls back this much further while riding
+var rides = null   # Rides: zip lines and cliff slides
+var boat = null    # Boat
 var beach: Node3D
 var finale: Node3D
 var world_life: Node3D # crabs, gulls, ambience, wind, fireworks, weather moods

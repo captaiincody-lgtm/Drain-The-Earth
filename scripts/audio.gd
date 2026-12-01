@@ -764,8 +764,15 @@ func set_loop(name: String, gain: float) -> void:
 		pl.volume_db = linear_to_db(gain)
 	elif pl.playing: pl.stop()
 
+## loops that change pitch with speed (the boat's motor, the zip line's whir)
+func set_loop_pitch(name: String, p: float) -> void:
+	if loops.has(name): loops[name].pitch_scale = clampf(p, .3, 3.5)
+
 func _r_loop(name: String) -> Buf:
 	match name:
+		"engine": return _loop_engine()
+		"zip": return _loop_zip()
+		"rush": return _loop_rush()
 		"surf": return _loop_surf()
 		"wind": return _loop_wind()
 		"crickets": return _loop_crickets()
@@ -840,6 +847,55 @@ func _loop_surf() -> Buf:
 	return b
 
 ## wind: a breathy band of noise that gusts slowly
+## an outboard motor: a buzzy low saw with a firing-rate wobble and a little noise
+func _loop_engine() -> Buf:
+	var L := 2.0
+	var b := Buf.new(L + .3)
+	var nz := _noise_buf(L, 61)
+	_filt(nz, "bandpass", 900, .8)
+	var ph := 0.0
+	var ph2 := 0.0
+	for i in b.d.size():
+		var t := float(i) / SR
+		var f := 62.0 * (1 + .04 * sin(t * TAU * 7))
+		ph = fmod(ph + f / SR, 1.0)
+		ph2 = fmod(ph2 + f * 2.01 / SR, 1.0)
+		var saw := ph * 2 - 1
+		var pulse := 1.0 if ph2 < .3 else -.4
+		var fire := .6 + .4 * pow(maxf(0, sin(t * TAU * 31)), 6)
+		b.d[i] = (saw * .32 + pulse * .14) * fire + nz.d[i] * .22
+	_filt(b, "lowpass", 2400, .7)
+	_seam(b)
+	return b
+
+## the zip line: a metal trolley whirring along the cable (a hum with harmonics and rattle)
+func _loop_zip() -> Buf:
+	var L := 2.0
+	var b := _noise_buf(L, 71)
+	_filt(b, "bandpass", 3200, 1.5)
+	var ph := 0.0
+	for i in b.d.size():
+		var t := float(i) / SR
+		ph = fmod(ph + 340.0 / SR, 1.0)
+		var hum := sin(ph * TAU) * .25 + sin(ph * TAU * 2.02) * .12 + sin(ph * TAU * 3.1) * .06
+		var rattle := .6 + .4 * pow(maxf(0, sin(t * TAU * 19)), 8)
+		b.d[i] = b.d[i] * .5 * rattle + hum
+	_seam(b)
+	return b
+
+## rushing water down a slide chute
+func _loop_rush() -> Buf:
+	var L := 4.0
+	var b := _noise_buf(L, 81)
+	_filt(b, "lowpass", 1600, .6)
+	var hi := _noise_buf(L, 82)
+	_filt(hi, "highpass", 4000, .7)
+	for i in b.d.size():
+		var t := float(i) / SR
+		b.d[i] = b.d[i] * (.8 + .2 * sin(t * TAU * 3.3)) + hi.d[i] * .25 * (.5 + .5 * sin(t * TAU * 5.1 + 1))
+	_seam(b)
+	return b
+
 func _loop_wind() -> Buf:
 	var L := 10.0
 	var b := _noise_buf(L, 41)
