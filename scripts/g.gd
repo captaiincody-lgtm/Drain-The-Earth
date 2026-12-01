@@ -570,7 +570,9 @@ func part_cost(line: String, i: int, k: String, n: int) -> float:
 	var defs: Array = ARM_PARTS if line == "arm" else TANK_PARTS
 	var fr := 0.0
 	for d in defs:
-		if d[0] == k: fr = d[4][n]
+		if d[0] == k:
+			if n >= d[4].size(): return INF # already maxed: nothing left to buy
+			fr = d[4][n]
 	var cheap := line == "arm" and i == 0
 	return maxf(.5 if cheap else 1.0, part_base(line, i) * fr * (.5 if cheap else 1.0))
 
@@ -666,6 +668,77 @@ func water_at(x: float, z: float) -> Array:
 func lake_cells(lk) -> PackedInt32Array:
 	return dfs.slice(t_lo[lk.node], t_hi[lk.node])
 
+# ---- waves (the same formulas as shaders/waves.gdshaderinc, so the robot floats on what you see)
+var wave_patch := Vector3(0, 0, -1)
+var splashes: Array = [] # [x, z, start time, strength]
+
+func add_splash(x: float, z: float, strength: float) -> void:
+	splashes.append([x, z, time, strength])
+	while splashes.size() > 8: splashes.pop_front()
+
+func splash_uniform() -> PackedVector4Array:
+	var a := PackedVector4Array()
+	a.resize(8)
+	var i := 0
+	for s in splashes:
+		if time - s[2] < 5.0:
+			a[i] = Vector4(s[0], s[1], s[2], s[3])
+			i += 1
+	return a
+
+func _crest(f: float) -> float: return smooth((f - .88) / .12) if f > .88 else pow(1 - f / .88, 2.2)
+
+func _open_h(x: float, z: float, t: float) -> float:
+	var s := sin(x * .05 + z * .11 - t * .9) * .3 + sin(-x * .13 + z * .08 - t * 1.25) * .18 + sin(x * .21 + z * .17 - t * 1.7) * .1 + sin(-x * .31 - z * .26 - t * 2.3) * .05
+	s += vn(x * .09 + t * .2, z * .09 - t * .15) * .18
+	return s * 1.5 * (.65 + .35 * vn(x * .012 + t * .02, z * .012))
+
+func _shore_h(x: float, z: float, t: float, depth: float) -> float:
+	var n := vn(x * .03, z * .03) * 3.0 + vn(x * .11, z * .11) * .6
+	var st := .55 + .45 * vn(x * .015 + t * .025, z * .015 - t * .02)
+	var f := fposmod((sqrt(maxf(depth, 0)) * 2.4 + t * 1.15 + n) / 6.2832, 1.0)
+	var A := .42 * st * smooth((5.0 - depth) / 3.4) * smooth((depth + .05) / .75)
+	var h := A * (_crest(f) - .35)
+	var f0 := fposmod((t * 1.15 + n - .35) / 6.2832, 1.0)
+	var run := smooth(f0 / .12) if f0 < .12 else pow(1 - (f0 - .12) / .88, 1.6)
+	h += .45 * st * run * smooth((1.2 - depth) / 1.1)
+	return h
+
+func _splash_h(x: float, z: float, t: float) -> float:
+	var h := 0.0
+	for s in splashes:
+		var age: float = t - s[2]
+		if age < 0 or age > 5: continue
+		var r := Vector2(x - s[0], z - s[1]).length()
+		var rc := age * 3.2
+		var w := 1.0 + age * .7
+		h += s[3] * .28 * exp(-age * .9) * exp(-pow((r - rc) / w, 2)) * cos((r - rc) * 2.8)
+		h -= s[3] * .35 * exp(-r * r / 1.5) * exp(-age * 4)
+	return h
+
+## height of the water surface above the lake's level at (x, z)
+func wave_at(x: float, z: float, level: float, is_sea: bool) -> float:
+	var t := time
+	var depth := level - base_at(x, z)
+	var h := (sin(x * .06 + t * .9) * .5 + sin(z * .05 - t * .7) * .35 + sin((x + z) * .11 + t * 1.3) * .15) * .28 * clampf((depth - 1) / 10, 0, 1)
+	var fade := 0.0
+	if wave_patch.z > 0:
+		var e := maxf(absf(x - wave_patch.x), absf(z - wave_patch.y))
+		fade = smooth((wave_patch.z - e) / 24.0)
+	if fade > 0:
+		var o := _open_h(x, z, t) * smooth((depth - 1.5) / 8.5) * (1.0 if is_sea else .25)
+		var sh := _shore_h(x, z, t, depth) * (1.0 if is_sea else .15)
+		h += (o + sh + _splash_h(x, z, t)) * fade
+	return h
+
+## the moving surface: [height, vertex] where there's water, or []
+func surface_at(x: float, z: float) -> Array:
+	var w := water_at(x, z)
+	if w.is_empty(): return w
+	var lk = slot_lake[lake_owner[w[1]]]
+	return [w[0] + wave_at(x, z, w[0], lk == sea), w[1]]
+
+## kept for the ripples: the long swell only
 func swell_at(x: float, z: float, depth: float, t: float) -> float:
 	var a := .28 * clampf((depth - 1) / 10, 0, 1)
 	if a == 0: return 0.0

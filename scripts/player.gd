@@ -169,15 +169,17 @@ func update(dt: float) -> void:
 	var ml := Vector2(mx, mz).length()
 	if ml > 0:
 		mx /= ml; mz /= ml
-	var wa0 := G.water_at(x, z)
+	var wa0 := G.surface_at(x, z) # the moving surface, waves and all
 	var surf: float = wa0[0] if wa0.size() else -1e9
 	var wasSwim := swim
 	swim = not skim and y < surf - .75
 	if swim and not wasSwim and vy < -3:
 		G.sfx.splash(minf(1, -vy / 22))
 		G.fx.big_splash(Vector3(x, surf, z), -vy * .6)
+		G.add_splash(x, z, clampf(-vy / 14, .4, 1.6))
 	if not swim and wasSwim and vy > 3 and surf > -1e8:
 		G.fx.small_splash(Vector3(x, surf, z))
+		G.add_splash(x, z, .3)
 		G.sfx.splash(.3)
 	if swim and y > surf - 1.8 and Vector2(vx, vz).length() > 1:
 		AN.wakeT -= dt

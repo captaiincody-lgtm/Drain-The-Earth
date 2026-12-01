@@ -774,7 +774,7 @@ func _tab_upgrades() -> Control:
 			var k: String = d[0]
 			var lv: int = p[k]
 			var done: bool = lv >= d[3]
-			var cost := G.part_cost(line, ix, k, lv)
+			var cost := 0.0 if done else G.part_cost(line, ix, k, lv) # a maxed part has no next price
 			var ln := line
 			var iix := ix
 			cards.append(card(d[1], d[2], {"lv": lv, "max": d[3], "eff": part_eff(line, ix, k, lv) if done else "%s » %s" % [part_eff(line, ix, k, lv), part_eff(line, ix, k, lv + 1)], "btn": "Maxed" if done else buy_btn(cost, func(): _buy_part(ln, iix, k, cost)), "cls": "done" if done else ""}))

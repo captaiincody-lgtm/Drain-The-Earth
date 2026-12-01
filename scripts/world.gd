@@ -16,6 +16,11 @@ var patch_mat: ShaderMaterial
 var water_mat: ShaderMaterial
 var patch: MeshInstance3D
 var water: MeshInstance3D
+var wpatch: MeshInstance3D
+var wpatch_mat: ShaderMaterial
+var wp_cx := 1e9
+var wp_cz := 1e9
+const WPN := 192 # the wave patch: 1 m grid over 192 m
 var sky_mat: ShaderMaterial
 var owner_img: Image
 var owner_tex: ImageTexture
@@ -116,7 +121,9 @@ func refresh_owner() -> void:
 func refresh_levels() -> void:
 	level_img.set_data(G.MAX_SLOTS, 1, false, Image.FORMAT_RF, G.levels.to_byte_array())
 	level_tex.update(level_img)
-	water_mat.set_shader_parameter("sea_slot", float(G.sea.slot) if G.sea else -1.0)
+	for m in [water_mat, wpatch_mat]:
+		m.set_shader_parameter("sea_slot", float(G.sea.slot) if G.sea else -1.0)
+		m.set_shader_parameter("splashes", G.splash_uniform())
 
 # ---------------------------------------------------------------- terrain
 func _grid_indices(n: int, w: int) -> PackedInt32Array:
@@ -178,6 +185,17 @@ func _terrain() -> void:
 	add_child(patch)
 
 func update_patch(px: float, pz: float) -> void:
+	# the wave patch moves in whole 8 m steps (a multiple of its 1 m grid, so the waves don't swim)
+	var wx := roundf(px / 8) * 8
+	var wz := roundf(pz / 8) * 8
+	if wx != wp_cx or wz != wp_cz:
+		wp_cx = wx
+		wp_cz = wz
+		wpatch.position = Vector3(wx, 0, wz)
+		var wc := Vector3(wx, wz, PH)
+		water_mat.set_shader_parameter("patch_c", wc)
+		wpatch_mat.set_shader_parameter("patch_c", wc)
+		G.wave_patch = wc
 	var cx := roundf(px / 24) * 24
 	var cz := roundf(pz / 24) * 24
 	if cx == patch_cx and cz == patch_cz: return
@@ -221,11 +239,32 @@ func _water() -> void:
 	water.material_override = water_mat
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(water)
+	# the wave patch around the player
+	wpatch_mat = water_mat.duplicate()
+	wpatch_mat.set_shader_parameter("is_patch", 1.0)
+	var pv := PackedVector3Array()
+	var st := 2 * PH / WPN
+	for j in WPN + 1:
+		for i in WPN + 1:
+			pv.append(Vector3(-PH + i * st, 0, -PH + j * st))
+	var pa := []
+	pa.resize(Mesh.ARRAY_MAX)
+	pa[Mesh.ARRAY_VERTEX] = pv
+	pa[Mesh.ARRAY_INDEX] = _grid_indices(WPN, WPN + 1)
+	var pm := ArrayMesh.new()
+	pm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, pa)
+	pm.custom_aabb = AABB(Vector3(-PH, -12000, -PH), Vector3(2 * PH, 12100, 2 * PH))
+	wpatch = MeshInstance3D.new()
+	wpatch.mesh = pm
+	wpatch.material_override = wpatch_mat
+	wpatch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(wpatch)
 
 func set_time(t: float) -> void:
 	terrain_mat.set_shader_parameter("t_game", t)
 	patch_mat.set_shader_parameter("t_game", t)
 	water_mat.set_shader_parameter("t_game", t)
+	wpatch_mat.set_shader_parameter("t_game", t)
 
 func set_sea(L: float) -> void:
 	terrain_mat.set_shader_parameter("sea_level", L)

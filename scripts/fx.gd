@@ -182,8 +182,8 @@ func _update_ripples(dt: float) -> void:
 		var t: float = 1 - r.life / r.max
 		var e := 1 - pow(1 - t, 2.2)
 		var s := lerpf(r.r0, r.r1, e)
-		var w := G.water_at(r.p.x, r.p.z)
-		var y: float = (w[0] + G.swell_at(r.p.x, r.p.z, w[0] - G.base_at(r.p.x, r.p.z), G.time) if w.size() else r.p.y) + .04
+		var w := G.surface_at(r.p.x, r.p.z)
+		var y: float = (w[0] if w.size() else r.p.y) + .04
 		buf.append_array([s, 0, 0, r.p.x, 0, 1, 0, y, 0, 0, s, r.p.z, 1, 1, 1, r.a * pow(1 - t, 1.4)])
 	var n := rips.size()
 	buf.resize(RIPN * 16)
@@ -294,21 +294,40 @@ func _update_streams(dt: float, P: Player) -> void:
 
 # ---------------------------------------------------------------- splashes
 func big_splash(p: Vector3, v: float) -> void:
-	var n := int(minf(90, 26 + v * 4))
-	for q in n: # crown
+	var n := int(minf(150, 40 + v * 6))
+	for q in n: # the crown: a ring of spray thrown up and out
 		var a := randf() * TAU
-		var sp := 1.5 + randf() * 2.5 + v * .12
-		emit(Vector3(p.x + cos(a) * .4, p.y + .05, p.z + sin(a) * .4), Vector3(cos(a) * sp, 3.5 + randf() * 4 + v * .25, sin(a) * sp), .9, .2 + randf() * .12, FOAM if randf() < .55 else WATER, -16, .4)
-	for q in int(minf(30, 8 + v * 2)): # column
-		emit(Vector3(p.x + (randf() - .5) * .4, p.y + .1, p.z + (randf() - .5) * .4), Vector3((randf() - .5) * 1.2, 6 + randf() * 5 + v * .3, (randf() - .5) * 1.2), .8, .24, FOAM, -18, .3)
-	for q in 24: # mist
+		var sp := 1.8 + randf() * 3.0 + v * .14
+		emit(Vector3(p.x + cos(a) * .5, p.y + .05, p.z + sin(a) * .5), Vector3(cos(a) * sp, 4 + randf() * 5 + v * .3, sin(a) * sp), .9 + randf() * .4, .18 + randf() * .16, FOAM if randf() < .6 else WATER, -16, .35)
+	for q in int(minf(40, 10 + v * 2.5)): # the column
+		emit(Vector3(p.x + (randf() - .5) * .4, p.y + .1, p.z + (randf() - .5) * .4), Vector3((randf() - .5) * 1.2, 7 + randf() * 6 + v * .4, (randf() - .5) * 1.2), .9, .26, FOAM, -18, .3)
+	for q in int(minf(50, 12 + v * 3)): # droplets that fly farther
 		var a := randf() * TAU
-		emit(Vector3(p.x + cos(a) * .8, p.y + .3, p.z + sin(a) * .8), Vector3(cos(a) * 1.5, .6, sin(a) * 1.5), 1.2, .45, [.92, .97, 1], -1, 1.5, 2)
+		var sp := 4 + randf() * 4 + v * .2
+		emit(Vector3(p.x, p.y + .2, p.z), Vector3(cos(a) * sp, 5 + randf() * 6, sin(a) * sp), 1.2, .1 + randf() * .06, WATER, -20, .2)
+	for q in 36: # mist
+		var a := randf() * TAU
+		emit(Vector3(p.x + cos(a) * .9, p.y + .3, p.z + sin(a) * .9), Vector3(cos(a) * 1.8, .8 + randf(), sin(a) * 1.8), 1.4, .5, [.92, .97, 1], -1, 1.5, 2)
+	_later.append([G.time + .3, p, v]) # the jet that shoots back up once the hole closes
 	ripple(p, 2.2 + v * .12, 1.1, .7, .3)
 	ripple(p, 3.6 + v * .18, 1.7, .5, .5)
 	ripple(p, 5.2 + v * .22, 2.4, .32, .8)
+	ripple(p, 7.5 + v * .3, 3.2, .2, 1.2)
 	if v > 6:
-		for q in 30: emit(Vector3(p.x + (randf() - .5) * 1.2, p.y - .3 - randf() * 1.5, p.z + (randf() - .5) * 1.2), Vector3((randf() - .5) * 1.5, 1 + randf() * 2, (randf() - .5) * 1.5), 1.6, .12, BUBBLE, 2.5, .6)
+		for q in 40: emit(Vector3(p.x + (randf() - .5) * 1.2, p.y - .3 - randf() * 1.5, p.z + (randf() - .5) * 1.2), Vector3((randf() - .5) * 1.5, 1 + randf() * 2, (randf() - .5) * 1.5), 1.6, .12, BUBBLE, 2.5, .6)
+
+var _later: Array = []
+func _update_later() -> void:
+	var i := _later.size() - 1
+	while i >= 0:
+		var e: Array = _later[i]
+		if G.time >= e[0]:
+			_later.remove_at(i)
+			var p: Vector3 = e[1]
+			var v: float = e[2]
+			for q in int(minf(30, 8 + v * 2)):
+				emit(Vector3(p.x + (randf() - .5) * .25, p.y + .1, p.z + (randf() - .5) * .25), Vector3((randf() - .5) * .8, 5 + randf() * 4 + v * .25, (randf() - .5) * .8), .8, .22, FOAM if randf() < .7 else WATER, -18, .2)
+		i -= 1
 
 func small_splash(p: Vector3) -> void:
 	for q in 9:
@@ -381,6 +400,7 @@ func _update_underwater(dt: float, uw: bool, depth_below: float, cam: Vector3) -
 
 func update(dt: float, P: Player, uw: bool, depth_below: float, cam: Vector3) -> void:
 	for m in [intake.mat, pour.mat, whirl_mat, snow_mat, ray_mat]: m.set_shader_parameter("t_game", G.time)
+	_update_later()
 	_update_ripples(dt)
 	_update_streams(dt, P)
 	_update_prints(dt)
