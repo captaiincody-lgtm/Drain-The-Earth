@@ -9,6 +9,7 @@ var fx: Fx
 var robot: Robot
 var audio: Audio
 var ui: UI
+var fun: Fun
 var P := Player.new()
 var cam: Camera3D
 
@@ -52,6 +53,8 @@ func _ready() -> void:
 	G.robot = robot
 	add_child(robot)
 	G.player = P
+	fun = Fun.new()
+	add_child(fun)
 	cam = Camera3D.new()
 	cam.fov = 55
 	cam.near = .5
@@ -103,6 +106,7 @@ func _boot() -> void:
 	props.update(P.x, P.z)
 	P.fuel = G.j_fuel_max()
 	P.face = PI
+	fun.place_duck(P)
 	audio.set_song(G.S.song, false)
 	audio.apply_vol()
 	cam_tgt = Vector3(P.x, P.y + 1, P.z)
@@ -182,6 +186,8 @@ func new_world() -> void:
 	P.fuel = G.j_fuel_max()
 	life.cx = P.x; life.cz = P.z
 	life.respawn_all()
+	fun.place_duck(P)
+	G.frenzy = 0.0
 	depot.sync_pumps()
 	depot.set_stage(0, false)
 	depot.update_machines()
@@ -293,6 +299,7 @@ func _process(delta: float) -> void:
 	world.update_patch(P.x, P.z)
 	tp = _pt("props", tp)
 	depot.animate(dt)
+	if G.state == "play": fun.update(dt, P)
 	tp = _pt("depot", tp)
 	_camera(dt)
 	var cp := cam.global_position
@@ -393,6 +400,12 @@ func _run_step(st: Dictionary) -> void:
 		"nomenu": ui.toggle_menu(false)
 		"key": _press(st.k, st.get("down", true))
 		"shot": shots.append([G.time + .05, st.path])
+		"bubble": for i in int(st.get("n", 1)): fun._spawn_bubble(P)
+		"popall":
+			for b in fun.bubbles:
+				b.rainbow = true
+				fun._pop(b, true)
+			fun.bubbles.clear()
 		"quit": get_tree().quit()
 
 func _press(k: String, down: bool) -> void:

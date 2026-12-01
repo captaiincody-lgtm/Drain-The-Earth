@@ -130,9 +130,25 @@ var ROBOT_UP := [
 	{"k": "slick", "n": "Slick Belly", "d": "Belly-slides last longer and pick up speed downhill.", "max": 3, "cost": func(n): return 400 * pow(20, n), "eff": func(n): return ["normal", "slippery", "very slippery", "frictionless-ish"][n]},
 	{"k": "prop", "n": "Propellers", "d": "A little propeller on your tank. Swim faster.", "max": 5, "cost": func(n): return 120 * pow(10, n), "eff": func(n): return "%d%% swim speed" % (100 + n * 30)},
 	{"k": "skim", "n": "Skimmer Plating", "d": "Fast belly-slides skip across water instead of sinking.", "max": 1, "cost": func(_n): return 8000.0},
+	{"k": "cannon", "n": "Cannonball Scoop", "d": "Jump into water from high up and the splash fills your tank. The harder you land, the more you scoop.", "max": 4, "cost": func(n): return 250 * pow(12, n), "eff": func(n): return ("up to %d%% of your tank per splash" % [0, 15, 30, 50, 75][n]) if n else "no scoop yet"},
 	{"k": "claws", "n": "Climbing Claws", "d": "Push into a cliff to climb it. Claws climb faster.", "max": 5, "cost": func(n): return 60 * pow(8, n), "eff": func(n): return "%.1f m/s climbing" % (2.4 * (1 + .5 * n))},
 	{"k": "magnet", "n": "Treasure Magnet", "d": "Pulls in exposed treasure from farther away.", "max": 3, "cost": func(n): return 1500 * pow(30, n), "eff": func(n): return "%d m reach" % [2, 8, 16, 30][n]},
 ]
+## fun things: lucky bubbles, Quackers the duck
+var FUN_UP := [
+	{"k": "luck", "n": "Lucky Bubbles", "d": "Golden bubbles drift up to the sea surface near you. Swim or walk through one to pop it for Robo-Dollars.", "max": 5, "cost": func(n): return 120 * pow(8, n), "eff": func(n): return ("a bubble about every %d s" % [0, 45, 32, 24, 18, 13][n]) if n else "no bubbles yet"},
+	{"k": "bubbleVal", "n": "Gilded Bubbles", "d": "Each golden bubble is worth more.", "max": 5, "cost": func(n): return 200 * pow(10, n), "eff": func(n): return "worth %d s of income" % BUBBLE_SECS[n]},
+	{"k": "rainbow", "n": "Rainbow Bubbles", "d": "Some bubbles shine every colour. Popping one starts a Frenzy: you pump three times as fast and earn double.", "max": 3, "cost": func(n): return 2000 * pow(25, n), "eff": func(n): return ("%d%% rainbow · %d s frenzy" % [[0, 6, 10, 15][n], [0, 15, 20, 30][n]]) if n else "no rainbows yet"},
+	{"k": "duck", "n": "Quackers", "d": "A rubber duck who follows you everywhere. Waddles on land, paddles on water, cheers when you pour.", "max": 1, "cost": func(_n): return 300.0},
+	{"k": "duckPaddle", "n": "Paddle Power", "d": "Quackers helps you pump: while he's in the water with you, your pump arm is faster.", "max": 5, "cost": func(n): return 400 * pow(9, n), "eff": func(n): return "+%d%% pump speed" % (10 * n), "need": "duck"},
+	{"k": "duckNose", "n": "Treasure Beak", "d": "Quackers waddles off to fetch treasure on dry ground and brings it back to you.", "max": 3, "cost": func(n): return 1500 * pow(20, n), "eff": func(n): return ("fetches from %d m away" % [0, 15, 30, 50][n]) if n else "doesn't fetch yet", "need": "duck"},
+]
+const BUBBLE_SECS := [60, 90, 130, 180, 240, 320]
+## looks: bought once, worn any time
+const HATS := [["", "No hat", 0.0], ["party", "Party Hat", 25.0], ["flower", "Flower Crown", 150.0], ["captain", "Captain's Hat", 800.0], ["beanie", "Propeller Beanie", 4000.0], ["crown", "Royal Crown", 2.5e5]]
+const TRAILS := [["", "No trail", 0.0], ["sparkle", "Sparkles", 100.0], ["bubbles", "Bubbles", 600.0], ["rainbow", "Rainbow", 5000.0]]
+var frenzy := 0.0 # seconds of Frenzy left (not saved)
+
 var DEPOT_UP := [
 	{"k": "drain", "n": "Intake Drain", "d": "The depot sucks the water out of your tank when you walk up. No more pressing E.", "max": 1, "cost": func(_n): return 150.0},
 	{"k": "ref", "n": "Salt Refinery", "d": "Earn more Robo-Dollars per liter.", "max": 10, "cost": func(n): return 500 * pow(40, n), "eff": func(n): return "%d%% Robo-Dollars per liter" % (100 + n * 25)},
@@ -489,8 +505,8 @@ func fresh() -> Dictionary:
 	for _i in AUTO.size(): own.append(0)
 	return {"D": 0.0, "coins": 0.0, "carry": 0.0, "arm": 0, "armMax": 0, "tank": 0, "tankMax": 0, "armUp": [], "tankUp": [],
 		"jet": 0, "jThrust": 0, "jVec": 0, "jFuel": 0, "jRech": 0, "claws": 0, "reach": 0, "spout": 0,
-		"subTab": "arm:0", "toolCat": "arm", "robCat": "move", "song": 0, "maxDepth": 0.0, "tapes": [], "own": own,
-		"servo": 0, "spring": 0, "dbl": 0, "turbo": 0, "jets": 0, "slick": 0, "prop": 0, "skim": 0, "magnet": 0,
+		"subTab": "arm:0", "toolCat": "arm", "robCat": "move", "funCat": "luck", "song": 0, "maxDepth": 0.0, "tapes": [], "own": own,
+		"servo": 0, "spring": 0, "dbl": 0, "turbo": 0, "jets": 0, "slick": 0, "prop": 0, "skim": 0, "magnet": 0, "cannon": 0, "luck": 0, "bubbleVal": 0, "rainbow": 0, "duck": 0, "duckPaddle": 0, "duckNose": 0, "hats": [""], "hat": "", "trails": [""], "trail": "",
 		"drain": 0, "ref": 0, "portal": 0, "found": [], "fp": 0, "pumps": [], "x": 6.0, "z": EZ(30), "news": 0,
 		"played": 0.0, "started": false, "won": false, "saved": 0, "maxTrap": -1, "music": true, "sfx": true,
 		"vol": {"master": .8, "music": .6, "sfx": .8}, "autoCam": true, "shadows": true, "look": LOOK0.duplicate(), "tab": "tools"}
@@ -518,7 +534,7 @@ func load_game() -> bool:
 	var lk := LOOK0.duplicate()
 	for k in f.look: lk[k] = f.look[k]
 	f.look = lk
-	for k in ["armMax", "arm", "tank", "tankMax", "jet", "jThrust", "jVec", "jFuel", "jRech", "claws", "reach", "spout", "song", "servo", "spring", "dbl", "turbo", "jets", "slick", "prop", "skim", "magnet", "drain", "ref", "portal", "fp", "news", "maxTrap"]:
+	for k in ["armMax", "arm", "tank", "tankMax", "jet", "jThrust", "jVec", "jFuel", "jRech", "claws", "reach", "spout", "song", "servo", "spring", "dbl", "turbo", "jets", "slick", "prop", "skim", "magnet", "cannon", "luck", "bubbleVal", "rainbow", "duck", "duckPaddle", "duckNose", "drain", "ref", "portal", "fp", "news", "maxTrap"]:
 		f[k] = int(f[k])
 	S = f
 	lakes_from_save(o.get("lakes", []))
@@ -532,7 +548,7 @@ func auto_rate() -> float:
 	for k in AUTO.size(): r += AUTO[k].r * S.own[k] * mult(S.own[k])
 	return r
 
-func coin_mult() -> float: return 1.0 + .25 * S.ref
+func coin_mult() -> float: return (1.0 + .25 * S.ref) * (2.0 if frenzy > 0 else 1.0)
 
 ## each pump arm and each tank keeps its own parts
 func parts_of(line: String, i: int) -> Dictionary:
@@ -554,7 +570,8 @@ func rate_of(i: int) -> float:
 	return ARMS[i].r * pow(1.3, p.imp) * pow(1.3, p.motor)
 
 func cap() -> float: return cap_of(S.tank)
-func fill_rate() -> float: return rate_of(S.arm)
+var duck_helping := false # Quackers is paddling beside you (set by Fun)
+func fill_rate() -> float: return rate_of(S.arm) * (3.0 if frenzy > 0 else 1.0) * (1 + .1 * S.duckPaddle if duck_helping else 1.0)
 func pour_time() -> float: return .6 * (1 - .3 * parts_of("tank", S.tank).valve)
 func reach_fwd() -> float: return 1.4 + 1.1 * S.reach
 func reach_down() -> float: return 1.8 + 1.6 * S.reach
@@ -777,6 +794,7 @@ var cam_shake := 0.0
 func key(k: Key) -> bool:
 	return Input.is_physical_key_pressed(k)
 var ui_fonts = null
+var fun = null
 var main = null
 
 ## four significant digits, like JavaScript's toPrecision(4)

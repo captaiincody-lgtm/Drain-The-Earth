@@ -28,6 +28,13 @@ The project uses the **Compatibility** renderer (OpenGL 3), so it runs on almost
 
 Walk into a cliff to climb it.
 
+## Extras
+
+- **Quackers** (Workshop › Fun): a rubber duck who follows you, paddles beside you to speed up your pump, cheers when you pour and fetches treasure. Stand still next to him for a moment.
+- **Lucky Bubbles** (Workshop › Fun): golden bubbles drift up near you; pop them for Robo-Dollars. Rainbow bubbles start a Frenzy (triple pump speed, double earnings).
+- **Cannonball Scoop** (Workshop › Robot › Tricks): land in the water hard enough and the splash fills your tank.
+- **Hats and trails** (Workshop › Customize): party hat, flower crown, captain's hat, propeller beanie, royal crown; sparkle, bubble and rainbow trails.
+
 ## How it's put together
 
 | Path | What it is |
@@ -40,6 +47,7 @@ Walk into a cliff to climb it.
 | `scripts/props.gd` | Rocks, coral, kelp and the rest, streamed in 48 m chunks |
 | `scripts/life.gd` | Sea life (11 species) |
 | `scripts/depot.gd` | Depot stages, machines, radio, secrets, field pumps |
+| `scripts/fun.gd` | Quackers, lucky bubbles and Frenzy, trails |
 | `scripts/fx.gd` | Particles, ripples, streams, whirlpool, footprints, underwater effects |
 | `scripts/audio.gd` | Procedural music (9 songs) and sound effects, synthesized at runtime |
 | `scripts/ui.gd` | HUD, Workshop, intro and ending screens |

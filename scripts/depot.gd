@@ -355,22 +355,25 @@ func update_secrets(dt: float, P) -> void:
 		if exp and s.tier < 4 and randf() < dt * .8 and d2 < 6400: G.fx.emit(Vector3(s.x + (randf() - .5) * .6, s.y + .6 + randf() * .5, s.z + (randf() - .5) * .6), Vector3(0, .6, 0), .8, .12, Fx.GOLD, 0, 1)
 		if not exp: continue
 		var rr: float = 5.0 if s.tier == 4 else mag
-		if d2 < rr * rr and absf(P.y - s.y) < maxf(3, rr * .5):
-			s.found = true
-			S.found.append(int(s.id))
-			s.mesh.visible = false
-			var v := maxf(SECRET_VALUE[s.tier], G.income() * SECRET_MULT[s.tier])
-			S.coins += v
-			G.robot.AN.happy = 2
-			G.sfx.play("secret")
-			G.popup(String(s.name) + " · +" + G.RD + G.money(v))
-			if s.get("tape") != null:
-				var tp := int(s.tape)
-				if not S.tapes.has(tp): S.tapes.append(tp)
-				G.say("Mixtape found: %s! Play it on the radio at the Salt Shack." % G.sfx.song_for_tape(tp), 7)
-			elif s.tier == 4:
-				G.say("Found: " + String(s.name), 5)
-			for q in 40: G.fx.emit(Vector3(s.x, s.y + 1, s.z), Vector3((P.x - s.x) * 1.5 + (randf() - .5) * 4, 3 + randf() * 6, (P.z - s.z) * 1.5 + (randf() - .5) * 4), 1, .22, Fx.GOLD, -10, .8)
+		if d2 < rr * rr and absf(P.y - s.y) < maxf(3, rr * .5): collect_secret(s, P)
+
+func collect_secret(s: Dictionary, P) -> void:
+	var S: Dictionary = G.S
+	s.found = true
+	S.found.append(int(s.id))
+	s.mesh.visible = false
+	var v := maxf(SECRET_VALUE[s.tier], G.income() * SECRET_MULT[s.tier])
+	S.coins += v
+	G.robot.AN.happy = 2
+	G.sfx.play("secret")
+	G.popup(String(s.name) + " · +" + G.RD + G.money(v))
+	if s.get("tape") != null:
+		var tp := int(s.tape)
+		if not S.tapes.has(tp): S.tapes.append(tp)
+		G.say("Mixtape found: %s! Play it on the radio at the Salt Shack." % G.sfx.song_for_tape(tp), 7)
+	elif s.tier == 4:
+		G.say("Found: " + String(s.name), 5)
+	for q in 40: G.fx.emit(Vector3(s.x, s.y + 1, s.z), Vector3((P.x - s.x) * 1.5 + (randf() - .5) * 4, 3 + randf() * 6, (P.z - s.z) * 1.5 + (randf() - .5) * 4), 1, .22, Fx.GOLD, -10, .8)
 
 func reset_secrets() -> void:
 	for s in secrets:

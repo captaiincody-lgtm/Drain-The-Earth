@@ -66,6 +66,114 @@ func apply_look() -> void:
 	mat("eye").albedo_color = Color(G.S.look.eye)
 	mat("tip").albedo_color = Color(G.S.look.ant)
 
+# ---------------------------------------------------------------- hats
+# Every hat sits a little left of centre on the head: the antenna stands at x = +0.18, so nothing
+# reaches past x = +0.12, and the antenna's sway toward the hat is limited while one is worn.
+var hat_node: Node3D
+var built_hat := "-"
+var hat_spin: Node3D
+
+static func _m(mesh: Mesh, col: Color, pos: Vector3, rough := .5, metal := 0.0, emit := false) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	var mt := StandardMaterial3D.new()
+	mt.albedo_color = col
+	mt.roughness = rough
+	mt.metallic = metal
+	if emit:
+		mt.emission_enabled = true
+		mt.emission = col
+		mt.emission_energy_multiplier = .6
+	mi.material_override = mt
+	mi.position = pos
+	return mi
+
+static func _cyl(rt: float, rb: float, h: float, seg := 20) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = rt; c.bottom_radius = rb; c.height = h; c.radial_segments = seg; c.rings = 1
+	return c
+
+static func _sph(r: float, half := false) -> SphereMesh:
+	var s := SphereMesh.new()
+	s.radius = r; s.height = r if half else 2 * r; s.is_hemisphere = half; s.radial_segments = 16; s.rings = 8
+	return s
+
+static func _box(x: float, y: float, z: float) -> BoxMesh:
+	var b := BoxMesh.new()
+	b.size = Vector3(x, y, z)
+	return b
+
+func build_hat() -> void:
+	var h: String = G.S.hat
+	if h == built_hat: return
+	built_hat = h
+	if hat_node: hat_node.queue_free()
+	hat_node = null
+	hat_spin = null
+	if h == "": return
+	var g := Node3D.new()
+	g.position = Vector3(-.08, .66, 0)
+	part("head").add_child(g)
+	hat_node = g
+	match h:
+		"party":
+			var cone := Node3D.new()
+			cone.rotation.z = .12 # tipped away from the antenna
+			g.add_child(cone)
+			cone.add_child(_m(_cyl(.004, .16, .4), Color("ff5b7a"), Vector3(0, .2, 0), .6))
+			cone.add_child(_m(_cyl(.163, .165, .04), Color("ffd23c"), Vector3(0, .02, 0), .5))
+			for i in 5:
+				var a := i / 5.0 * TAU
+				var y := .1 + (i % 2) * .1
+				var r := .16 * (1 - y / .4) + .004
+				cone.add_child(_m(_sph(.025), [Color("4f6bff"), Color("3fbf7f"), Color("ffd23c")][i % 3], Vector3(cos(a) * r, y, sin(a) * r), .6))
+			cone.add_child(_m(_sph(.05), Color("ffd23c"), Vector3(0, .41, 0), .8))
+		"flower":
+			var cols := [Color("ff6fb5"), Color("ffffff"), Color("ffd23c"), Color("c86bff"), Color("ff8a3d"), Color("7aa8ff"), Color("ff5b7a")]
+			for i in 7:
+				var a := i / 7.0 * TAU
+				var c := Vector3(cos(a) * .17, .03, sin(a) * .17)
+				g.add_child(_m(_sph(.03), Color("3fbf7f"), c + Vector3(0, -.01, 0), .7))
+				for k in 5:
+					var b := k / 5.0 * TAU + a
+					g.add_child(_m(_sph(.028), cols[i], c + Vector3(cos(b) * .035, .02, sin(b) * .035), .7))
+				g.add_child(_m(_sph(.02), Color("ffd23c"), c + Vector3(0, .035, 0), .7))
+		"captain":
+			g.add_child(_m(_cyl(.2, .2, .025), Color("1d2533"), Vector3(0, .013, .02), .5))
+			g.add_child(_m(_cyl(.17, .16, .07), Color("1d2533"), Vector3(0, .06, 0), .5))
+			g.add_child(_m(_cyl(.19, .17, .1), Color("f4f1ea"), Vector3(0, .14, 0), .55))
+			g.add_child(_m(_cyl(.19, .19, .02), Color("f4f1ea"), Vector3(0, .2, 0), .55))
+			g.add_child(_m(_sph(.035), Color("ffc93c"), Vector3(0, .09, .165), .25, .9))
+			g.add_child(_m(_box(.12, .015, .02), Color("ffc93c"), Vector3(0, .045, .17), .25, .9))
+		"beanie":
+			var segs := [Color("e8463c"), Color("ffd23c"), Color("2aa3e6"), Color("3fbf7f")]
+			var dome := _m(_sph(.19, true), segs[0], Vector3(0, .0, 0), .7)
+			g.add_child(dome)
+			for i in 4: # coloured panels
+				var a := i / 4.0 * TAU + PI / 4
+				var pnl := _m(_sph(.03), segs[i], Vector3(cos(a) * .13, .1, sin(a) * .13), .7)
+				pnl.scale = Vector3(1.6, .6, 1.6)
+				g.add_child(pnl)
+			g.add_child(_m(_cyl(.192, .192, .03), Color("f4f1ea"), Vector3(0, .015, 0), .6))
+			g.add_child(_m(_cyl(.012, .012, .08), Color("d8dde3"), Vector3(0, .22, 0), .3, .7))
+			hat_spin = Node3D.new()
+			hat_spin.position = Vector3(0, .265, 0)
+			g.add_child(hat_spin)
+			hat_spin.add_child(_m(_sph(.022), Color("ffd23c"), Vector3.ZERO, .4))
+			for s2 in [-1, 1]:
+				var bl := _m(_box(.17, .006, .045), Color("e8463c") if s2 > 0 else Color("2aa3e6"), Vector3(s2 * .095, 0, 0), .5)
+				bl.rotation.x = .25 * s2
+				hat_spin.add_child(bl)
+		"crown":
+			g.add_child(_m(_cyl(.17, .16, .1, 24), Color("ffc93c"), Vector3(0, .05, 0), .2, .95))
+			for i in 6:
+				var a := i / 6.0 * TAU
+				g.add_child(_m(_cyl(.002, .035, .1, 8), Color("ffc93c"), Vector3(cos(a) * .15, .15, sin(a) * .15), .2, .95))
+				g.add_child(_m(_sph(.018), Color("ffe680"), Vector3(cos(a) * .15, .2, sin(a) * .15), .2, .8))
+				g.add_child(_m(_sph(.022), [Color("e8463c"), Color("2aa3e6"), Color("3fbf7f")][i % 3], Vector3(cos(a + .5) * .168, .05, sin(a + .5) * .168), .1, .3, true))
+	for c in g.find_children("*", "MeshInstance3D", true, false):
+		(c as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
 # ---------------------------------------------------------------- equipment
 func build_tools() -> void:
 	var M: Models = G.models
@@ -248,7 +356,9 @@ func animate(dt: float, P: Player) -> void:
 	AN.antZ += AN.avZ * dt
 	var ant := part("ant")
 	ant.rotation.x = clampf(AN.antX, -.8, .8)
-	ant.rotation.z = clampf(AN.antZ, -.8, .8)
+	ant.rotation.z = clampf(AN.antZ, -.8, .15 if S.hat != "" else .8) # positive tips it toward the hat
+	if S.hat != built_hat: build_hat()
+	if hat_spin: hat_spin.rotation.y += dt * (30.0 if hs > 2 or not P.onG else 4.0)
 	AN.beep = fmod(AN.beep + dt, 1.6)
 	var on: bool = AN.beep < .14 or (AN.beep > .26 and AN.beep < .36)
 	var ac := Color(S.look.ant)

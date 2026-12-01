@@ -122,7 +122,26 @@ func finish_dump() -> void:
 	G.credit(c)
 	AN().happy = 1.4
 	G.sfx.play("coin")
+	G.fun.on_pour()
 	G.popup("+" + G.vol(c) + " · +" + G.RD + G.money(c * G.coin_mult()))
+
+## Cannonball Scoop: a hard splash fills part of your tank from the water you landed in
+func _cannonball(impact: float) -> void:
+	var S: Dictionary = G.S
+	if S.cannon <= 0 or S.carry >= G.cap() or impact < 8: return
+	var w := G.water_at(x, z)
+	if w.is_empty(): return
+	var lk = G.lake_of(int(w[1]))
+	if lk == null: return
+	var want: float = minf(G.cap() - S.carry, G.cap() * [0, .15, .3, .5, .75][S.cannon] * clampf((impact - 8) / 22, .15, 1))
+	var got := G.take_liters(lk, want)
+	if got <= 0: return
+	S.carry += got
+	G.popup("Cannonball! +" + G.vol(got))
+	AN().happy = 1.5
+	for i in 30:
+		var a := rnd() * TAU
+		emit(Vector3(x, y + .5, z), Vector3(cos(a) * 3, 3 + rnd() * 4, sin(a) * 3), .9, .22, Fx.WATER, -14, .5)
 
 func feet_prints() -> void:
 	if G.depot.on_boardwalk(x, z): return
@@ -177,6 +196,8 @@ func update(dt: float) -> void:
 		G.sfx.splash(minf(1, -vy / 22))
 		G.fx.big_splash(Vector3(x, surf, z), -vy * .6)
 		G.add_splash(x, z, clampf(-vy / 14, .4, 1.6))
+		G.fun.on_splash()
+		_cannonball(-vy)
 	if not swim and wasSwim and vy > 3 and surf > -1e8:
 		G.fx.small_splash(Vector3(x, surf, z))
 		G.add_splash(x, z, .3)
