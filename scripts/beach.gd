@@ -31,6 +31,167 @@ func _ready() -> void:
 	_umbrella(Vector3(-25, 0, chairs[0].z + .6), Color("ff6f61"))
 	_umbrella(Vector3(-11, 0, chairs[2].z + .6), Color("2aa3e6"))
 	_build_drink()
+	_boardwalk_colliders()
+
+# ---------------------------------------------------------------- the boardwalk
+## Each plank is solid now (you walk on it, not through it). As the depot grows, the boardwalk
+## grows with it: rope posts, then lanterns, then a proper deck with rails, then string lights,
+## planters and benches.
+var planks: Array = [] # Transform3D of each plank
+var deck_lv := -1
+var deck: Node3D
+func _boardwalk_colliders() -> void:
+	if G.boardwalk == null: return
+	var mm := G.boardwalk.multimesh
+	for i in mm.instance_count:
+		var xf := mm.get_instance_transform(i)
+		planks.append(xf)
+		var o := xf.origin
+		G.add_col({"x": o.x, "z": o.z, "hx": 1.6, "hz": .33, "y0": o.y - .6, "top": o.y + .12, "board": true}, G.col_static)
+
+func _process(_dt: float) -> void:
+	if planks.is_empty(): return
+	var si: int = G.stage_idx()
+	var lv := 0
+	for th in [2, 4, 6, 8]:
+		if si >= th: lv += 1
+	if lv != deck_lv: _build_deck(lv, deck_lv >= 0)
+
+func _build_deck(lv: int, announce: bool) -> void:
+	deck_lv = lv
+	if deck: deck.queue_free()
+	deck = Node3D.new()
+	add_child(deck)
+	var wood := Color("b07a48")
+	var dark := Color("6e4a2c")
+	var n := planks.size()
+	var p0: Vector3 = planks[0].origin
+	var p1: Vector3 = planks[n - 1].origin
+	G.boardwalk.visible = lv < 3
+	if lv >= 3:
+		# a proper deck: wider, stained boards on joists
+		for i in n:
+			var o: Vector3 = planks[i].origin
+			var nb: Vector3 = planks[mini(i + 1, n - 1)].origin
+			var tilt := atan2(nb.y - o.y, nb.z - o.z) if i < n - 1 else 0.0
+			_box(deck, Vector3(4.2, .1, .6), o + Vector3(0, .07, 0), Color("c58b55") if i % 2 == 0 else Color("b97f4c"), Vector3(-tilt, 0, 0))
+		for sx in [-1.9, 0.0, 1.9]:
+			for i in range(0, n - 1, 1):
+				var a: Vector3 = planks[i].origin
+				var b: Vector3 = planks[i + 1].origin
+				var mid := (a + b) / 2
+				var ln := a.distance_to(b)
+				_box(deck, Vector3(.12, .18, ln + .05), mid + Vector3(sx, -.08, 0), dark, Vector3(-atan2(b.y - a.y, b.z - a.z), 0, 0))
+	if lv >= 1:
+		var half := 2.15 if lv >= 3 else 1.75
+		var posts: Array = []
+		for i in range(0, n, 4):
+			var o: Vector3 = planks[i].origin
+			for s in [-1, 1]:
+				var px = o.x + s * half
+				var gy := minf(o.y, G.ground_at(px, o.z))
+				var h := (o.y + 1.05) - gy
+				_box(deck, Vector3(.14, h, .14), Vector3(px, gy + h / 2, o.z), dark)
+				posts.append([s, Vector3(px, o.y + 1.05, o.z), i])
+		# rope between the posts (and, from level 3, a wooden top rail)
+		for s in [-1, 1]:
+			var ps := posts.filter(func(q): return q[0] == s)
+			for k in ps.size() - 1:
+				var a: Vector3 = ps[k][1]
+				var b: Vector3 = ps[k + 1][1]
+				var mid := (a + b) / 2
+				var ln := a.distance_to(b)
+				var rot := Vector3(-atan2(b.y - a.y, b.z - a.z), 0, 0)
+				if lv >= 3:
+					_box(deck, Vector3(.12, .08, ln), mid + Vector3(0, .04, 0), wood, rot)
+					_box(deck, Vector3(.06, .06, ln), mid + Vector3(0, -.45, 0), wood, rot)
+				else:
+					var sag := mid + Vector3(0, -.12, 0)
+					_rope(a + Vector3(0, -.08, 0), sag)
+					_rope(sag, b + Vector3(0, -.08, 0))
+		if lv >= 2: # lanterns on every other post
+			for k in posts.size():
+				if k % 4 != 0: continue
+				var q: Vector3 = posts[k][1]
+				_lantern(q + Vector3(0, .22, 0))
+		if lv >= 4: # string lights along both sides, planters and benches
+			for s in [-1, 1]:
+				var ps := posts.filter(func(q): return q[0] == s)
+				for k in ps.size() - 1:
+					var a: Vector3 = ps[k][1] + Vector3(0, .5, 0)
+					var b: Vector3 = ps[k + 1][1] + Vector3(0, .5, 0)
+					for j in 6:
+						var u := (j + .5) / 6.0
+						var p := a.lerp(b, u) + Vector3(0, -sin(u * PI) * .3, 0)
+						var bulb := MeshInstance3D.new()
+						var sm := SphereMesh.new()
+						sm.radius = .05; sm.height = .1; sm.radial_segments = 6; sm.rings = 3
+						bulb.mesh = sm
+						var m := StandardMaterial3D.new()
+						var c: Color = [Color("ffcf6a"), Color("ff7a9c"), Color("7ad8ff"), Color("9dff8a")][(j + k) % 4]
+						m.albedo_color = c
+						m.emission_enabled = true
+						m.emission = c
+						m.emission_energy_multiplier = 2.0
+						bulb.material_override = m
+						bulb.position = p
+						bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						deck.add_child(bulb)
+			for i in range(6, n - 4, 10):
+				var o: Vector3 = planks[i].origin
+				var s := 1 if (i / 10) % 2 == 0 else -1
+				# a planter with a little palm
+				_box(deck, Vector3(.6, .5, .6), o + Vector3(s * 1.7, .35, 0), dark)
+				var leaf := MeshInstance3D.new()
+				var lm := SphereMesh.new()
+				lm.radius = .35; lm.height = .5
+				leaf.mesh = lm
+				var gm := StandardMaterial3D.new()
+				gm.albedo_color = Color("3f9a4a")
+				leaf.material_override = gm
+				leaf.position = o + Vector3(s * 1.7, .9, 0)
+				deck.add_child(leaf)
+				# and a bench across from it
+				_box(deck, Vector3(.45, .08, 1.4), o + Vector3(-s * 1.65, .55, 0), wood)
+				_box(deck, Vector3(.08, .5, 1.4), o + Vector3(-s * 1.88, .85, 0), wood)
+	if announce: G.say(["", "The boardwalk got rope rails!", "Lanterns along the boardwalk!", "The boardwalk is a proper deck now.", "String lights, planters and benches: the boardwalk is looking fancy."][lv], 5)
+
+func _rope(a: Vector3, b: Vector3) -> void:
+	var m := MeshInstance3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = .025; c.bottom_radius = .025; c.height = a.distance_to(b); c.radial_segments = 6; c.rings = 1
+	m.mesh = c
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("c9b07a")
+	m.material_override = mat
+	deck.add_child(m)
+	m.look_at_from_position((a + b) / 2, b, Vector3.UP if absf((b - a).normalized().y) < .99 else Vector3.RIGHT)
+	m.rotate_object_local(Vector3.RIGHT, PI / 2)
+
+func _lantern(p: Vector3) -> void:
+	var g := Node3D.new()
+	g.position = p
+	deck.add_child(g)
+	var cage := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(.22, .3, .22)
+	cage.mesh = bm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color("ffe2a0")
+	m.emission_enabled = true
+	m.emission = Color("ffb850")
+	m.emission_energy_multiplier = 1.5
+	cage.material_override = m
+	g.add_child(cage)
+	var cap := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0; cm.bottom_radius = .18; cm.height = .14; cm.radial_segments = 4
+	cap.mesh = cm
+	var dm := StandardMaterial3D.new()
+	dm.albedo_color = Color("2b2b2b")
+	cap.material_override = dm
+	cap.position.y = .22
+	g.add_child(cap)
 
 func _box(parent: Node3D, size: Vector3, pos: Vector3, col: Color, rot := Vector3.ZERO) -> MeshInstance3D:
 	var m := MeshInstance3D.new()

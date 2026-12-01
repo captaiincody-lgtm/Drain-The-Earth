@@ -19,6 +19,7 @@ var yaw := 0.0
 var pitch := .38
 var dist := 12.0
 var cam_dist := 12.0
+var first_person := false
 var dragging := false
 var last_drag := -9.0
 var cam_tgt := Vector3.ZERO
@@ -45,6 +46,8 @@ func _ready() -> void:
 		var node = G.models.build(n, G.keys)
 		add_child(node)
 		if n.t == "im" and int(n.n) == 2200 and node is MultiMeshInstance3D: _clear_beach(node, gone)
+		if n.t == "im" and int(n.n) == 44 and node is MultiMeshInstance3D: G.boardwalk = node
+		if n.t == "im" and int(n.n) == 190 and node is MultiMeshInstance3D: _palm_material(node, int(n.mt))
 	for c in G.models.D.colStatic:
 		var k := Vector2i(floori(c.x), floori(c.z))
 		var hit := false
@@ -89,6 +92,19 @@ func _ready() -> void:
 	_test_args()
 
 ## the big boulders: keep them under water, and only a rare one on the beach, so the beach is sandy
+## palm trunks and fronds get a textured shader
+func _palm_material(node: MultiMeshInstance3D, mt: int) -> void:
+	var m: Dictionary = G.models.D.mats[mt]
+	var sm := ShaderMaterial.new()
+	sm.shader = preload("res://shaders/palm.gdshader")
+	sm.set_shader_parameter("albedo", Models.lin2srgb(m.c))
+	var prog: String = m.get("prog", "")
+	sm.set_shader_parameter("mode", 1.0 if prog.begins_with("sway:") else 0.0)
+	if prog.begins_with("sway:"):
+		sm.set_shader_parameter("amt", float(prog.split(":")[1]))
+		sm.set_shader_parameter("stiff", float(prog.split(":")[2]))
+	node.material_override = sm
+
 func _clear_beach(node: MultiMeshInstance3D, gone: Dictionary) -> void:
 	var mm := node.multimesh
 	var keep: Array = []
@@ -172,6 +188,11 @@ func _sand_castles() -> void:
 		g.add_child(flag)
 		G.add_col({"x": x, "z": z, "r": .8 * g.scale.x, "y0": gy, "top": gy + .9 * g.scale.x}, G.col_static)
 		placed += 1
+
+func _dbg(e: String):
+	var ex := Expression.new()
+	ex.parse(e, ["G", "events", "P"])
+	return ex.execute([G, events, G.player], self)
 
 func _boot() -> void:
 	var saved := G.load_game()
@@ -361,12 +382,13 @@ func _unhandled_input(e: InputEvent) -> void:
 		if e.button_index == MOUSE_BUTTON_LEFT:
 			dragging = e.pressed
 		elif e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			dist = clampf(dist * 1.12, 4, 400)
+			dist = 3.0 if dist < 1 else clampf(dist * 1.12, 3, 400)
 		elif e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_UP:
-			dist = clampf(dist * .89, 4, 400)
+			# zoom all the way in and you're looking out of his eyes
+			dist = 0.0 if dist <= 3.05 else clampf(dist * .89, 3, 400)
 	elif e is InputEventMouseMotion and dragging:
 		yaw -= e.relative.x * .006
-		pitch = clampf(pitch + e.relative.y * .004, .02, 1.35)
+		pitch = clampf(pitch + e.relative.y * .004, -1.45, 1.4) # down to looking straight up at the sky
 		last_drag = G.time
 
 # ---------------------------------------------------------------- the frame
@@ -476,22 +498,37 @@ func _camera(dt: float) -> void:
 		if P.climb: yaw = G.ang_lerp(yaw, P.face + PI, 1 - exp(-1.2 * dt))
 		elif hs > 2: yaw = G.ang_lerp(yaw, P.face + PI, 1 - exp(-.7 * dt * clampf(hs / G.base_speed(), 0, 1)))
 	cam_dist = G.damp(cam_dist, dist, 6, dt)
+	if dist == 0.0 and cam_dist < .05: cam_dist = 0.0
 	var cd := cam_dist
+	var back := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) # from the head toward the camera
+	# tilting below level looks up at the sky: the camera stays behind his head and just tips back
+	var pp := maxf(pitch, .06)
+	var place := Vector3(sin(yaw) * cos(pp), sin(pp), cos(yaw) * cos(pp))
 	for q in range(1, 11):
 		var t := q / 10.0
-		var x := cam_tgt.x + sin(yaw) * cos(pitch) * cam_dist * t
-		var y := cam_tgt.y + sin(pitch) * cam_dist * t
-		var z := cam_tgt.z + cos(yaw) * cos(pitch) * cam_dist * t
-		if G.ground_at(x, z) + .6 > y:
-			cd = maxf(2.5, cam_dist * (t - .1))
+		var p := cam_tgt + place * cam_dist * t
+		if G.ground_at(p.x, p.z) + .6 > p.y:
+			cd = maxf(minf(2.5, cam_dist), cam_dist * (t - .1))
 			break
-	var cp := Vector3(cam_tgt.x + sin(yaw) * cos(pitch) * cd, cam_tgt.y + sin(pitch) * cd, cam_tgt.z + cos(yaw) * cos(pitch) * cd)
+	var cp := cam_tgt + place * cd
 	cp.y = maxf(cp.y, G.ground_at(cp.x, cp.z) + .6)
+	# first person: zoomed all the way in, the camera sits in his face screen
+	var fp := cam_dist < .9
+	if fp:
+		var eye: Vector3 = robot.part("head").global_position + Vector3(0, .33, 0)
+		cp = eye - back * .35
+	if fp != first_person:
+		first_person = fp
+		# hide his body from the camera (not from the lights: his headlamps still shine)
+		for g in robot.find_children("*", "GeometryInstance3D", true, false): (g as GeometryInstance3D).layers = 2 if fp else 1
+		cam.cull_mask = 0xFFFFF & ~2 if fp else 0xFFFFF
 	if G.cam_shake > 0:
 		G.cam_shake = maxf(0, G.cam_shake - dt)
 		cp.x += (randf() - .5) * G.cam_shake
 		cp.y += (randf() - .5) * G.cam_shake
-	cam.look_at_from_position(cp, cam_tgt, Vector3.UP)
+	# the view always points along the camera angles (so with the camera pressed against the ground,
+	# you can still tilt it all the way back and look straight up at the sky)
+	cam.look_at_from_position(cp, cp - back, Vector3.UP)
 	var fov := 55 + clampf(hs / G.base_speed() - .2, 0, 1.4) * 6
 	if absf(cam.fov - fov) > .05: cam.fov = G.damp(cam.fov, fov, 3, dt)
 
@@ -539,7 +576,10 @@ func _run_step(st: Dictionary) -> void:
 		"set": G.S[st.k] = st.v
 		"sit": G.beach.sit(P, G.beach.chairs[int(st.get("i", 0))])
 		"talk": events.talk_uncle()
+		"dbg": print("DBG ", str(Expression.new().parse(st.e) == OK and true), " ", _dbg(st.e))
 		"bounce": for i in 3: fun.on_bounce()
+		"boost": Fun.add_boost(st.k, float(st.get("s", 30)))
+		"stage": G.S.D = float(st.v)
 		"wreck":
 			var w: Dictionary = G.sea_extras.wrecks.filter(func(q): return q.skel)[int(st.get("i", 0))]
 			P.x = w.x + 9; P.z = w.z + 6; P.y = G.ground_at(P.x, P.z) + 3

@@ -67,6 +67,15 @@ func _ready() -> void:
 	_make_fires()
 
 var fires: Array = []
+var torch_lights: Array = []
+
+func _process(_dt: float) -> void:
+	var t := G.time
+	for i in torch_lights.size():
+		var L: OmniLight3D = torch_lights[i]
+		var fl := .8 + .12 * sin(t * 11 + i * 3) + .08 * sin(t * 23.7 + i * 7) + .05 * sin(t * 41 + i)
+		L.light_energy = (.5 + 2.2 * G.night + .8 * G.dusk) * fl
+		L.omni_range = 7 + 5 * G.night
 ## the torch flames: a noise-driven fire sheet (two, crossed) instead of the old solid cone
 func _make_fires() -> void:
 	var sh := load("res://shaders/fire.gdshader")
@@ -91,6 +100,15 @@ func _make_fires() -> void:
 			add_child(m)
 			m.global_position = base
 		fires.append(base)
+		# and a real light, flickering, that matters most after dark
+		var L := OmniLight3D.new()
+		L.light_color = Color("ff9a45")
+		L.omni_range = 9
+		L.omni_attenuation = 1.4
+		L.shadow_enabled = false
+		add_child(L)
+		L.global_position = base + Vector3(0, .5, 0)
+		torch_lights.append(L)
 
 func _make_label() -> void:
 	label_vp = SubViewport.new()

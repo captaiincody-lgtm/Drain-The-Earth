@@ -397,8 +397,9 @@ func _start_uncle() -> void:
 	var keys := {}
 	var g := M.build(M.D.intern, keys)
 	g.scale = Vector3.ONE * 1.35
+	g.visible = true
 	add_child(g)
-	var r := {"g": g, "i": 0, "phase": "in", "t": 0.0, "talked": false}
+	var r := {"g": g, "i": 0, "phase": "drop", "t": 0.0, "talked": false, "alt": 38.0}
 	for k in keys: r[k.substr(2)] = keys[k]
 	r["scoop"].visible = false
 	# the suit: charcoal, with a white shirt, a red tie and gold cufflinks
@@ -441,7 +442,7 @@ func _start_uncle() -> void:
 	black.roughness = .1
 	black.metallic = .5
 	var fz := habb.end.z + .02
-	var fy := habb.get_center().y + habb.size.y * .1
+	var fy := habb.get_center().y - habb.size.y * .02
 	for s in [-1, 1]:
 		var lens := MeshInstance3D.new()
 		var lm := BoxMesh.new()
@@ -457,10 +458,41 @@ func _start_uncle() -> void:
 	bridge.material_override = black
 	bridge.position = Vector3(0, fy + habb.size.y * .08, fz)
 	head.add_child(bridge)
-	# where he comes from: the shack side of you, strolling in
+	# his own Heli-brella: gold and black, naturally
+	var br := Node3D.new()
+	r["arms.1"].add_child(br)
+	br.position = Vector3(0, -.45, 0)
+	br.rotation.x = PI
+	var pole := MeshInstance3D.new()
+	var pm := CylinderMesh.new()
+	pm.top_radius = .025; pm.bottom_radius = .025; pm.height = 1.4
+	pole.mesh = pm
+	pole.material_override = black
+	pole.position.y = .7
+	br.add_child(pole)
+	var rotor := Node3D.new()
+	rotor.position.y = 1.4
+	br.add_child(rotor)
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color("f2c14e")
+	gold.metallic = .6
+	gold.roughness = .3
+	for k in 8:
+		var seg := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0; cm.bottom_radius = .5; cm.height = .35; cm.radial_segments = 3
+		seg.mesh = cm
+		seg.material_override = gold if k % 2 == 0 else black
+		seg.rotation.y = k * TAU / 8
+		seg.position = Vector3(sin(k * TAU / 8) * .45, 0, cos(k * TAU / 8) * .45)
+		seg.scale = Vector3(1, 1, 1.6)
+		rotor.add_child(seg)
+	r.brella = br
+	r.rotor = rotor
+	# he lands a few steps from you
 	var a := randf() * TAU
-	r.pos = Vector2(P.x + cos(a) * 26, P.z + sin(a) * 26)
-	if not G.surface_at(r.pos.x, r.pos.y).is_empty(): r.pos = Vector2(P.x, P.z) + Vector2(0, 24)
+	r.pos = Vector2(P.x + cos(a) * 5, P.z + sin(a) * 5)
+	if not G.surface_at(r.pos.x, r.pos.y).is_empty(): r.pos = Vector2(P.x, P.z) + Vector2(0, 5)
 	data.uncle = r
 	data.offered = false
 	var l := Label3D.new()
@@ -474,7 +506,7 @@ func _start_uncle() -> void:
 	l.outline_modulate = Color(0.05, .1, .2, .85)
 	add_child(l)
 	data.speech = l
-	G.say("Your rich robot uncle, Uncle Bolt, has come to visit! Go say hi (walk up to him and press E).", 7)
+	G.say("Your rich robot uncle, Uncle Bolt, is dropping in! Go say hi (walk up to him and press E).", 7)
 
 func _uncle(dt: float, P) -> void:
 	var r: Dictionary = data.uncle
@@ -482,7 +514,23 @@ func _uncle(dt: float, P) -> void:
 	var gy := G.ground_at(r.pos.x, r.pos.y)
 	var w := G.surface_at(r.pos.x, r.pos.y)
 	var to_p := Vector2(P.x - r.pos.x, P.z - r.pos.y)
+	var fly := 0.0 # how high above the ground he is, under his Heli-brella
 	match r.phase:
+		"drop":
+			r.alt = maxf(0, r.alt - dt * (6.0 if r.alt > 4 else 3.0))
+			fly = r.alt
+			r.brella.visible = true
+			r.rotor.rotation.y += dt * 22
+			r["arms.1"].rotation.x = -3.0
+			r["legs.0"].rotation.x = sin(G.time * 3) * .2
+			r["legs.1"].rotation.x = -sin(G.time * 3) * .2
+			r.g.rotation.y = atan2(to_p.x, to_p.y)
+			if randf() < dt * 20: G.fx.emit(r.g.global_position + Vector3((randf() - .5) * 1.4, 2.5, (randf() - .5) * 1.4), Vector3(0, -5, 0), .4, .1, Fx.FOAM, 0, 1)
+			if r.alt <= 0:
+				r.phase = "in"
+				r.brella.visible = false
+				G.sfx.play("land_1")
+				for q in 16: G.fx.emit(r.g.global_position + Vector3(0, .1, 0), Vector3((randf() - .5) * 5, .5 + randf(), (randf() - .5) * 5), .6, .25, Fx.SAND, -1, 2)
 		"in":
 			# he follows you around (at a dignified stroll) until you talk to him
 			if to_p.length() > 3.2: _walk(r, Vector2(P.x, P.z) - to_p.normalized() * 3.0, dt, 5.5 if to_p.length() < 30 else 12.0)
@@ -491,12 +539,20 @@ func _uncle(dt: float, P) -> void:
 				r["legs.0"].rotation.x = 0; r["legs.1"].rotation.x = 0
 				r["arms.1"].rotation.x = -2.6 + sin(G.time * 8) * .2 # a big wave
 		"bye":
-			r["arms.1"].rotation.x = -2.6 + sin(G.time * 8) * .3
-			if r.t > 3:
-				r["arms.1"].rotation.x = 0
-				if _walk(r, r.pos + Vector2(sin(r.g.rotation.y + PI), cos(r.g.rotation.y + PI)) * 5, dt, 6.0) or r.t > 9:
-					length = minf(length, t)
-	r.g.position = Vector3(r.pos.x, maxf(gy, w[0] - .9 if w.size() else gy), r.pos.y)
+			# a wave goodbye, then up and away under his Heli-brella
+			if r.t < 2.5:
+				r["arms.0"].rotation.x = -2.6 + sin(G.time * 8) * .3
+			else:
+				r["arms.0"].rotation.x = 0
+				r.brella.visible = true
+				r["arms.1"].rotation.x = -3.0
+				r.rotor.rotation.y += dt * 26
+				r.alt += dt * minf(10.0, (r.t - 2.5) * 4)
+				r.pos += Vector2(.6, .3) * dt * minf(6.0, r.t - 2.5)
+				if randf() < dt * 20 and r.alt < 6: G.fx.emit(r.g.global_position + Vector3((randf() - .5) * 2, .1, (randf() - .5) * 2), Vector3((randf() - .5) * 5, .6, (randf() - .5) * 5), .6, .24, Fx.SAND, -1, 2)
+				if r.alt > 60: length = minf(length, t)
+			fly = r.alt
+	r.g.position = Vector3(r.pos.x, maxf(gy, w[0] - .9 if w.size() else gy) + fly, r.pos.y)
 	if data.has("speech") and is_instance_valid(data.speech):
 		data.speech.global_position = r.g.global_position + Vector3(0, 3.3, 0)
 		data.speech.visible = to_p.length() < 40
@@ -507,7 +563,7 @@ func talk_uncle() -> void:
 	_uncle_offer()
 
 func uncle_near(P) -> bool:
-	return kind == "uncle" and data.has("uncle") and data.uncle.phase == "in" and Vector2(P.x - data.uncle.pos.x, P.z - data.uncle.pos.y).length() < 3.6
+	return kind == "uncle" and data.has("uncle") and data.uncle.phase == "in" and not data.get("offered", true) and Vector2(P.x - data.uncle.pos.x, P.z - data.uncle.pos.y).length() < 3.6
 
 ## the two most expensive things you could buy right now (picked from the top few, at random)
 func _uncle_offer() -> void:
@@ -530,12 +586,15 @@ func _uncle_offer() -> void:
 	if S.jet: lists += G.JET_UP
 	for u in lists:
 		var k: String = u.k
-		if S[k] >= u.max or (u.has("need") and not G.has_pet()): continue
+		if S[k] >= u.max or (u.has("need") and not G.has_pet()) or k in ["portal", "jet", "drain"]: continue
 		c.append({"n": String(u.n) + (" (level %d)" % (S[k] + 1) if u.max > 1 else ""), "d": String(u.d), "cost": float(u.cost.call(S[k])), "do": func():
 			S[k] += 1
 			if k == "petCrab": S.pet = "crab"
 			if k == "petSlug": S.pet = "slug"})
-	c = c.filter(func(o): return o.cost < INF)
+	# nothing game-breaking: no Pocket Portal or Heli-brella, and nothing far beyond what you could
+	# save up for yourself soon (a few times your money, or about fifteen minutes of income)
+	var limit := maxf(maxf(S.coins * 4, G.income() * 900), 600.0)
+	c = c.filter(func(o): return o.cost < INF and o.cost <= limit and not o.get("op", false))
 	c.sort_custom(func(a, b): return a.cost > b.cost)
 	var top := c.slice(0, 5)
 	top.shuffle()
@@ -679,7 +738,7 @@ func _alien_bottle() -> Node3D:
 
 ## a HUD marker for something you can walk to
 func marker(P):
-	if kind == "uncle" and data.has("uncle") and data.uncle.phase == "in": return [data.uncle.g.global_position + Vector3(0, 3, 0), "Uncle Bolt"]
+	if kind == "uncle" and data.has("uncle") and data.uncle.phase in ["drop", "in"] and not data.get("offered", true): return [data.uncle.g.global_position + Vector3(0, 3, 0), "Uncle Bolt"]
 	if kind == "starfall" and data.get("landed", false) and not alien_carry: return [data.to + Vector3(0, 1.5, 0), "Fallen star"]
 	if kind == "starfall" and alien_carry:
 		var dp: Vector2 = G.depot.dump_point()

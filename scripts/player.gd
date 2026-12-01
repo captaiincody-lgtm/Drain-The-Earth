@@ -36,6 +36,7 @@ var jetIdle := 9.0
 var airT := 0.0
 var jump_buf := 0.0
 var e_tap := false
+var portal_warned := false
 var relax = null # the beach chair you are lounging in
 var reach_pt := Vector3.ZERO
 var src_pt := Vector3.ZERO # where the water visibly lifts out of the sea: wanders 0.5–2 m in front of you
@@ -255,15 +256,8 @@ func update(dt: float) -> void:
 		G.sfx.next_song()
 		G.sfx.play("click")
 		G.depot.radio_spin += 1.2
-	# a Space press waiting to see if it's a tap (dive) or a hold (Heli-brella)
-	if dive_pending > 0:
-		dive_pending -= dt
-		if onG or swim or climb or slide: dive_pending = -1.0
-		elif not G.key(KEY_SPACE):
-			dive_pending = -1.0
-			_dive(hs0)
-	# ---- Heli-brella: hold Space in the air ----
-	jetting = bool(S.jet) and dive_pending <= 0 and G.key(KEY_SPACE) and not busy and not onG and not swim and not climb and not dive and not slide and fuel > 0 and (airT > .22 or vy < -1)
+	# ---- Heli-brella: hold V in the air (its own key, so jumps and dives never pop it open) ----
+	jetting = bool(S.jet) and G.key(KEY_V) and not busy and not onG and not swim and not climb and not dive and not slide and fuel > 0 and (airT > .08 or vy < -1)
 	if jetting:
 		fuel = maxf(0, fuel - dt)
 		jetIdle = 0
@@ -401,11 +395,9 @@ func update(dt: float) -> void:
 				G.sfx.play("flip")
 				for i in 14: emit(Vector3(x, y + .3, z), Vector3((rnd() - .5) * 4, -1 - rnd() * 2, (rnd() - .5) * 4), .5, .18, Fx.FOAM, -2, 2)
 			elif not climb and not swim:
-				# after the last jump, Space dives (Mario Sunshine style). With the Heli-brella, a tap dives
-				# and holding Space flies, so the dive waits a moment to see which it is.
+				# after the last jump, Space dives (Mario Sunshine style)
 				jump_buf = 0
-				if S.jet and fuel > 0: dive_pending = .16
-				else: _dive(hs0)
+				_dive(hs0)
 	if jetting:
 		AN.jetSnd -= dt
 		if AN.jetSnd <= 0:
@@ -589,7 +581,7 @@ func update(dt: float) -> void:
 			if S.carry > G.cap():
 				var extra: float = S.carry - G.cap()
 				S.carry = G.cap()
-				G.overflow(extra)
+				G.overflow(extra, 2.0) # a lucky gulp's overflow pays double
 		if G.cap() - S.carry < G.cap() * .004:
 			S.carry = G.cap(); scoop = false
 			AN.happy = 1
@@ -621,9 +613,14 @@ func update(dt: float) -> void:
 			var sy := maxf(src_pt.y, G.ground_at(sx, sz)) + .05
 			var tt := .22 + rnd() * .12
 			emit(Vector3(sx, sy, sz), Vector3((hp.x - sx) / tt, (hp.y - sy) / tt, (hp.z - sz) / tt), tt, .13, Fx.FOAM if rnd() < .4 else Fx.WATER, 0, 0)
-	if S.portal and G.key(KEY_Q) and not G.menu_open and S.carry > 0 and dump <= 0:
-		finish_dump()
-		for i in 30: emit(Vector3(x, y + 1, z), Vector3((rnd() - .5) * 4, rnd() * 4, (rnd() - .5) * 4), .7, .2, [.7, .5, 1], -2, 2)
+	if S.portal and G.key(KEY_Q) and not G.menu_open and S.carry > 0 and dump <= 0 and not portal_warned:
+		if S.carry < G.cap() * .5:
+			G.say("The Pocket Portal needs at least half a tank to open.", 2.5)
+			portal_warned = true
+		else:
+			finish_dump()
+			for i in 30: emit(Vector3(x, y + 1, z), Vector3((rnd() - .5) * 4, rnd() * 4, (rnd() - .5) * 4), .7, .2, [.7, .5, 1], -2, 2)
+	if not G.key(KEY_Q): portal_warned = false
 	G.depot.update_secrets(dt, self)
 	# the hull creaks under the pressure as you go deeper: every 100 m, and now and then on the way down
 	var dm := floori(-y / 100)

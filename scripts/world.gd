@@ -316,7 +316,10 @@ func update_sky(dt: float) -> void:
 			m.set_shader_parameter("night", G.night)
 	# the light: the sun by day, the moon by night (they swap while both are low and dim)
 	var up := sun_d if sun_d.y > -.02 else moon_d
-	if absf(sun.basis.z.dot(up) - 1) > 1e-6: sun.look_at_from_position(Vector3.ZERO, -up, Vector3.UP if absf(up.y) < .99 else Vector3.FORWARD)
+	# every frame (the sun moves a tiny bit each frame; at sunset even tiny steps make long shadows jump)
+	sun.basis = Basis.looking_at(-up, Vector3.UP if absf(up.y) < .99 else Vector3.FORWARD)
+	# long, low-sun shadows fade out near the horizon instead of stretching across the world
+	sun.shadow_opacity = clampf(up.y * 5, 0, 1) * (.6 if sun_d.y <= -.02 else 1.0)
 	# shooting stars, now and then at night
 	if G.night > .6:
 		next_shoot -= dt

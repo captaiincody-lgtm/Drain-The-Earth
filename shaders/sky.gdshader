@@ -25,6 +25,7 @@ float h21(vec2 p) {
 	q += dot(q, q.yzx + 33.33);
 	return fract((q.x + q.y) * q.z);
 }
+float h21b(vec2 p) { return h21(p); }
 float n2(vec2 p) {
 	vec2 i = floor(p), f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
@@ -122,13 +123,59 @@ void sky() {
 				col += vec3(0.6, 0.8, 1.0) * smoothstep(0.012, 0.0, dd) * k * 0.4 * life * night;
 			}
 		}
-		// ---- the moon
+		// ---- the moon: twice the size it was, a lit sphere (waxing gibbous) with dark maria and craters
 		float mdot = dot(v, md);
-		if (night > 0.01) {
-			float disc = smoothstep(0.99955, 0.9997, mdot);
-			vec3 mc = vec3(0.92, 0.93, 0.88) * (0.8 + 0.2 * n3(v * 900.0));
-			col = mix(col, mc, disc * night);
-			col += vec3(0.5, 0.6, 0.8) * pow(max(mdot, 0.0), 120.0) * 0.25 * night;
+		if (night > 0.01 && mdot > 0.995) {
+			float rad = 0.0245; // angular radius (radians)
+			vec3 mr = normalize(cross(md, vec3(0.0, 1.0, 0.0)));
+			vec3 mu = cross(mr, md);
+			vec2 q = vec2(dot(v, mr), dot(v, mu)) / rad;
+			float r2 = dot(q, q);
+			if (r2 < 1.0) {
+				vec3 nrm = mr * q.x + mu * q.y - md * sqrt(1.0 - r2);
+				vec3 L = normalize(-md * 0.35 + mr * 0.94); // the sun, off to one side
+				float lit = smoothstep(-0.05, 0.12, dot(nrm, L));
+				vec2 sp = q * 1.0 + vec2(3.1, 7.4);
+				float maria = smoothstep(0.48, 0.62, n3(vec3(sp * 1.6, 1.0)) * 0.65 + n3(vec3(sp * 3.7, 4.0)) * 0.35);
+				float alb = mix(0.92, 0.55, maria);
+				// craters: rimmed circles at two sizes
+				for (int k = 0; k < 2; k++) {
+					float sc = k == 0 ? 5.0 : 11.0;
+					vec2 cq = q * sc;
+					vec2 ci = floor(cq);
+					float hh = h21(ci + float(k) * 17.0);
+					vec2 co = vec2(h21(ci + 3.0), h21(ci + 9.0)) * 0.6 + 0.2;
+					float cr = length(fract(cq) - co) / (0.15 + 0.25 * hh);
+					float on = step(0.55, hh);
+					alb *= 1.0 - on * (smoothstep(1.0, 0.6, cr) * 0.25 - smoothstep(0.85, 1.0, cr) * smoothstep(1.25, 1.0, cr) * 0.25);
+				}
+				alb *= 0.9 + 0.2 * n3(vec3(q * 40.0, 2.0));
+				vec3 mc = vec3(0.95, 0.94, 0.88) * alb * (lit * 1.05 + 0.04); // a little earthshine on the dark side
+				float edge = smoothstep(1.0, 0.96, r2);
+				col = mix(col, mc, edge * night);
+			}
+		}
+		if (night > 0.01) col += vec3(0.5, 0.6, 0.8) * pow(max(mdot, 0.0), 60.0) * 0.28 * night;
+		// ---- Andromeda, about a billion years from now: a small tilted spiral, a few degrees across
+		if (night > 0.01 && y > 0.0) {
+			vec3 sv2 = rot_y(v, star_rot);
+			vec3 ad = normalize(vec3(-0.55, 0.62, 0.56));
+			if (dot(sv2, ad) > 0.98) {
+				vec3 ar = normalize(cross(ad, vec3(0.0, 1.0, 0.0)));
+				vec3 au = cross(ar, ad);
+				vec2 g = vec2(dot(sv2, ar), dot(sv2, au)) / 0.05;
+				float tilt = 0.6;
+				g = mat2(vec2(cos(tilt), sin(tilt)), vec2(-sin(tilt), cos(tilt))) * g;
+				g.y *= 3.2; // seen at a steep angle, so it's a long ellipse
+				float rr = length(g);
+				float th = atan(g.y, g.x);
+				float arms = 0.6 + 0.4 * sin(th * 2.0 - log(rr + 0.05) * 4.0);
+				float disk = exp(-rr * 2.3) * arms;
+				float core = exp(-rr * rr * 30.0);
+				float lanes = smoothstep(0.3, 0.6, abs(sin(rr * 9.0 + th * 0.5))) * 0.4 + 0.6;
+				vec3 ac = vec3(0.55, 0.65, 0.95) * disk * lanes * 0.55 + vec3(1.0, 0.9, 0.7) * core * 0.9;
+				col += ac * night * (1.0 - storm) * smoothstep(0.0, 0.2, y);
+			}
 		}
 		// ---- the sun disc
 		col += vec3(1.0, 0.9, 0.7) * smoothstep(0.99935, 0.99965, sdot) * 3.0 * sunUp;

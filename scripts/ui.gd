@@ -23,6 +23,8 @@ var ptxt: Label
 var coins: Label
 var rate: Label
 var cbar: ColorRect
+var tank_shown := 0.0
+var tank_flow := 0.0
 var ctext: Label
 var jrow: Control
 var fbar: ColorRect
@@ -257,9 +259,15 @@ func _build_hud() -> void:
 	rate = lbl("", 12, C_LBL, F.inter600, true)
 	rate.custom_minimum_size.x = 262
 	sv.add_child(rate)
-	var cb := bar(8, Color("5fd4ff"), Color("9ff0ff"))
+	# the tank: a bar of liquid that fills smoothly, sloshing as the water comes in
+	var cb := bar(12, Color("5fd4ff"), Color("9ff0ff"))
 	sv.add_child(cb[0])
 	cbar = cb[1]
+	var lm := ShaderMaterial.new()
+	lm.shader = preload("res://shaders/ui_liquid.gdshader")
+	lm.set_shader_parameter("a", Color("2b86d6"))
+	lm.set_shader_parameter("b", Color("6fe0ff"))
+	cbar.material = lm
 	ctext = lbl("", 13, Color("dff3ff"), F.inter600, true)
 	sv.add_child(ctext)
 	jrow = VBoxContainer.new()
@@ -393,12 +401,23 @@ func hud_update(P: Player, cam: Camera3D) -> void:
 	sub.text = (G.sig4(pct) + "% drained · " if pct >= .01 else "") + ("the sea is gone" if seaM == null else ("sea level 0 m" if seaM < .5 else "sea level −" + G.fmt_int(seaM) + " m"))
 	coins.text = G.RD + G.money(S.coins) + ("   · %d gem%s" % [S.gems, "" if S.gems == 1 else "s"] if S.gems > 0 else "")
 	rate.text = "+" + G.RD + G.money(G.auto_rate() * G.coin_mult()) + "/s from machines" + _boost_text()
-	set_bar(cbar, S.carry / G.cap())
+	_update_boost_list()
+	# the shown level eases toward the real one, so pumped water flows in smoothly instead of in steps
+	var target := clampf(S.carry / G.cap(), 0, 1)
+	var dtu := get_process_delta_time()
+	var prev := tank_shown
+	tank_shown = target if absf(target - tank_shown) > .5 else G.damp(tank_shown, target, 5, dtu)
+	tank_flow = G.damp(tank_flow, clampf(absf(tank_shown - prev) / maxf(dtu, 1e-4) * 3, 0, 1), 4, dtu)
+	var back: Control = cbar.get_parent()
+	cbar.size = back.size
+	cbar.material.set_shader_parameter("level", tank_shown)
+	cbar.material.set_shader_parameter("flow", tank_flow)
+	cbar.material.set_shader_parameter("aspect", back.size.x / maxf(back.size.y, 1))
 	ctext.text = "%s: %s / %s L · %s %s L/s" % [G.TANKS[S.tank].n, G.big(S.carry), G.big(G.cap()), G.ARMS[S.arm].n, G.big(G.fill_rate())]
 	jrow.visible = S.jet > 0
 	if S.jet:
 		set_bar(fbar, P.fuel / G.j_fuel_max())
-		ftext.text = "Heli-brella ready · jump, then hold Space" if P.fuel >= G.j_fuel_max() - .01 else ("Heli-brella %.1f s" % P.fuel if P.jetting else "Heli-brella recharging")
+		ftext.text = "Heli-brella ready · jump, then hold V" if P.fuel >= G.j_fuel_max() - .01 else ("Heli-brella %.1f s" % P.fuel if P.jetting else "Heli-brella recharging")
 	var si2 := G.stage_idx()
 	dtext.text = "Depot: %s · %d%% full" % [G.STAGES[si2][1], floori(clampf(S.D / G.STAGES[si2][0], 0, 1) * 100)]
 	ptext.text = "Field pumps placed: %d / %d" % [S.pumps.size(), S.fp] if S.fp else ""
@@ -453,10 +472,55 @@ func hud_update(P: Player, cam: Camera3D) -> void:
 func _boost_text() -> String:
 	var ev: String = G.events.active_text() if G.events else ""
 	if ev != "": ev = "\n" + ev
-	if G.boosts.is_empty(): return ev
-	var parts: Array = []
-	for k in G.boosts: parts.append("%s %d s" % [Fun.boost_name(k), ceili(G.boosts[k])])
-	return ev + "\n" + " · ".join(parts)
+	return ev
+
+## the active boosts, listed down the left side: name, what it does, and how long it has left
+var boost_box: VBoxContainer
+var boost_rows := {}
+func _update_boost_list() -> void:
+	if boost_box == null:
+		boost_box = VBoxContainer.new()
+		boost_box.add_theme_constant_override("separation", 8)
+		boost_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		boost_box.position = Vector2(14, 150)
+		hud.add_child(boost_box)
+	for k in boost_rows.keys():
+		if not G.boosts.has(k):
+			boost_rows[k].panel.queue_free()
+			boost_rows.erase(k)
+	for b in G.BOOSTS:
+		var k: String = b[0]
+		if not G.boosts.has(k): continue
+		if not boost_rows.has(k):
+			var p := PanelContainer.new()
+			p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var col: Color = b[2]
+			p.add_theme_stylebox_override("panel", sbox(Color(.04, .1, .17, .82), 12, col, 2, Vector4(12, 8, 12, 8)))
+			p.custom_minimum_size.x = 230
+			var v := VBoxContainer.new()
+			v.add_theme_constant_override("separation", 3)
+			v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			p.add_child(v)
+			var top := HBoxContainer.new()
+			v.add_child(top)
+			var nm := lbl("", 15, col.lightened(.35), F.baloo800)
+			nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			top.add_child(nm)
+			var secs := lbl("", 14, Color("dff3ff"), F.inter700)
+			top.add_child(secs)
+			v.add_child(lbl(String(G.BOOST_DESC.get(k, "")), 11, C_LBL, F.inter600, true))
+			var tb := bar(5, col, col.lightened(.4))
+			v.add_child(tb[0])
+			boost_box.add_child(p)
+			boost_rows[k] = {"panel": p, "name": nm, "secs": secs, "bar": tb[1], "max": G.boosts[k]}
+		var r: Dictionary = boost_rows[k]
+		var left: float = G.boosts[k]
+		r.max = maxf(r.max, left)
+		var x: float = G.bx(k)
+		r.name.text = String(b[1]) + (" ×%d" % int(x) if k in ["cash", "pump", "tank"] and x > 2 else "")
+		r.secs.text = "%d s" % ceili(left)
+		set_bar(r.bar, left / r.max)
+		r.panel.modulate.a = .55 + .45 * absf(sin(G.time * 6)) if left < 5 else 1.0
 
 func _dep_mark(P: Player, cam: Camera3D) -> void:
 	var dp: Vector2 = G.depot.dump_point()
@@ -815,7 +879,7 @@ func _tab_tools() -> Control:
 		body = [h3("Back tanks"), intro_p("The tank on your back. Bigger tanks carry more water per trip."), grid(line_cards(G.TANKS, S.tank, S.tankMax, "tank", func(c): return "Holds %s." % G.vol(c.cap), func(i): return "With its parts: " + G.vol(G.cap_of(i))))]
 	else:
 		var b = "Owned" if S.jet else buy_btn(G.JETPACK_COST, func(): _buy_jet())
-		body = [h3("Heli-brella"), intro_p("An umbrella with a motor in it. Jump, then hold Space: you hold it up and it spins like a helicopter. It runs on a battery that recharges on the ground or while you climb."), grid([card("Heli-brella", "Hold Space in the air to fly. Upgrade its rotor, steering, battery and charger in Tools Upgrades.", {"eff": "%.1f s of flight" % G.j_fuel_max() if S.jet else "", "btn": b, "cls": "hi" if S.jet else ""})])]
+		body = [h3("Heli-brella"), intro_p("An umbrella with a motor in it. Jump, then hold V: you hold it up and it spins like a helicopter. It runs on a battery that recharges on the ground or while you climb."), grid([card("Heli-brella", "Hold V in the air to fly. Upgrade its rotor, steering, battery and charger in Tools Upgrades.", {"eff": "%.1f s of flight" % G.j_fuel_max() if S.jet else "", "btn": b, "cls": "hi" if S.jet else ""})])]
 	return side_layout(cats, cat, func(k): S.toolCat = k; render_menu(), body)
 
 func _tab_upgrades() -> Control:
@@ -902,7 +966,7 @@ func _tab_depot(body: VBoxContainer) -> void:
 func _tab_fun() -> Control:
 	var S: Dictionary = G.S
 	var cat: String = S.get("funCat", "luck")
-	var groups := {"luck": ["Lucky Bubbles", ["luck", "bubbleVal", "rainbow"], "Every half minute or so a coloured bubble drifts up to the sea surface near you and waits there for up to 90 seconds. Pop it for a boost: Double Cash, Double Pump, Turbo Legs, Moon Jump, Big Gulp (double tank) or Treasure Magnet. Rainbow bubbles give them all at once."],
+	var groups := {"luck": ["Lucky Bubbles", ["luck", "bubbleVal", "rainbow", "compound"], "Every minute or so a coloured bubble drifts up to the sea surface near you and waits there for up to 90 seconds. Pop it for a boost: Double Cash, Double Pump, Turbo Legs, Moon Jump, Big Gulp (double tank) or Treasure Magnet. Rainbow bubbles give them all at once."],
 		"duck": ["Pets", ["petCrab", "petSlug", "duckPaddle", "duckNose"], "A pet follows you everywhere, helps you pump in the water, cheers when you pour and can learn to fetch treasure. Bounce up and down to make it dance. Stand still next to it for a moment."]}
 	var cats: Array = []
 	for k in ["luck", "duck"]:
@@ -1160,7 +1224,7 @@ func _tab_settings(body: VBoxContainer) -> void:
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(right)
 	right.add_child(h3("Controls"))
-	right.add_child(keys_grid([["W A S D", "Move"], ["Shift", "Sprint (on land and in water)"], ["Space", "Jump · again in the air to double-jump · swim up"], ["Hold Space in the air", "Fly with the Heli-brella (once you own it)"], ["Walk into a cliff", "Climb · Space wall-jumps"], ["Space after your last jump", "Dive (belly-slide on landing); hold it instead to fly"], ["C", "Crouch · swim down in water"], ["Hold E", "Pump water · pour at the depot · radio"], ["F", "Field pump"], ["Q", "Pocket Portal"], ["Tab  Esc", "Workshop"], ["M", "Music on/off"], ["Drag  Scroll", "Camera"]]))
+	right.add_child(keys_grid([["W A S D", "Move"], ["Shift", "Sprint (on land and in water)"], ["Space", "Jump · again in the air to double-jump · swim up"], ["Hold V in the air", "Fly with the Heli-brella (once you own it)"], ["Walk into a cliff", "Climb · Space wall-jumps"], ["Space after your last jump", "Dive (belly-slide on landing)"], ["C", "Crouch · swim down in water"], ["Hold E", "Pump water · pour at the depot · radio"], ["F", "Field pump"], ["Q", "Pocket Portal"], ["Tab  Esc", "Workshop"], ["M", "Music on/off"], ["Drag  Scroll", "Camera"]]))
 
 func _check(text: String, on: bool, cb: Callable) -> CheckBox:
 	var c := CheckBox.new()
@@ -1243,7 +1307,7 @@ func _buy_jet() -> void:
 	if not _pay(G.JETPACK_COST): return
 	G.S.jet = 1
 	G.player.fuel = G.j_fuel_max()
-	say("Heli-brella! Jump, then hold Space to fly.", 5)
+	say("Heli-brella! Jump, then hold V to fly.", 5)
 	_done_buy()
 
 func _buy_part(line: String, i: int, k: String, cost: float) -> void:

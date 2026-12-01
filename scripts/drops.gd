@@ -207,9 +207,15 @@ func _reward() -> float:
 # ---------------------------------------------------------------- each frame
 func update(dt: float, P) -> void:
 	var S: Dictionary = G.S
-	if not S.has("nextDrop") or S.nextDrop <= 0: S.nextDrop = S.played + 60.0 # the first one comes a minute in
-	if ship_t < 0 and S.played >= S.nextDrop:
-		S.nextDrop = S.played + EVERY
+	# supply drops come in windows: each window has an even chance of one drop, at a random moment
+	if not S.has("dropWin") or S.dropWin <= 0:
+		S.dropWin = S.played + EVERY
+		S.nextDrop = S.played + 60.0 + randf() * 90 # the first one comes early
+	if S.played >= S.dropWin:
+		S.dropWin = S.played + EVERY
+		S.nextDrop = S.played + randf() * EVERY if randf() < .5 else -1.0
+	if ship_t < 0 and S.nextDrop > 0 and S.played >= S.nextDrop:
+		S.nextDrop = -1.0
 		_launch(P)
 	if ship_t >= 0:
 		ship_t += dt

@@ -24,6 +24,7 @@ var bounces: Array = [] # times you jumped or crouched (bounce a few times and t
 # ---------------------------------------------------------------- bubbles
 var bubbles: Array = [] # {node, x, z, t, rainbow}
 var bubble_t := 10.0
+var bubble_at := 1e9
 var bubble_mesh: SphereMesh
 var boost_mats := {}
 var rainbow_mat: ShaderMaterial
@@ -353,10 +354,16 @@ func on_splash() -> void:
 func _update_bubbles(dt: float, P: Player) -> void:
 	var S: Dictionary = G.S
 	if G.sea:
+		# one bubble at a random moment in each window, and never more than three waiting at once
 		bubble_t -= dt
+		bubble_at -= dt
+		if bubble_at <= 0:
+			bubble_at = 1e9
+			if bubbles.size() < 3: _spawn_bubble(P)
 		if bubble_t <= 0:
-			bubble_t = G.BUBBLE_EVERY[S.luck] * (.75 + randf() * .5)
-			_spawn_bubble(P)
+			var win: float = G.BUBBLE_EVERY[S.luck]
+			bubble_t = win
+			bubble_at = randf() * win
 	var i := bubbles.size() - 1
 	while i >= 0:
 		var b: Dictionary = bubbles[i]
@@ -382,10 +389,21 @@ func _update_bubbles(dt: float, P: Player) -> void:
 		G.boosts[k] = maxf(0, G.boosts[k] - dt)
 		if G.boosts[k] <= 0:
 			G.boosts.erase(k)
+			G.boost_x.erase(k)
 			if k == "tank" and S.carry > G.cap():
 				var extra: float = S.carry - G.cap()
 				S.carry = G.cap()
 				G.overflow(extra)
+
+## a boost you already have adds its time; with Compound Interest, cash/pump/tank also double again
+static func add_boost(k: String, secs: float) -> void:
+	var had: bool = G.boost(k)
+	G.boosts[k] = G.boosts.get(k, 0.0) + secs
+	var cap := pow(2, 1 + G.S.get("compound", 0))
+	if not had: G.boost_x[k] = 2.0
+	elif k in ["cash", "pump", "tank"] and G.S.get("compound", 0) > 0:
+		G.boost_x[k] = minf(G.boost_x.get(k, 2.0) * 2, cap)
+		G.popup("%s is now ×%d!" % [boost_name(k), int(G.boost_x[k])])
 
 static func _boost_col(k: String) -> Array:
 	for b in G.BOOSTS:
@@ -428,12 +446,12 @@ func _pop(b: Dictionary, got: bool) -> void:
 	G.sfx.play("bubble")
 	G.robot.AN.happy = 1.5
 	if b.rainbow:
-		for bb in G.BOOSTS: G.boosts[bb[0]] = maxf(G.boosts.get(bb[0], 0.0), secs)
+		for bb in G.BOOSTS: add_boost(bb[0], secs)
 		G.sfx.play("frenzy")
 		G.say("FRENZY! Every boost at once for %d seconds." % secs, 5)
 	else:
-		G.boosts[b.kind] = maxf(G.boosts.get(b.kind, 0.0), secs)
-		G.popup("%s · %d s" % [boost_name(b.kind), secs])
+		add_boost(b.kind, secs)
+		G.popup("%s · +%d s" % [boost_name(b.kind), secs])
 	var col: Array = _boost_col(b.kind)
 	for q in 40:
 		var a := randf() * TAU

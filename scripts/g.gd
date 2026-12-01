@@ -143,6 +143,7 @@ var ROBOT_UP := [
 ## fun things: lucky bubbles, Quackers the duck
 var FUN_UP := [
 	{"k": "luck", "n": "Lucky Bubbles", "d": "Bubbles drift up to the sea surface near you. Each gives a short boost when you pop it. This makes them come more often.", "max": 5, "cost": func(n): return 120 * pow(8, n), "eff": func(n): return "a bubble about every %d s" % BUBBLE_EVERY[n]},
+	{"k": "compound", "n": "Compound Interest", "d": "Pop the same boost while it's running and it doubles again: Double Cash + Double Cash = 4× cash (pump and tank too), and the times add up.", "max": 3, "cost": func(n): return 2500 * pow(12, n), "eff": func(n): return "boosts stack up to %d×" % int(pow(2, n + 1)) if n > 0 else "boosts add time only"},
 	{"k": "bubbleVal", "n": "Long-Lasting Boosts", "d": "Bubble boosts last longer.", "max": 5, "cost": func(n): return 200 * pow(10, n), "eff": func(n): return "boosts last %d s" % BOOST_SECS[n]},
 	{"k": "rainbow", "n": "Rainbow Bubbles", "d": "Some bubbles shine every colour. Popping one starts a Frenzy: every boost at once.", "max": 3, "cost": func(n): return 2000 * pow(25, n), "eff": func(n): return ("%d%% of bubbles are rainbow" % [0, 6, 10, 15][n]) if n else "no rainbows yet"},
 	{"k": "petCrab", "n": "Clawdia the Crab", "d": "A crab who scuttles sideways after you, walks along the sea floor when you swim, and does the crab rave if you bounce up and down (jump or crouch a few times).", "max": 1, "cost": func(_n): return 300.0},
@@ -150,12 +151,16 @@ var FUN_UP := [
 	{"k": "duckPaddle", "n": "Paddle Power", "d": "Your pet helps you pump: while it's in the water with you, your pump arm is faster.", "max": 5, "cost": func(n): return 400 * pow(9, n), "eff": func(n): return "+%d%% pump speed" % (10 * n), "need": "pet"},
 	{"k": "duckNose", "n": "Treasure Sniffer", "d": "Your pet runs off to fetch treasure on dry ground and brings it back to you.", "max": 3, "cost": func(n): return 1500 * pow(20, n), "eff": func(n): return ("fetches from %d m away" % [0, 15, 30, 50][n]) if n else "doesn't fetch yet", "need": "pet"},
 ]
-const BUBBLE_EVERY := [30, 24, 19, 15, 12, 9]
+const BUBBLE_EVERY := [45, 36, 28, 22, 18, 14] # (a bubble turns up at a random moment in each window this long)
 const BOOST_SECS := [20, 30, 40, 50, 60, 75]
 ## bubble boosts: [key, name, colour]
 const BOOSTS := [["cash", "Double Cash", Color(1, .8, .2)], ["pump", "Double Pump", Color(.3, .9, 1)], ["speed", "Turbo Legs", Color(1, .35, .3)], ["jump", "Moon Jump", Color(.75, .5, 1)], ["tank", "Big Gulp", Color(.3, .5, 1)], ["magnet", "Treasure Magnet", Color(.4, 1, .5)]]
 var boosts := {} # key -> seconds left (not saved)
 func boost(k: String) -> bool: return boosts.get(k, 0.0) > 0
+## boosts that compound: picking up the same one again doubles it (with Compound Interest)
+var boost_x := {}
+func bx(k: String) -> float: return boost_x.get(k, 2.0) if boost(k) else 1.0
+const BOOST_DESC := {"cash": "Robo-Dollars per liter", "pump": "Pump speed", "speed": "Double walking speed", "jump": "Jump much higher", "tank": "Tank size (extra water goes to the depot when it ends)", "magnet": "Treasure flies to you from 30 m"}
 ## looks: bought once, worn any time
 const HATS := [["", "No hat", 0.0], ["party", "Party Hat", 25.0], ["flower", "Flower Crown", 150.0], ["captain", "Captain's Hat", 800.0], ["beanie", "Propeller Beanie", 4000.0], ["crown", "Royal Crown", 2.5e5]]
 const TRAILS := [["", "No trail", 0.0], ["sparkle", "Sparkles", 100.0], ["bubbles", "Bubbles", 600.0], ["rainbow", "Rainbow", 5000.0]]
@@ -163,7 +168,7 @@ const TRAILS := [["", "No trail", 0.0], ["sparkle", "Sparkles", 100.0], ["bubble
 var DEPOT_UP := [
 	{"k": "drain", "n": "Intake Drain", "d": "The depot sucks the water out of your tank when you walk up. No more pressing E.", "max": 1, "cost": func(_n): return 150.0},
 	{"k": "ref", "n": "Salt Refinery", "d": "Earn more Robo-Dollars per liter.", "max": 10, "cost": func(n): return 500 * pow(40, n), "eff": func(n): return "%d%% Robo-Dollars per liter" % (100 + n * 25)},
-	{"k": "portal", "n": "Pocket Portal", "d": "Press Q to send what's in your tank to the depot from anywhere.", "max": 1, "cost": func(_n): return 2.5e4},
+	{"k": "portal", "n": "Pocket Portal", "d": "Press Q to send what's in your tank to the depot from anywhere (once it's at least half full).", "max": 1, "cost": func(_n): return 2.5e4},
 ]
 const FP_MAX := 12
 func fp_cost(n: int) -> float: return round(300 * pow(6, n))
@@ -517,7 +522,7 @@ func fresh() -> Dictionary:
 	return {"D": 0.0, "coins": 0.0, "carry": 0.0, "arm": 0, "armMax": 0, "tank": 0, "tankMax": 0, "armUp": [], "tankUp": [],
 		"jet": 0, "jThrust": 0, "jVec": 0, "jFuel": 0, "jRech": 0, "claws": 0, "reach": 0, "spout": 0,
 		"subTab": "arm:0", "toolCat": "arm", "robCat": "move", "funCat": "luck", "song": 0, "maxDepth": 0.0, "tapes": [], "own": own,
-		"servo": 0, "spring": 0, "dbl": 0, "turbo": 0, "jets": 0, "slick": 0, "prop": 0, "skim": 0, "magnet": 0, "ballast": 0, "floaty": 0, "cannon": 0, "luck": 0, "bubbleVal": 0, "rainbow": 0, "duck": 0, "petCrab": 0, "petSlug": 0, "pet": "", "duckPaddle": 0, "duckNose": 0, "hats": [""], "hat": "", "trails": [""], "trail": "", "drops": [], "nextDrop": 0.0, "nextEvent": 0.0, "tod": .32, "gems": 0, "fins": 0, "aqjet": 0, "lamp": 0, "sonar": 0, "relics": [], "chests": [], "pearls": [], "bottles": 0,
+		"servo": 0, "spring": 0, "dbl": 0, "turbo": 0, "jets": 0, "slick": 0, "prop": 0, "skim": 0, "magnet": 0, "ballast": 0, "floaty": 0, "cannon": 0, "luck": 0, "compound": 0, "bubbleVal": 0, "rainbow": 0, "duck": 0, "petCrab": 0, "petSlug": 0, "pet": "", "duckPaddle": 0, "duckNose": 0, "hats": [""], "hat": "", "trails": [""], "trail": "", "drops": [], "nextDrop": 0.0, "nextEvent": 0.0, "tod": .32, "gems": 0, "fins": 0, "aqjet": 0, "lamp": 0, "sonar": 0, "relics": [], "chests": [], "pearls": [], "bottles": 0,
 		"drain": 0, "ref": 0, "portal": 0, "found": [], "fp": 0, "pumps": [], "x": 6.0, "z": EZ(30), "news": 0,
 		"played": 0.0, "started": false, "won": false, "saved": 0, "maxTrap": -1, "music": true, "sfx": true,
 		"vol": {"master": .8, "music": .6, "sfx": .8}, "autoCam": true, "shadows": true, "look": LOOK0.duplicate(), "tab": "tools"}
@@ -545,7 +550,7 @@ func load_game() -> bool:
 	var lk := LOOK0.duplicate()
 	for k in f.look: lk[k] = f.look[k]
 	f.look = lk
-	for k in ["armMax", "arm", "tank", "tankMax", "jet", "jThrust", "jVec", "jFuel", "jRech", "claws", "reach", "spout", "song", "servo", "spring", "dbl", "turbo", "jets", "slick", "prop", "skim", "magnet", "ballast", "floaty", "cannon", "luck", "bubbleVal", "rainbow", "duck", "petCrab", "petSlug", "duckPaddle", "duckNose", "gems", "fins", "aqjet", "lamp", "sonar", "drain", "ref", "portal", "fp", "news", "maxTrap"]:
+	for k in ["armMax", "arm", "tank", "tankMax", "jet", "jThrust", "jVec", "jFuel", "jRech", "claws", "reach", "spout", "song", "servo", "spring", "dbl", "turbo", "jets", "slick", "prop", "skim", "magnet", "ballast", "floaty", "cannon", "luck", "bubbleVal", "rainbow", "duck", "compound", "petCrab", "petSlug", "duckPaddle", "duckNose", "gems", "fins", "aqjet", "lamp", "sonar", "drain", "ref", "portal", "fp", "news", "maxTrap"]:
 		f[k] = int(f[k])
 	if f.duck > 0 and f.petCrab == 0 and f.petSlug == 0: # Quackers retired; he's been replaced by a crab
 		f.petCrab = 1
@@ -562,7 +567,7 @@ func auto_rate() -> float:
 	for k in AUTO.size(): r += AUTO[k].r * S.own[k] * mult(S.own[k])
 	return r
 
-func coin_mult() -> float: return relic("cash") * (1.0 + .25 * S.ref) * (1 + .1 * parts_of("arm", S.arm).filt) * (2.0 if boost("cash") else 1.0)
+func coin_mult() -> float: return relic("cash") * (1.0 + .25 * S.ref) * (1 + .1 * parts_of("arm", S.arm).filt) * bx("cash")
 
 ## each pump arm and each tank keeps its own parts
 func parts_of(line: String, i: int) -> Dictionary:
@@ -584,10 +589,10 @@ func rate_of(i: int) -> float:
 	var p := parts_of("arm", i)
 	return ARMS[i].r * pow(1.5, p.imp)
 
-func cap() -> float: return relic("tank") * cap_of(S.tank) * (1 + .12 * parts_of("arm", S.arm).wide) * (2.0 if boost("tank") else 1.0)
+func cap() -> float: return relic("tank") * cap_of(S.tank) * (1 + .12 * parts_of("arm", S.arm).wide) * bx("tank")
 func crit_chance() -> float: return [0.0, .05, .09, .14, .2][parts_of("arm", S.arm).crit] # per second of pumping
 var duck_helping := false # Quackers is paddling beside you (set by Fun)
-func fill_rate() -> float: return relic("pump") * rate_of(S.arm) * (2.0 if boost("pump") else 1.0) * (1 + .1 * S.duckPaddle if duck_helping else 1.0)
+func fill_rate() -> float: return relic("pump") * rate_of(S.arm) * bx("pump") * (1 + .1 * S.duckPaddle if duck_helping else 1.0)
 func pour_time() -> float: return .6 * (1 - .3 * parts_of("tank", S.tank).valve)
 func reach_fwd() -> float: return 1.4 + 1.1 * S.reach
 func reach_down() -> float: return 1.8 + 1.6 * S.reach
@@ -633,10 +638,13 @@ func credit(c: float) -> void:
 func income() -> float: return maxf(auto_rate(), .2) * coin_mult()
 
 ## water that didn't fit in the tank: it arcs from your tank straight into the depot
-func overflow(liters: float) -> void:
+## (the water was already taken from the sea; this counts it as drained and pays for it, at `pay`×)
+func overflow(liters: float, pay := 1.0) -> void:
 	if liters <= 0: return
 	credit(liters)
-	popup("Overflow! +" + vol(liters) + " straight to the depot")
+	var bonus := liters * coin_mult() * (pay - 1)
+	S.coins += bonus
+	popup("Overflow%s! +%s to the depot · +%s%s" % [" ×%d" % int(pay) if pay > 1 else "", vol(liters), RD, money(liters * coin_mult() * pay)])
 	if fx: fx.siphon(liters)
 
 ## ---------------------------------------------------------------- exploring
@@ -861,6 +869,7 @@ var player = null  # Player
 var life = null    # Life
 var cam_shake := 0.0
 var beach: Node3D
+var boardwalk: MultiMeshInstance3D # the planks from the shack to the depot
 var sea_extras: Node3D
 var night := 0.0 # 0 by day, 1 at night (set by World)
 var dusk := 0.0
