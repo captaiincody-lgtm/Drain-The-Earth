@@ -362,13 +362,14 @@ func small_splash(p: Vector3) -> void:
 	ripple(p, 1.3, .8, .5, .1)
 
 # ---------------------------------------------------------------- footprints
-func footprint(x: float, z: float, yaw: float) -> void:
+func footprint(x: float, z: float, yaw: float, at_y := NAN) -> void:
 	var g := G.grad_at(x, z)
 	var n := Vector3(-g.x, 1, -g.y).normalized()
 	var q := Quaternion(Vector3.UP, n) * Quaternion(Vector3.UP, yaw)
 	var i := fp_head
 	fp_head = (fp_head + 1) % FPN
-	prints[i] = {"x": x, "z": z, "t": 0.0, "xf": Transform3D(Basis(q), Vector3(x, G.ground_at(x, z) + .02, z))}
+	if not is_nan(at_y): q = Quaternion(Vector3.UP, yaw)
+	prints[i] = {"x": x, "z": z, "t": 0.0, "xf": Transform3D(Basis(q), Vector3(x, (G.ground_at(x, z) if is_nan(at_y) else at_y) + .02, z))}
 	fp_mm.visible_instance_count = maxi(fp_mm.visible_instance_count, i + 1)
 
 func _update_prints(dt: float) -> void:

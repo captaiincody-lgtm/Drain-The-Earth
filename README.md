@@ -17,7 +17,7 @@ The project uses the **Compatibility** renderer (OpenGL 3), so it runs on almost
 | --- | --- |
 | W A S D | Move and swim |
 | Shift | Sprint |
-| Space | Jump, double-jump, swim up. After your last jump: dive |
+| Space | Jump (let go early for a short hop), double-jump, swim up. After your last jump: dive |
 | V | Hold in the air to fly the Heli-brella |
 | E | Hold to pump; pour at the depot; change station at the radio; sit in a beach chair; talk to visitors |
 | R | Aqua Jet under water (Explorer gear) |

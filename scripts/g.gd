@@ -869,6 +869,7 @@ var robot = null   # Robot
 var player = null  # Player
 var life = null    # Life
 var cam_shake := 0.0
+var fov_kick := 0.0 # a short widening of the view (dives, fast slides)
 var beach: Node3D
 var col_deck := {} # the boardwalk's rails, posts, planters and benches (rebuilt as it upgrades)
 var boardwalk: MultiMeshInstance3D # the planks from the shack to the depot

@@ -401,7 +401,7 @@ func animate(dt: float, P: Player) -> void:
 	var vSwim: bool = swimming and not G.menu_open and (G.key(KEY_SPACE) or G.key(KEY_C) or G.key(KEY_CTRL)) and absf(P.vy) > maxf(1, hs * .7)
 	AN.brOpen = G.damp(AN.brOpen, 1.0 if P.jetting or (AN.brOpen > .5 and not P.onG and not P.swim and not P.climb and P.vy > -12) else 0.0, 9.0 if P.jetting else 5.0, dt)
 	var flying: bool = AN.brOpen > .3
-	var leanT := .1 if P.climb else (-.22 if steepV else (.12 if flying else ((.95 if P.vy < 0 else -.12) if vSwim else .62 * minf(norm, 1.15)) if swimming else minf(norm, 1.3) * .16 + (0.0 if P.onG else -.1)))
+	var leanT := .1 if P.climb else (-.22 if steepV else (.12 if flying else ((.95 if P.vy < 0 else -.12) if vSwim else .62 * minf(norm, 1.15)) if swimming else minf(norm, 1.3) * .16 + maxf(0, norm - 1.05) * .35 + (0.0 if P.onG else -.1)))
 	AN.lean = G.damp(AN.lean, leanT, 6, dt)
 	AN.pitch = G.damp(AN.pitch, 1.38 if P.dive or P.slide else 0.0, 14.0 if P.dive or P.slide else 9.0, dt)
 	if AN.flip > 0: AN.flip = maxf(0, AN.flip - dt / .42)
@@ -414,6 +414,31 @@ func animate(dt: float, P: Player) -> void:
 	part("torso").position.y = .42 - AN.crouch
 	rig.position.y = ((absf(sin(P.walk)) * .07 * minf(norm, 1) * (.4 if P.crouch else 1.0)) if P.onG and moving and not P.swim and not P.slide else 0.0) + (sin(t_ * 3) * .05 if swimming else 0.0) + (sin(t_ * 2.2) * .012 if not moving and P.onG and not P.slide and not steepV else 0.0) + AN.pitch * .28 + (absf(sin(P.climbPh)) * .05 if P.climb else 0.0)
 	rig.rotation = Vector3(AN.lean + (.35 if P.scoop else 0.0) + AN.pitch + ((1 - AN.flip) * PI * 2 if AN.flip > 0 else 0.0), 0, AN.roll + (sin(t_ * 3) * .08 if swimming else 0.0))
+	# ---- idle moments: sit and watch the sunset, stretch, wave at a passing fish
+	var calm: bool = P.onG and not P.swim and not moving and not P.scoop and P.dump <= 0 and P.relax == null and not P.crouch and not P.slide and not steepV
+	var dusky: bool = G.dusk > .25 or G.night > .4
+	AN.sitk = G.damp(AN.get("sitk", 0.0), 1.0 if calm and dusky and AN.idle > 10 else 0.0, 3.0, dt)
+	if AN.sitk > .5 and P.relax == null:
+		var sky: Vector3 = G.world.sun_d if G.world.sun_d.y > -.15 else G.world.moon_d
+		P.face = G.ang_lerp(P.face, atan2(sky.x, sky.z), 1 - exp(-1.5 * dt))
+	AN.stretch = maxf(0, AN.get("stretch", 0.0) - dt)
+	AN.stretch_cd = maxf(0, AN.get("stretch_cd", 4.0) - dt)
+	if calm and not dusky and AN.idle > 9 and AN.stretch_cd <= 0:
+		AN.stretch = 2.2
+		AN.stretch_cd = 14 + randf() * 8
+	AN.wave = maxf(0, AN.get("wave", 0.0) - dt)
+	AN.wave_cd = maxf(0, AN.get("wave_cd", 3.0) - dt)
+	if swimming and hs < .6 and AN.idle > 2 and AN.wave_cd <= 0 and G.life:
+		var f = G.life.nearest_fish(part("head").global_position, 9.0)
+		AN.wave_cd = 2.0
+		if f != null:
+			AN.wave = 2.6
+			AN.wave_cd = 10 + randf() * 8
+			AN.wave_at = f
+			AN.happy = maxf(AN.happy, 1.2)
+	if AN.sitk > .01:
+		rig.position.y -= .44 * AN.sitk
+		rig.rotation.x -= .22 * AN.sitk
 	# legs
 	var amp := .8 * minf(1, norm * 1.3)
 	var lA := 0.0
@@ -434,6 +459,9 @@ func animate(dt: float, P: Player) -> void:
 	var L0 := part("legs.0"); var L1 := part("legs.1")
 	L0.rotation.x = lA if snapLeg else G.damp(L0.rotation.x, lA, 12, dt)
 	L1.rotation.x = lB if snapLeg else G.damp(L1.rotation.x, lB, 12, dt)
+	if AN.sitk > .01: # sitting: legs out in front
+		L0.rotation.x = lerpf(L0.rotation.x, -1.45, AN.sitk)
+		L1.rotation.x = lerpf(L1.rotation.x, -1.4, AN.sitk)
 	L0.position.y = .46 + (maxf(0, -cos(P.walk)) * .05 if snapLeg else 0.0)
 	L1.position.y = .46 + (maxf(0, cos(P.walk)) * .05 if snapLeg else 0.0)
 	# arms: a = swing out from the body, b = swing forward/back. arms[0] (on -x) is the pump; arms[1] is free.
@@ -454,7 +482,7 @@ func animate(dt: float, P: Player) -> void:
 			if swimming: bP = -2.2 if vSwim else -1.5
 		if swimming: aF = .35; bF = sin(t_ * 5) * 1.3 - .6
 		elif P.rest: aF = .1; bF = 0
-		else: aF = .1; bF = -sin(P.walk) * .7 * minf(norm, 1) if moving else sin(t_ * 2) * .04
+		else: aF = .1; bF = -sin(P.walk) * .7 * minf(norm, 1.4) if moving else sin(t_ * 2) * .04
 	if vSwim and P.dump <= 0 and not P.climb: # breaststroke
 		var s2 := (sin(t_ * 6) + 1) / 2
 		var w := sin(PI * s2)
@@ -464,6 +492,16 @@ func animate(dt: float, P: Player) -> void:
 	L0.rotation.z = G.damp(L0.rotation.z, -fs, 10, dt)
 	L1.rotation.z = G.damp(L1.rotation.z, fs, 10, dt)
 	if t > 0: aP = maxf(aP, .2) # a pump always angles out enough to clear the body
+	if AN.sitk > .01: # leaning back on his hands
+		aF = lerpf(aF, .3, AN.sitk); bF = lerpf(bF, .55, AN.sitk)
+		aP = lerpf(aP, .3, AN.sitk); bP = lerpf(bP, .55, AN.sitk)
+	if AN.stretch > 0: # a big stretch, both arms up
+		var k := G.smooth(minf(1, minf(AN.stretch, 2.2 - AN.stretch) / .45))
+		bF = lerpf(bF, -3.0, k); aF = lerpf(aF, .25, k)
+		bP = lerpf(bP, -3.0, k); aP = lerpf(aP, .3, k)
+	if AN.wave > 0: # waving at a fish
+		var k := G.smooth(minf(1, minf(AN.wave, 2.6 - AN.wave) / .3))
+		bF = lerpf(bF, -2.7, k); aF = lerpf(aF, .45 + sin(t_ * 12) * .35, k)
 	var A0 := part("arms.0"); var A1 := part("arms.1")
 	A0.rotation.z = G.damp(A0.rotation.z, -aP, 16, dt)
 	A1.rotation.z = G.damp(A1.rotation.z, aF, 16, dt)
@@ -502,13 +540,18 @@ func animate(dt: float, P: Player) -> void:
 	elif not P.onG and not P.swim: expr = "jump"
 	elif AN.happy > 0: expr = "happy"
 	elif AN.get("fish", 0.0) > 0: expr = "fish"
-	elif P.relax: expr = "relax"
+	elif P.relax or AN.get("sitk", 0.0) > .5: expr = "relax"
 	elif P.swim: expr = "swim"
 	AN.idle = 0.0 if moving or P.scoop or P.climb else AN.idle + dt
 	var look := roundf(sin(t_ * .8) * 2) / 2 if AN.idle > 3 else clampf(roundf(-dFace / maxf(dt, 1e-3) * .3 * 2) / 2, -1, 1)
 	face.setup(expr, AN.bl > 0, look, S.look.face, Color(S.look.eye))
 	var head := part("head")
-	head.rotation.y = G.damp(head.rotation.y, sin(t_ * .8) * .5 if AN.idle > 3 else clampf(-dFace / maxf(dt, 1e-3) * .08, -.4, .4), 4, dt)
+	var hy := sin(t_ * .8) * .5 if AN.idle > 3 else clampf(-dFace / maxf(dt, 1e-3) * .08, -.4, .4)
+	if AN.wave > 0 and AN.has("wave_at"): # look at the fish
+		var to: Vector3 = AN.wave_at - head.global_position
+		hy = clampf(atan2(sin(atan2(to.x, to.z) - P.face), cos(atan2(to.x, to.z) - P.face)), -1.0, 1.0)
+	if AN.sitk > .5: hy = sin(t_ * .3) * .15
+	head.rotation.y = G.damp(head.rotation.y, hy, 4, dt)
 	head.rotation.x = G.damp(head.rotation.x, .35 if P.scoop else (-.4 if P.dive or P.slide or P.climb else (-.3 if vSwim and P.vy > 0 else 0.0)), 6, dt)
 	# antenna spring + beacon blink
 	var ax: float = (P.vx - AN.pvx) / maxf(dt, 1e-3)

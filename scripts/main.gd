@@ -20,6 +20,9 @@ var pitch := .38
 var dist := 12.0
 var cam_dist := 12.0
 var first_person := false
+var look_ahead := Vector2.ZERO
+var cam_roll := 0.0
+var prev_face := 0.0
 var dragging := false
 var last_drag := -9.0
 var cam_tgt := Vector3.ZERO
@@ -498,7 +501,12 @@ func _camera(dt: float) -> void:
 	var rp := robot.global_position
 	# the camera looks at the robot's head (zoom closes in on it), leading a little when he moves
 	var head: Vector3 = robot.part("head").global_position + Vector3(0, .3, 0)
-	var tv := Vector3(head.x + P.vx * .12, head.y, head.z + P.vz * .12)
+	# look a little ahead of where he's going (smoothed, so the camera trails him gently)
+	var la := Vector2(P.vx, P.vz) * .3
+	if la.length() > 3.5: la = la.normalized() * 3.5
+	if P.relax != null or first_person: la = Vector2.ZERO
+	look_ahead = look_ahead.lerp(la, 1 - exp(-2.5 * dt))
+	var tv := Vector3(head.x + look_ahead.x, head.y, head.z + look_ahead.y)
 	cam_tgt.x = G.damp(cam_tgt.x, tv.x, 9, dt)
 	cam_tgt.z = G.damp(cam_tgt.z, tv.z, 9, dt)
 	cam_tgt.y = G.damp(cam_tgt.y, tv.y, 9.0 if P.onG or P.swim or P.climb else 6.0, dt)
@@ -537,8 +545,17 @@ func _camera(dt: float) -> void:
 	# the view always points along the camera angles (so with the camera pressed against the ground,
 	# you can still tilt it all the way back and look straight up at the sky)
 	cam.look_at_from_position(cp, cp - back, Vector3.UP)
-	var fov := 55 + clampf(hs / G.base_speed() - .2, 0, 1.4) * 6
-	if absf(cam.fov - fov) > .05: cam.fov = G.damp(cam.fov, fov, 3, dt)
+	# lean into turns a touch: the camera rolls with how fast he's turning at speed
+	var dface := atan2(sin(P.face - prev_face), cos(P.face - prev_face))
+	prev_face = P.face
+	var turn_rate := dface / maxf(dt, 1e-3) * clampf(hs / G.base_speed(), 0, 1.3)
+	cam_roll = G.damp(cam_roll, clampf(-turn_rate * .012, -.05, .05) if not first_person else 0.0, 4, dt)
+	cam.rotate_object_local(Vector3(0, 0, 1), cam_roll)
+	# the view widens with speed, and kicks out on dives and fast slides
+	G.fov_kick = maxf(0, G.fov_kick - dt * 9)
+	var slide_k := clampf((hs - 15) / 35, 0, 1) * 8 if P.slide else 0.0
+	var fov := 55 + clampf(hs / G.base_speed() - .2, 0, 1.4) * 6 + G.fov_kick + slide_k
+	if absf(cam.fov - fov) > .05: cam.fov = G.damp(cam.fov, fov, 6.0 if fov > cam.fov else 3.0, dt)
 
 # ---------------------------------------------------------------- automated checks
 # godot --path . -- --fresh --script=test.json   (steps: pos, cam, face, set, drain, menu, key, shot, quit)

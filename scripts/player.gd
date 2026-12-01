@@ -37,6 +37,13 @@ var airT := 0.0
 var jump_buf := 0.0
 var e_tap := false
 var portal_warned := false
+var jump_held := false    # still holding Space since the jump: let go early for a shorter hop
+var wet_t := 0.0          # seconds of dripping left after climbing out of the water
+var prev_hs := 0.0
+var prev_dir := 0.0
+var turn_t := 0.0
+var puff_cd := 0.0
+var wake_t := 0.0
 var relax = null # the beach chair you are lounging in
 var reach_pt := Vector3.ZERO
 var src_pt := Vector3.ZERO # where the water visibly lifts out of the sea: wanders 0.5–2 m in front of you
@@ -152,6 +159,7 @@ var creak_mark := 0
 func _dive(hs0: float) -> void:
 	if dive or onG or swim or climb or slide: return
 	dive = true
+	G.fov_kick = maxf(G.fov_kick, 7.0)
 	var sp = maxf(hs0, G.base_speed()) * (1.25 + .2 * G.S.jets) + 3
 	vx = sin(face) * sp; vz = cos(face) * sp
 	vy = maxf(vy, 3)
@@ -174,6 +182,52 @@ func start_climb(cwx: float, cwz: float) -> void:
 	vx = 0; vz = 0; vy = 0
 	onG = false; dive = false; usedDbl = false; runT = 0
 	G.sfx.play("grab")
+
+## the little things that make moving feel good
+func _feel(dt: float, hs: float, g2: float, surf: float) -> void:
+	# a short hop if you let go of Space early (a big cut to the climb, not just more gravity)
+	if jump_held:
+		if vy <= 0 or onG or swim or climb: jump_held = false
+		elif not G.key(KEY_SPACE):
+			if vy > 3: vy *= .5
+			jump_held = false
+	puff_cd = maxf(0, puff_cd - dt)
+	var dusty: bool = onG and not swim and not slide and not climb and not G.depot.on_boardwalk(x, z) and not (G.water_at(x, z).size() > 0 and G.water_at(x, z)[0] > g2 + .03)
+	var col = Fx.SAND if -g2 < 200 else Fx.DUST
+	if dusty and puff_cd <= 0:
+		var dir := atan2(vx, vz)
+		var turn := absf(atan2(sin(dir - prev_dir), cos(dir - prev_dir)))
+		var start := prev_hs < 1.0 and hs > 2.5
+		var skid := prev_hs > 5.0 and hs < prev_hs - 18 * dt and not _moving_keys()
+		var sharp := hs > 4.0 and prev_hs > 4.0 and turn > .5
+		if start or skid or sharp:
+			puff_cd = .25
+			var back := Vector3(-sin(dir), 0, -cos(dir))
+			var n := 10 if skid or sharp else 7
+			for i in n:
+				var sv := (back if start else -back) * (1.5 + rnd() * 2) + Vector3((rnd() - .5) * 2.5, .8 + rnd() * 1.2, (rnd() - .5) * 2.5)
+				emit(Vector3(x, g2 + .06, z) + back * (.2 if start else -.25), sv, .55, .2 + rnd() * .1, col, -3, 2.5)
+			if skid: G.sfx.step("sand", 1)
+	if hs > .5: prev_dir = atan2(vx, vz)
+	prev_hs = hs
+	# dripping after you climb out of the water
+	if wet_t > 0:
+		wet_t -= dt
+		if randf() < dt * 14 * minf(1, wet_t / 3):
+			emit(Vector3(x + (rnd() - .5) * .6, y + .4 + rnd() * 1.2, z + (rnd() - .5) * .6), Vector3((rnd() - .5) * .3, -.5, (rnd() - .5) * .3), .6, .07, Fx.WATER, -14, .2)
+	# a wake behind you when you swim at the surface
+	if swim and y > surf - 1.6 and hs > 1.5:
+		wake_t -= dt
+		if wake_t <= 0:
+			wake_t = .07
+			var f := Vector3(sin(face), 0, cos(face))
+			var r := Vector3(cos(face), 0, -sin(face))
+			for s in [-1, 1]:
+				emit(Vector3(x, surf + .05, z) - f * .5 + r * s * .35, r * s * (1.2 + hs * .15) - f * .4 + Vector3(0, .3, 0), .9, .22, Fx.FOAM, -1, 1.5)
+			if randf() < .3: G.fx.ripple(Vector3(x, surf + .02, z) - f * .6, 1.6 + hs * .1, 1.4, .35)
+
+func _moving_keys() -> bool:
+	return G.key(KEY_W) or G.key(KEY_A) or G.key(KEY_S) or G.key(KEY_D) or G.key(KEY_UP) or G.key(KEY_DOWN) or G.key(KEY_LEFT) or G.key(KEY_RIGHT)
 
 func emit(p: Vector3, v: Vector3, life: float, size: float, col, grav := -14.0, drag := 1.2, fade := 1) -> void:
 	G.fx.emit(p, v, life, size, col, grav, drag, fade)
@@ -226,6 +280,7 @@ func update(dt: float) -> void:
 		G.add_splash(x, z, clampf(-vy / 14, .4, 1.6))
 		G.fun.on_splash()
 		_cannonball(-vy)
+	if not swim and wasSwim: wet_t = 7.0
 	if not swim and wasSwim and vy > 3 and surf > -1e8:
 		G.fx.small_splash(Vector3(x, surf, z))
 		G.add_splash(x, z, .3)
@@ -384,6 +439,7 @@ func update(dt: float) -> void:
 		if jump_buf > 0 and not busy and not slide and not dive:
 			if coy > 0:
 				vy = G.jump_v(); coy = 0; jump_buf = 0; onG = false
+				jump_held = true
 				G.fun.on_bounce()
 				AN.sqV += 5
 				G.sfx.play("jump")
@@ -540,6 +596,7 @@ func update(dt: float) -> void:
 	rest = swim and y <= g2 + .08 and Vector2(vx, vz).length() < 1
 	# footsteps
 	var hs := Vector2(vx, vz).length()
+	_feel(dt, hs, g2, surf)
 	if not slide and not dive and not climb: walk += hs * dt * (1.2 if swim else 2.3)
 	var stepI := floori(walk / PI)
 	if stepI != AN.lastStepI:
@@ -555,6 +612,7 @@ func update(dt: float) -> void:
 			var kind := "water" if wet else ("wood" if board else ("rock" if onTop or G.rock_at(x, z) > .45 else "sand"))
 			G.sfx.step(kind, side)
 			if wet: G.fx.small_splash(Vector3(ffx, wf[0], ffz))
+			elif wet_t > 0 and (board or onTop): G.fx.footprint(ffx, ffz, face, g2) # wet prints on the boards and rocks
 			elif not board and not onTop:
 				G.fx.footprint(ffx, ffz, face)
 				for i in 3: emit(Vector3(ffx, g2 + .05, ffz), Vector3((rnd() - .5) * 1.2, .4 + rnd() * .6, (rnd() - .5) * 1.2), .45, .16, Fx.SAND if -g2 < 200 else Fx.DUST, -2, 2.5)

@@ -25,6 +25,20 @@ var cy := 0.0
 var p_swim := false # the robot is in the water (fish keep near his depth, and get spooked by him)
 var p_face := 0.0
 var fish_cd := 8.0
+
+## the nearest swimming creature within r metres of p (for the robot to wave at), or null
+func nearest_fish(p: Vector3, r: float):
+	var best = null
+	var bd := r * r
+	for sp in kinds:
+		if sp.mode != "swim": continue
+		for c in sp.list:
+			if c.dead: continue
+			var d: float = pow(c.x - p.x, 2) + pow(c.y - p.y, 2) + pow(c.z - p.z, 2)
+			if d < bd:
+				bd = d
+				best = Vector3(c.x, c.y, c.z)
+	return best
 ## more of the common kinds than the export had: the deep was feeling empty
 const MORE := {"reef": 2.0, "jelly": 2.0, "lantern": 2.5, "shrimp": 1.5, "angel": 1.5, "squid": 1.6, "manta": 1.5}
 
