@@ -39,6 +39,8 @@ var pops: VBoxContainer
 var depmark: Control
 var depdist: Label
 var cratemark: Control
+var extmark: Control
+var extdist: Label
 var cratedist: Label
 var alt_bot: Label
 var alt_sea: Label
@@ -58,8 +60,8 @@ var side_buttons: Array = []
 var ov: Control
 var reset_arm := 0.0
 
-const TABS := [["tools", "Tools"], ["upgrades", "Tools Upgrades"], ["robot", "Robot"], ["machines", "Machines"], ["depot", "Depot"], ["secrets", "Secrets"], ["fun", "Fun"], ["look", "Customize"], ["settings", "Settings"]]
-const ROBOT_CATS := [["move", "Movement", ["servo", "spring", "dbl", "turbo"]], ["tricks", "Tricks", ["jets", "slick", "skim", "cannon"]], ["water", "Swimming", ["prop"]], ["climb", "Climbing", ["claws"]], ["loot", "Treasure", ["magnet"]]]
+const TABS := [["tools", "Tools"], ["upgrades", "Tools Upgrades"], ["robot", "Robot"], ["machines", "Machines"], ["depot", "Depot"], ["secrets", "Secrets"], ["explore", "Explorer"], ["map", "Map"], ["fun", "Fun"], ["look", "Customize"], ["settings", "Settings"]]
+const ROBOT_CATS := [["move", "Movement", ["servo", "spring", "dbl", "turbo"]], ["tricks", "Tricks", ["jets", "slick", "skim", "cannon"]], ["water", "Swimming", ["prop", "ballast", "floaty"]], ["climb", "Climbing", ["claws"]], ["loot", "Treasure", ["magnet"]]]
 
 func _ready() -> void:
 	_fonts()
@@ -300,6 +302,14 @@ func _build_hud() -> void:
 	cratemark.add_child(cp)
 	cratemark.visible = false
 	hud.add_child(cratemark)
+	# a second marker: events you can walk to (a rich uncle, a fallen star), or what the sonar pings
+	extmark = PanelContainer.new()
+	extmark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	extmark.add_theme_stylebox_override("panel", sbox(Color(.05, .1, .16, .8), 10, Color("ffd36a"), 2, Vector4(8, 2, 8, 2)))
+	extdist = lbl("", 12, Color("ffe9a8"), F.inter700)
+	extmark.add_child(extdist)
+	extmark.visible = false
+	hud.add_child(extmark)
 	# altitude meter
 	var alt := AltMeter.new()
 	alt.ui = self
@@ -381,7 +391,7 @@ func hud_update(P: Player, cam: Camera3D) -> void:
 	var pct := drained / G.TOTAL * 100
 	var seaM = -G.sea.L if G.sea else null
 	sub.text = (G.sig4(pct) + "% drained · " if pct >= .01 else "") + ("the sea is gone" if seaM == null else ("sea level 0 m" if seaM < .5 else "sea level −" + G.fmt_int(seaM) + " m"))
-	coins.text = G.RD + G.money(S.coins)
+	coins.text = G.RD + G.money(S.coins) + ("   · %d gem%s" % [S.gems, "" if S.gems == 1 else "s"] if S.gems > 0 else "")
 	rate.text = "+" + G.RD + G.money(G.auto_rate() * G.coin_mult()) + "/s from machines" + _boost_text()
 	set_bar(cbar, S.carry / G.cap())
 	ctext.text = "%s: %s / %s L · %s %s L/s" % [G.TANKS[S.tank].n, G.big(S.carry), G.big(G.cap()), G.ARMS[S.arm].n, G.big(G.fill_rate())]
@@ -411,7 +421,11 @@ func hud_update(P: Player, cam: Camera3D) -> void:
 	var np := P.near_pump()
 	var near := P.at_depot()
 	var msg := ""
-	if G.depot.near_radio(P): msg = "E: change the radio station · now: " + String(G.sfx.SONGS[S.song].n)
+	var sea_hint: String = G.sea_extras.hint(P) if G.sea_extras else ""
+	if P.relax != null: msg = "Relaxing… E or move to get up"
+	elif G.events.uncle_near(P): msg = "E: talk to Uncle Bolt"
+	elif P.onG and G.beach.near_chair(P) != null: msg = "E: kick back in the beach chair"
+	elif G.depot.near_radio(P): msg = "E: change the radio station · now: " + String(G.sfx.SONGS[S.song].n)
 	elif P.dump > 0: msg = "Pouring…"
 	elif P.slide: msg = "Skimming! Space to hop up" if P.skim else "Wheee! Space to hop up"
 	elif P.climb: msg = "Climbing · push into the wall to go up · Space to wall-jump · pull away to let go"
@@ -421,6 +435,7 @@ func hud_update(P: Player, cam: Camera3D) -> void:
 	elif full: msg = "Full: press Q to send it home" if S.portal else "Full! Carry it back to the depot"
 	elif lk != null and lk != G.sea: msg = "Trapped lake: hold E to scoop" + (" · F to place a field pump" if S.pumps.size() < S.fp else "")
 	elif lk != null: msg = ("Pumping…" if S.arm else "Scooping…") if P.scoop else ("Hold E to pump" if S.arm else "Hold E to scoop")
+	elif sea_hint != "": msg = sea_hint
 	else:
 		var ns = null
 		var nd := 625.0
@@ -454,6 +469,14 @@ func _dep_mark(P: Player, cam: Camera3D) -> void:
 	else:
 		var dc := Vector3(P.x - c.x, (P.y - c.y) * .5, P.z - c.z).length()
 		_place_mark(cratemark, cratedist, Vector3(c.x, c.y + 2.5, c.z), dc, "Supply drop", dc >= 6)
+	var em = G.events.marker(P) if G.events else null
+	if em == null and G.sea_extras:
+		var s = G.sea_extras.sonar_target(P)
+		if s != null: em = [Vector3(s.x, s.y + 1.5, s.z), "Sonar: " + ("relic" if s.kind == "relic" else "treasure")]
+	if em == null: extmark.visible = false
+	else:
+		var de := Vector3(P.x - em[0].x, (P.y - em[0].y) * .5, P.z - em[0].z).length()
+		_place_mark(extmark, extdist, em[0], de, em[1], de >= 5)
 
 func _place_mark(mark: Control, lab: Label, wp: Vector3, d: float, what: String, show: bool) -> void:
 	if not show or G.state != "play" or G.menu_open:
@@ -529,6 +552,12 @@ func _build_menu() -> void:
 	var sp := Control.new()
 	sp.custom_minimum_size.x = 14
 	hh.add_child(sp)
+	var home := btn("Back to the shack", "ghost", func(): toggle_menu(false); G.main.teleport_home())
+	home.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hh.add_child(home)
+	var sp2 := Control.new()
+	sp2.custom_minimum_size.x = 8
+	hh.add_child(sp2)
 	var cl := btn("Close (Tab)", "ghost", func(): toggle_menu(false))
 	cl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hh.add_child(cl)
@@ -572,7 +601,7 @@ func _sig() -> String:
 	var S: Dictionary = G.S
 	var parts := [S.tab, S.subTab, S.toolCat, S.robCat, S.arm, S.armMax, S.tank, S.tankMax, S.jet, JSON.stringify(S.armUp), JSON.stringify(S.tankUp), S.own, S.fp, S.found.size(), _vis_auto(), S.autoCam, S.shadows, S.song, S.tapes.size(), S.look.face, S.look.body, S.look.accent, S.look.eye, S.look.ant, S.music, S.sfx]
 	for u in G.JET_UP + G.RANGE_UP + G.ROBOT_UP + G.DEPOT_UP + G.FUN_UP: parts.append(S[u.k])
-	parts.append_array([S.funCat if S.has("funCat") else "", S.hat, S.trail, S.hats.size(), S.trails.size()])
+	parts.append_array([S.gems, S.fins, S.aqjet, S.lamp, S.sonar, S.relics.size(), S.chests.size(), S.funCat if S.has("funCat") else "", S.pet, S.hat, S.trail, S.hats.size(), S.trails.size()])
 	var n := 0
 	for i in G.sfx.SONGS.size():
 		if G.sfx.song_unlocked(i): n += 1
@@ -764,6 +793,8 @@ func render_menu() -> void:
 		"machines": opts_narrow = false; _tab_machines(body)
 		"depot": opts_narrow = false; _tab_depot(body)
 		"secrets": _tab_secrets(body)
+		"explore": _tab_explore(body)
+		"map": _tab_map(body)
 		"fun": body.add_child(_tab_fun())
 		"look": _tab_look(body)
 		"settings": _tab_settings(body)
@@ -872,15 +903,23 @@ func _tab_fun() -> Control:
 	var S: Dictionary = G.S
 	var cat: String = S.get("funCat", "luck")
 	var groups := {"luck": ["Lucky Bubbles", ["luck", "bubbleVal", "rainbow"], "Every half minute or so a coloured bubble drifts up to the sea surface near you and waits there for up to 90 seconds. Pop it for a boost: Double Cash, Double Pump, Turbo Legs, Moon Jump, Big Gulp (double tank) or Treasure Magnet. Rainbow bubbles give them all at once."],
-		"duck": ["Quackers", ["duck", "duckPaddle", "duckNose"], "Every robot needs a duck. He follows you, paddles beside you, cheers when you pour and fetches treasure. Stand still next to him for a moment."]}
+		"duck": ["Pets", ["petCrab", "petSlug", "duckPaddle", "duckNose"], "A pet follows you everywhere, helps you pump in the water, cheers when you pour and can learn to fetch treasure. Bounce up and down to make it dance. Stand still next to it for a moment."]}
 	var cats: Array = []
 	for k in ["luck", "duck"]:
 		var L: Array = G.FUN_UP.filter(func(u): return u.k in groups[k][1])
-		cats.append({"k": k, "label": groups[k][0], "sub": " · ".join(L.map(func(u): return u.n)), "min": min_cost(L.filter(func(u): return not u.has("need") or S[u.need] > 0))})
+		cats.append({"k": k, "label": groups[k][0], "sub": " · ".join(L.map(func(u): return u.n)), "min": min_cost(L.filter(func(u): return not u.has("need") or G.has_pet()))})
 	var list: Array = G.FUN_UP.filter(func(u): return u.k in groups[cat][1])
-	var cards := upg_cards(list.filter(func(u): return not u.has("need") or S[u.need] > 0))
+	var cards := upg_cards(list.filter(func(u): return not u.has("need") or G.has_pet()))
 	for u in list:
-		if u.has("need") and S[u.need] <= 0: cards.append(card(u.n, u.d, {"cls": "locked", "btn": "Adopt Quackers first"}))
+		if u.has("need") and not G.has_pet(): cards.append(card(u.n, u.d, {"cls": "locked", "btn": "Adopt a pet first"}))
+	if cat == "duck":
+		for pk in [["crab", "petCrab", "Clawdia"], ["slug", "petSlug", "Slimothy"]]:
+			if S[pk[1]] <= 0: continue
+			var with: bool = S.pet == pk[0]
+			var k: String = pk[0]
+			var b := btn("Leave %s at home" % pk[2] if with else "Bring %s along" % pk[2], "ghost", func(): S.pet = "" if S.pet == k else k; G.main.save(); render_menu())
+			b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			cards.append(b)
 	return side_layout(cats, cat, func(k): S.funCat = k; render_menu(), [h3(groups[cat][0]), intro_p(groups[cat][2]), grid(cards)])
 
 func _wear_list(title: String, items: Array, owned: Array, cur: String, on_pick: Callable) -> Array:
@@ -922,6 +961,46 @@ func _tab_secrets(body: VBoxContainer) -> void:
 		for s in f.slice(maxi(0, f.size() - 24)): it.append([String(s.name), ""])
 		if it.is_empty(): it.append(["Nothing yet", "q"])
 		body.add_child(_found_list(it))
+
+func _tab_explore(body: VBoxContainer) -> void:
+	var S: Dictionary = G.S
+	var sx = G.sea_extras
+	var opened: int = S.chests.size()
+	var total: int = sx.chests.size() if sx else 0
+	body.add_child(intro_p("You have %d gem%s. Gems come from the spinning diamonds (bigger finds give more), pearls in clams on the sea floor, and now and then a sunken chest. Spend them on gear for exploring." % [S.gems, "" if S.gems == 1 else "s"]))
+	body.add_child(h3("Explorer gear"))
+	var cards: Array = []
+	for u in G.EXPLORE_UP:
+		var k: String = u.k
+		var lv: int = S[k]
+		var done: bool = lv >= u.max
+		var cost: int = 0 if done else int(u.cost[lv])
+		var b
+		if done: b = "Maxed"
+		else:
+			b = btn("%d gem%s" % [cost, "" if cost == 1 else "s"], "gold", func():
+				if S.gems < cost: return
+				S.gems -= cost
+				S[k] += 1
+				_done_buy())
+			b.set_meta("gems", cost)
+			b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			buy_buttons.append(b)
+		cards.append(card(u.n, u.d, {"lv": lv, "max": u.max, "eff": u.eff.call(lv) if done else "%s » %s" % [u.eff.call(lv), u.eff.call(lv + 1)], "btn": b, "cls": "done" if done else ""}))
+	body.add_child(grid(cards))
+	body.add_child(h3("Relics · %d/%d" % [S.relics.size(), G.RELICS.size()]))
+	body.add_child(intro_p("Ancient things glowing on the sea floor, each with a small permanent boost. The deeper you go, the more there are."))
+	var items: Array = []
+	for i in G.RELICS.size():
+		var got: bool = S.relics.has(i) or S.relics.has(float(i))
+		items.append([String(G.RELICS[i].n) + " · " + String(G.RELICS[i].d) if got else "???", "lm" if got else "q"])
+	body.add_child(_found_list(items))
+	body.add_child(h3("Sunken treasure"))
+	body.add_child(intro_p("%d of %d treasure chests opened, %d pearls collected. Shipwrecks always have a big one nearby." % [opened, total, S.pearls.size()]))
+
+func _tab_map(body: VBoxContainer) -> void:
+	body.add_child(intro_p("The whole basin, to scale. Drag to turn it, scroll to zoom. The blue sheet is the sea at its current level."))
+	body.add_child(MapView.new())
 
 func _found_list(items: Array) -> GridContainer:
 	var g := GridContainer.new()
@@ -1122,7 +1201,9 @@ func update_menu() -> void:
 	m_coins.text = G.RD + G.money(S.coins)
 	m_inc.text = "+%s%s/s · %s/s from machines" % [G.RD, G.money(G.auto_rate() * G.coin_mult()), G.vol(G.auto_rate())]
 	for b in buy_buttons:
-		if is_instance_valid(b): b.disabled = S.coins < float(b.get_meta("cost"))
+		if is_instance_valid(b):
+			if b.has_meta("gems"): b.disabled = S.gems < int(b.get_meta("gems"))
+			else: b.disabled = S.coins < float(b.get_meta("cost"))
 	for b in side_buttons:
 		if is_instance_valid(b): b.set_can(S.coins >= b.min_cost)
 
@@ -1186,6 +1267,8 @@ func _buy_up(k: String, cost: float) -> void:
 		if u.k == k and G.S[k] < u.max:
 			if not _pay(cost): return
 			G.S[k] += 1
+			if k == "petCrab": G.S.pet = "crab"
+			if k == "petSlug": G.S.pet = "slug"
 	_done_buy()
 
 # ---------------------------------------------------------------- intro + ending
@@ -1221,6 +1304,44 @@ func _overlay(kick: String, title: String, paras: Array, keys: Array, after: Str
 	var b := btn(button, "go", cb)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_child(b)
+
+## Uncle Bolt's offer: two upgrades, pick one, free
+func uncle_dialog(opts: Array, cb: Callable) -> void:
+	G.menu_open = true
+	for c in ov.get_children(): c.queue_free()
+	ov.visible = true
+	var bg := ColorRect.new()
+	bg.color = Color(3 / 255.0, 12 / 255.0, 22 / 255.0, .55)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ov.add_child(bg)
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ov.add_child(cc)
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", sbox(C_PANEL, 18, Color(1, .83, .4, .45), 2, Vector4(30, 26, 30, 26)))
+	p.custom_minimum_size.x = 640
+	cc.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	p.add_child(v)
+	v.add_child(lbl("Your rich robot uncle", 14, C_SEA, F.inter600))
+	v.add_child(lbl("Uncle Bolt", 46, C_SAND, F.baloo800))
+	v.add_child(lbl("\"Kiddo! Look at you, draining the whole planet. Your old uncle's so proud he could rust. Tell you what: pick one of these, it's on me. Don't tell your mother.\"", 16, Color("bcd6ea"), F.inter400, true))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	v.add_child(row)
+	for o in opts:
+		var c := card(String(o.n), String(o.d), {"eff": "Worth " + G.RD + G.money(o.cost), "btn": btn("This one!", "go", func():
+			hide_overlay()
+			G.menu_open = false
+			cb.call(o)), "cls": "hi"})
+		row.add_child(c)
+	var no := btn("No thanks, Uncle Bolt", "ghost", func():
+		hide_overlay()
+		G.menu_open = false
+		cb.call(null))
+	no.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(no)
 
 func hide_overlay() -> void:
 	ov.visible = false

@@ -306,6 +306,32 @@ func _r_sfx(name: String, v: int) -> Buf:
 			b = Buf.new(1.4)
 			for i in 8: osc(b, "triangle", mtof([60, 64, 67, 72, 76, 79, 84, 88][i]), i * .07, .45, .1, .003)
 			noise_hit(b, noise, 0, .8, .08, "highpass", 6000, 1, 0, 0)
+		"creak":
+			# a metal hull groaning: a slow, wavering low tone through a resonant filter, plus a few ticks
+			b = Buf.new(1.6)
+			var f0 := 62.0 + v * 14
+			var ph := 0.0
+			for i in b.d.size():
+				var t := float(i) / SR
+				var f := f0 * (1 + .18 * sin(t * 3.1 + v) + .06 * sin(t * 17.0))
+				ph += f / SR
+				var p := ph - floorf(ph)
+				var saw := 2 * p - 1
+				var e := minf(1, t / .25) * maxf(0, 1 - (t - .25) / 1.3)
+				b.d[i] = saw * e * .22
+			var co := _bq("bandpass", 420 + v * 90, 6.0)
+			var x1 := 0.0; var x2 := 0.0; var y1 := 0.0; var y2 := 0.0
+			for i in b.d.size():
+				var x := b.d[i]
+				var y: float = co[0] * x + co[1] * x1 + co[2] * x2 - co[3] * y1 - co[4] * y2
+				x2 = x1; x1 = x; y2 = y1; y1 = y
+				b.d[i] = x * .35 + y * 2.0
+			for k in 4: noise_hit(b, noise, .15 + r.randf() * 1.1, .04, .08, "bandpass", 2600 + r.randf() * 1500, 4.0, 0, k * 777)
+		"pinch": b = Buf.new(.12); noise_hit(b, noise, 0, .03, .25, "bandpass", 3200 + v * 400, 3.0, 0, v * 900); noise_hit(b, noise, .05, .03, .2, "bandpass", 3600 + v * 300, 3.0, 0, v * 900 + 300)
+		"squish":
+			b = Buf.new(.3)
+			osc(b, "sine", 210 + v * 30, 0, .22, .25, .02, 120 + v * 20)
+			noise_hit(b, noise, 0, .2, .08, "lowpass", 700, 1.5, 300, v * 700)
 		"thunder":
 			b = Buf.new(3.2)
 			noise_hit(b, noise, 0, 2.8, .7, "lowpass", 900, .8, 60, v * 4000)
@@ -379,9 +405,9 @@ func _play(w: AudioStreamWAV, gain: float, bus: String) -> void:
 	p.volume_db = linear_to_db(gain)
 	p.play()
 
-const SFX_VARIANTS := {"thunder": 2, "scoop": 6, "jet": 3, "slide": 3, "jump": 2, "pour": 2, "blip": 6, "quack": 3}
+const SFX_VARIANTS := {"pinch": 3, "squish": 3, "creak": 3, "thunder": 2, "scoop": 6, "jet": 3, "slide": 3, "jump": 2, "pour": 2, "blip": 6, "quack": 3}
 func _prewarm_sfx() -> void:
-	for n in ["pour", "coin", "jump", "flip", "dive", "slide", "boing", "secret", "buy", "level", "trapped", "click", "grab", "jet", "crouch", "pump", "scoop", "blip", "quack", "bubble", "frenzy", "thunder"]:
+	for n in ["pour", "coin", "jump", "flip", "dive", "slide", "boing", "secret", "buy", "level", "trapped", "click", "grab", "jet", "crouch", "pump", "scoop", "blip", "quack", "bubble", "frenzy", "thunder", "creak", "pinch", "squish"]:
 		for v in SFX_VARIANTS.get(n, 1):
 			var nn: String = n
 			var vv: int = v

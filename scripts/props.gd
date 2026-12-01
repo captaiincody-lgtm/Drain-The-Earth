@@ -64,8 +64,8 @@ static func rock_col(o: Dictionary):
 ## each kind: does it go here (pick), then shape it (place: returns a colour, null for none, or false to skip)
 func pick(ki: int, d: float, x: float, z: float, R: Rng) -> bool:
 	match ki:
-		0: return d > -20
-		1: return d > -2 and G.slope_at(x, z) < 1
+		0: return d > 0 or (d > -20 and R.next() < .05) # rocks under water; only the odd one on the beach
+		1: return (d > 0 or R.next() < .06) and d > -2 and G.slope_at(x, z) < 1
 		2: return d > 40 and d < 900 and R.next() < (1.0 if d < 220 else .35) and G.slope_at(x, z) < 1.2
 		3: return d > 25 and d < 700 and R.next() < (1.0 if d < 220 else .3) and G.slope_at(x, z) < 1.2
 		4: return d > 40 and d < 1200 and R.next() < (1.0 if d < 300 else .4) and G.slope_at(x, z) < 1
@@ -74,7 +74,7 @@ func pick(ki: int, d: float, x: float, z: float, R: Rng) -> bool:
 		7: return d > -10 and d < 180 and G.slope_at(x, z) < .5
 		8: return d > 15 and d < 1500 and G.slope_at(x, z) < 1
 		9: return d > 150 and d < 3200 and R.next() < .7 and G.slope_at(x, z) < 1
-		10: return d < -1.2 and not near_depot(x, z) and G.slope_at(x, z) < .6
+		10: return d < -1.2 and R.next() < .12 and not near_depot(x, z) and G.slope_at(x, z) < .6
 		11: return d > 2800 and R.next() < .7 and G.slope_at(x, z) < 1.4
 		12: return near_ridge(d, x, z)
 		13: return d > 5600

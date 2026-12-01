@@ -163,6 +163,15 @@ func _draw() -> void:
 			_glow_line(PackedVector2Array([Vector2(L.x - 16, L.y - 18), Vector2(L.x + 14, L.y), Vector2(L.x - 16, L.y + 18)]), 12)
 			_glow_line(PackedVector2Array([Vector2(R.x + 16, R.y - 18), Vector2(R.x - 14, R.y), Vector2(R.x + 16, R.y + 18)]), 12)
 			mouth.call("grin")
+		"fish": # <><  a little fish swims across his face
+			var fx := 128.0 + look * 6
+			_glow_line(PackedVector2Array([Vector2(fx - 62, 44), Vector2(fx - 30, 74), Vector2(fx - 62, 104)]), 11)
+			_glow_line(_ell_pts(fx + 8, 74, 40, 25), 11, true)
+			_glow_line(PackedVector2Array([Vector2(fx + 72, 44), Vector2(fx + 50, 74), Vector2(fx + 72, 104)]), 11)
+			_glow_fill(_ell_pts(fx + 28, 68, 5, 5))
+		"relax": # sunglasses-ish contented squint, sipping
+			for e in [L, R]: _glow_line(_arc_pts(e.x, e.y - 4, 18, PI * .15, PI * .85), 10)
+			mouth.call("o" if blink else "smile")
 		"ouch":
 			for e in [L, R]:
 				line.call(e.x - 14, e.y - 14, e.x + 14, e.y + 14, 10); line.call(e.x + 14, e.y - 14, e.x - 14, e.y + 14, 10)

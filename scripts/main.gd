@@ -39,10 +39,22 @@ func _ready() -> void:
 	G.world = world
 	add_child(world)
 	# the hand-built world: shack, torches, palms, boulders, landmarks, clouds...
+	var gone := {} # boulders taken off the beach (their colliders go too)
 	for n in G.models.D.world:
 		if n.t == "im" and int(n.n) == 30: continue # the string of party lights between the torches: dropped (it read as stray dots)
-		add_child(G.models.build(n, G.keys))
-	for c in G.models.D.colStatic: G.add_col(c, G.col_static)
+		var node = G.models.build(n, G.keys)
+		add_child(node)
+		if n.t == "im" and int(n.n) == 2200 and node is MultiMeshInstance3D: _clear_beach(node, gone)
+	for c in G.models.D.colStatic:
+		var k := Vector2i(floori(c.x), floori(c.z))
+		var hit := false
+		for ox in [-1, 0, 1]:
+			for oz in [-1, 0, 1]:
+				for o in gone.get(k + Vector2i(ox, oz), []):
+					if Vector2(c.x, c.z).distance_to(o) < 1.0: hit = true
+		if not hit: G.add_col(c, G.col_static)
+	_sand_castles()
+	if G.keys.has("clouds"): G.keys.clouds.visible = false # the clouds are painted into the sky now
 	props = Props.new()
 	add_child(props)
 	fx = Fx.new()
@@ -63,6 +75,8 @@ func _ready() -> void:
 	add_child(drops)
 	events = Events.new()
 	add_child(events)
+	add_child(Beach.new())
+	add_child(Sea.new())
 	cam = Camera3D.new()
 	cam.fov = 55
 	cam.near = .5
@@ -73,6 +87,91 @@ func _ready() -> void:
 	_boot()
 	print("ready in %d ms" % (Time.get_ticks_msec() - t0))
 	_test_args()
+
+## the big boulders: keep them under water, and only a rare one on the beach, so the beach is sandy
+func _clear_beach(node: MultiMeshInstance3D, gone: Dictionary) -> void:
+	var mm := node.multimesh
+	var keep: Array = []
+	for i in mm.instance_count:
+		var xf := mm.get_instance_transform(i)
+		var o := xf.origin
+		if o.y > 0.0 and G.hash2(i, 77) > .04:
+			var k := Vector2i(floori(o.x), floori(o.z))
+			if not gone.has(k): gone[k] = []
+			gone[k].append(Vector2(o.x, o.z))
+		else: keep.append([xf, mm.get_instance_color(i) if mm.use_colors else Color.WHITE])
+	mm.instance_count = keep.size()
+	for i in keep.size():
+		mm.set_instance_transform(i, keep[i][0])
+		if mm.use_colors: mm.set_instance_color(i, keep[i][1])
+
+## a few sand castles along the beach
+func _sand_castles() -> void:
+	var sand := StandardMaterial3D.new()
+	sand.albedo_color = Color("e9cf96")
+	sand.roughness = 1.0
+	var wet := StandardMaterial3D.new()
+	wet.albedo_color = Color("d4b47a")
+	wet.roughness = 1.0
+	var placed := 0
+	for i in 200:
+		if placed >= 9: break
+		var x := -260 + G.hash2(i, 5) * 520
+		var z := G.EZ(6 + G.hash2(i, 9) * 26)
+		var gy := G.ground_at(x, z)
+		if gy < .6 or gy > 4 or G.slope_at(x, z) > .25 or Props.near_depot(x, z): continue
+		var g := Node3D.new()
+		g.position = Vector3(x, gy - .05, z)
+		g.rotation.y = G.hash2(i, 3) * TAU
+		g.scale = Vector3.ONE * (.8 + G.hash2(i, 4) * .6)
+		add_child(g)
+		var base := MeshInstance3D.new()
+		var bm := CylinderMesh.new()
+		bm.top_radius = .7; bm.bottom_radius = .85; bm.height = .35; bm.radial_segments = 14
+		base.mesh = bm
+		base.material_override = wet
+		base.position.y = .17
+		g.add_child(base)
+		var keep := MeshInstance3D.new()
+		var km := BoxMesh.new()
+		km.size = Vector3(.6, .5, .6)
+		keep.mesh = km
+		keep.material_override = sand
+		keep.position.y = .6
+		g.add_child(keep)
+		for t in 4:
+			var a := t * TAU / 4 + PI / 4
+			var tw := MeshInstance3D.new()
+			var tm := CylinderMesh.new()
+			tm.top_radius = .14; tm.bottom_radius = .17; tm.height = .55; tm.radial_segments = 8
+			tw.mesh = tm
+			tw.material_override = sand
+			tw.position = Vector3(cos(a) * .5, .62, sin(a) * .5)
+			g.add_child(tw)
+			var cone := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0; cm.bottom_radius = .17; cm.height = .25; cm.radial_segments = 8
+			cone.mesh = cm
+			cone.material_override = sand
+			cone.position = Vector3(cos(a) * .5, 1.02, sin(a) * .5)
+			g.add_child(cone)
+		var pole := MeshInstance3D.new()
+		var pm := CylinderMesh.new()
+		pm.top_radius = .012; pm.bottom_radius = .012; pm.height = .5
+		pole.mesh = pm
+		pole.position.y = 1.1
+		g.add_child(pole)
+		var flag := MeshInstance3D.new()
+		var fm := BoxMesh.new()
+		fm.size = Vector3(.01, .14, .22)
+		flag.mesh = fm
+		var fc := StandardMaterial3D.new()
+		fc.albedo_color = [Color("e8463c"), Color("2aa3e6"), Color("ffd23c")][i % 3]
+		flag.material_override = fc
+		flag.position = Vector3(0, 1.28, .11)
+		g.add_child(flag)
+		G.add_col({"x": x, "z": z, "r": .8 * g.scale.x, "y0": gy, "top": gy + .9 * g.scale.x}, G.col_static)
+		placed += 1
 
 func _boot() -> void:
 	var saved := G.load_game()
@@ -110,6 +209,9 @@ func _boot() -> void:
 	robot.build_tools()
 	life.cx = P.x
 	life.cz = P.z
+	life.cy = P.y
+	life.p_swim = P.swim
+	life.p_face = P.face
 	life.respawn_all()
 	props.update(P.x, P.z)
 	P.fuel = G.j_fuel_max()
@@ -177,6 +279,20 @@ func _warmup_frame() -> void:
 		warm_node.queue_free()
 		warm_node = null
 
+## the Workshop's "Back to the shack" button
+func teleport_home() -> void:
+	for q in 40: fx.emit(Vector3(P.x, P.y + 1, P.z), Vector3((randf() - .5) * 6, randf() * 5, (randf() - .5) * 6), .8, .22, [.7, .5, 1], -2, 2)
+	P.x = 6.0; P.z = G.EZ(30)
+	P.y = G.ground_at(P.x, P.z)
+	P.vx = 0; P.vy = 0; P.vz = 0
+	P.climb = false; P.slide = false; P.dive = false; P.swim = false
+	P.face = PI
+	cam_tgt = Vector3(P.x, P.y + 1.5, P.z)
+	fun.place_duck(P)
+	audio.play("level")
+	for q in 40: fx.emit(Vector3(P.x, P.y + 1, P.z), Vector3((randf() - .5) * 6, randf() * 5, (randf() - .5) * 6), .8, .22, [.7, .5, 1], -2, 2)
+	G.say("Home sweet shack.", 3)
+
 func start_game() -> void:
 	G.S.started = true
 	G.state = "play"
@@ -238,6 +354,7 @@ func _input(e: InputEvent) -> void:
 				KEY_F: P.pump_action()
 				KEY_SPACE: P.jump_buf = .14
 				KEY_E: P.e_tap = true
+				KEY_R: G.sea_extras.aqua_jet(P)
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton:
@@ -306,6 +423,7 @@ func _process(delta: float) -> void:
 	tp = _pt("lakes+tex", tp)
 	depot.update_depot(dt)
 	robot.animate(dt, P)
+	G.beach.pose(dt, P)
 	tp = _pt("robot", tp)
 	life.cx = P.x
 	life.cz = P.z
@@ -319,12 +437,14 @@ func _process(delta: float) -> void:
 		fun.update(dt, P)
 		drops.update(dt, P)
 		events.update(dt, P)
+		G.sea_extras.update(dt, P)
 	tp = _pt("depot", tp)
 	_camera(dt)
 	var cp := cam.global_position
 	var ck := G.vAt(cp.x, cp.z)
 	var uw := G.is_wet(ck) and cp.y < G.level_at(ck)
 	var depth_below := G.level_at(ck) - cp.y if uw else 0.0
+	world.update_sky(dt)
 	world.set_view(uw, depth_below, cp.y)
 	# the music muffles when the robot's ears are under, not the camera
 	var ears: Vector3 = robot.part("head").global_position + Vector3(0, .28, 0)
@@ -346,10 +466,12 @@ func _process(delta: float) -> void:
 func _camera(dt: float) -> void:
 	var hs := Vector2(P.vx, P.vz).length()
 	var rp := robot.global_position
-	var tv := Vector3(rp.x + P.vx * .22, P.y + 1.25, rp.z + P.vz * .22)
-	cam_tgt.x = G.damp(cam_tgt.x, tv.x, 7, dt)
-	cam_tgt.z = G.damp(cam_tgt.z, tv.z, 7, dt)
-	cam_tgt.y = G.damp(cam_tgt.y, tv.y, 6.0 if P.onG or P.swim or P.climb else (8.0 if absf(P.vy) > 20 else 2.5), dt)
+	# the camera looks at the robot's head (zoom closes in on it), leading a little when he moves
+	var head: Vector3 = robot.part("head").global_position + Vector3(0, .3, 0)
+	var tv := Vector3(head.x + P.vx * .12, head.y, head.z + P.vz * .12)
+	cam_tgt.x = G.damp(cam_tgt.x, tv.x, 9, dt)
+	cam_tgt.z = G.damp(cam_tgt.z, tv.z, 9, dt)
+	cam_tgt.y = G.damp(cam_tgt.y, tv.y, 9.0 if P.onG or P.swim or P.climb else 6.0, dt)
 	if G.S.autoCam and not dragging and not G.menu_open and G.time - last_drag > 1.6:
 		if P.climb: yaw = G.ang_lerp(yaw, P.face + PI, 1 - exp(-1.2 * dt))
 		elif hs > 2: yaw = G.ang_lerp(yaw, P.face + PI, 1 - exp(-.7 * dt * clampf(hs / G.base_speed(), 0, 1)))
@@ -415,6 +537,13 @@ func _run_step(st: Dictionary) -> void:
 		"cam": dist = st.d; cam_dist = st.d; yaw = st.yaw; pitch = st.pitch
 		"face": P.face = st.f
 		"set": G.S[st.k] = st.v
+		"sit": G.beach.sit(P, G.beach.chairs[int(st.get("i", 0))])
+		"talk": events.talk_uncle()
+		"bounce": for i in 3: fun.on_bounce()
+		"wreck":
+			var w: Dictionary = G.sea_extras.wrecks.filter(func(q): return q.skel)[int(st.get("i", 0))]
+			P.x = w.x + 9; P.z = w.z + 6; P.y = G.ground_at(P.x, P.z) + 3
+			cam_tgt = Vector3(P.x, P.y + 1.25, P.z)
 		"drain":
 			var x: float = st.l
 			G.credit(G.take_liters(G.sea, x))

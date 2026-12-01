@@ -34,7 +34,7 @@ void vertex() {
 }
 
 void fragment() {
-	if (is_patch < 0.5 && patch_c.z > 0.0 && abs(wp.x - patch_c.x) < patch_c.z && abs(wp.z - patch_c.y) < patch_c.z) discard;
+	if (is_patch < 0.5 && patch_c.z > 0.0 && abs(wp.x - patch_c.x) < patch_c.z - 1.0 && abs(wp.z - patch_c.y) < patch_c.z - 1.0) discard; // a metre of overlap: no seam at the patch edge
 	vec3 N = normalize(cross(dFdy(wp), dFdx(wp)));
 	if (N.y < 0.0) N = -N;
 	float dist = length(CAMERA_POSITION_WORLD - wp);

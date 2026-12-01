@@ -17,6 +17,7 @@ var AN := {"sq": 0.0, "sqV": 0.0, "lean": 0.0, "roll": 0.0, "antX": 0.0, "antZ":
 	"lastStepI": 0, "prevFace": 0.0, "crouch": 0.0, "dumpArm": 0.0, "flip": 0.0, "ouch": 0.0, "pitch": 0.0, "beep": 0.0, "slideSnd": 0.0, "wallOff": 0.0, "wdx": 0.0, "wdz": 1.0,
 	"lift": 0.0, "jetSnd": 0.0, "climbSnd": 0.0, "brOpen": 0.0, "pvx": 0.0, "pvy": 0.0, "pvz": 0.0, "steepT": 0.0, "wakeT": 0.0, "skimT": 0.0, "ripT": 0.0}
 var halo_mat: ShaderMaterial
+var lamp_on := false
 var shadow_blob: MeshInstance3D
 
 func _init() -> void:
@@ -39,6 +40,7 @@ func _init() -> void:
 	halo_mat = K["halo"].material_override
 	halo_mat.set_shader_parameter("opacity", 0.0)
 	K["halo"].scale = Vector3.ONE * .7
+	_build_lamps()
 	shadow_blob = MeshInstance3D.new()
 	var disc := CylinderMesh.new()
 	disc.top_radius = .55; disc.bottom_radius = .55; disc.height = .001; disc.radial_segments = 20
@@ -51,6 +53,54 @@ func _init() -> void:
 	shadow_blob.material_override = sm
 	shadow_blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	shadow_blob.top_level = true
+
+# ---------------------------------------------------------------- headlamps
+## two little lamps in the top corners of his face screen, for the deep and the dark
+var lamps: Array = []
+var lamp_bulb: StandardMaterial3D
+var lamp_k := 0.0
+func _build_lamps() -> void:
+	lamp_bulb = StandardMaterial3D.new()
+	lamp_bulb.albedo_color = Color("3a4048")
+	lamp_bulb.emission_enabled = true
+	lamp_bulb.emission = Color("fff4d8")
+	lamp_bulb.emission_energy_multiplier = 0.0
+	for s in [-1, 1]:
+		var b := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = .045; sm.height = .07; sm.radial_segments = 10; sm.rings = 5
+		b.mesh = sm
+		b.material_override = lamp_bulb
+		b.position = Vector3(s * .25, .49, .33)
+		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		part("head").add_child(b)
+		var L := SpotLight3D.new()
+		L.light_color = Color("fff1d6")
+		L.spot_angle = 30
+		L.spot_angle_attenuation = .8
+		L.spot_attenuation = 1.2
+		L.shadow_enabled = false
+		L.light_energy = 0
+		L.visible = false
+		L.position = Vector3(s * .25, .49, .36)
+		L.rotation = Vector3(-.12, PI + s * -.06, 0) # facing out of his face (+z), a touch down and outward
+		part("head").add_child(L)
+		lamps.append(L)
+
+func _update_lamps(dt: float, P: Player) -> void:
+	var head := part("head").global_position
+	var w := G.surface_at(head.x, head.z)
+	var deep: float = w[0] - head.y if w.size() > 0 else 0.0
+	var on := deep > 18 or G.night > .55
+	lamp_on = on
+	lamp_k = G.damp(lamp_k, 1.0 if on else 0.0, 3, dt)
+	var lvl: int = G.S.get("lamp", 0)
+	var rng := (26.0 if deep > 0 else 34.0) * (1 + .4 * lvl)
+	for L in lamps:
+		L.visible = lamp_k > .02
+		L.light_energy = lamp_k * (2.2 + .4 * lvl)
+		L.spot_range = rng
+	lamp_bulb.emission_energy_multiplier = lamp_k * 3.0
 
 func _ready() -> void:
 	add_child(shadow_blob)
@@ -317,6 +367,7 @@ func animate(dt: float, P: Player) -> void:
 		var q := sin(t_ * (14.0 if t == 1 else 6.0)) if pumping else 0.0
 		if t == 1: TL.squash.scale = Vector3(1 + q * .08, 1.2 - q * .16, 1 + q * .08)
 		else: TL.squash.scale = Vector3.ONE * (1 + .25 * maxf(0, q) + .06 * sin(t_ * 3))
+	_update_lamps(dt, P)
 	# face
 	AN.blink -= dt
 	if AN.blink <= 0:
@@ -325,6 +376,7 @@ func animate(dt: float, P: Player) -> void:
 	AN.bl = maxf(0, AN.bl - dt)
 	AN.happy = maxf(0, AN.happy - dt)
 	AN.ouch = maxf(0, AN.ouch - dt)
+	AN.fish = maxf(0, AN.get("fish", 0.0) - dt)
 	var expr := "idle"
 	if P.slide: expr = "slide"
 	elif P.dive or AN.flip > 0: expr = "dive"
@@ -335,6 +387,8 @@ func animate(dt: float, P: Player) -> void:
 	elif flying: expr = "happy"
 	elif not P.onG and not P.swim: expr = "jump"
 	elif AN.happy > 0: expr = "happy"
+	elif AN.get("fish", 0.0) > 0: expr = "fish"
+	elif P.relax: expr = "relax"
 	elif P.swim: expr = "swim"
 	AN.idle = 0.0 if moving or P.scoop or P.climb else AN.idle + dt
 	var look := roundf(sin(t_ * .8) * 2) / 2 if AN.idle > 3 else clampf(roundf(-dFace / maxf(dt, 1e-3) * .3 * 2) / 2, -1, 1)

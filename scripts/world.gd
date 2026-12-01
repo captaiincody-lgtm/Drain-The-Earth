@@ -275,18 +275,84 @@ const SKY_TOP_DAY := Color("cfeaff")
 const DEEP_AIR := Color("2a3550")
 const UNDER := Color("0b4a6e")
 const UNDER_DEEP := Color("020a18")
+## ---------------------------------------------------------------- day and night
+## A day lasts DAY_LEN seconds; the night goes by faster. tod: 0 midnight, .25 sunrise, .5 noon, .75 sunset.
+const DAY_LEN := 1080.0
+var sun_d := SUN_DIR.normalized()
+var moon_d := -SUN_DIR.normalized()
+var shoot_t := -1.0
+var shoot_a := Vector3.UP
+var shoot_b := Vector3.UP
+var next_shoot := 20.0
+var sky_t := 0.0
+func update_sky(dt: float) -> void:
+	var S: Dictionary = G.S
+	var tod: float = S.get("tod", .32)
+	var nightish := tod < .22 or tod > .78
+	tod = fmod(tod + dt / DAY_LEN * (1.8 if nightish else 1.0), 1.0)
+	S.tod = tod
+	# the sun swings in an arc from east to west, tilted to the south
+	var a := (tod - .25) * TAU
+	sun_d = Vector3(cos(a) * .85, sin(a), .4).normalized()
+	moon_d = Vector3(-cos(a) * .7, -sin(a) * .9 + .15, -.35).normalized()
+	G.night = clampf(smoothstep(.06, -.16, sun_d.y), 0, 1)
+	G.dusk = clampf(1 - smoothstep(.0, .32, absf(sun_d.y + .02)), 0, 1)
+	sky_t += dt
+	sky_mat.set_shader_parameter("sun_dir", sun_d)
+	sky_mat.set_shader_parameter("moon_dir", moon_d)
+	sky_mat.set_shader_parameter("night", G.night)
+	sky_mat.set_shader_parameter("dusk", G.dusk)
+	sky_mat.set_shader_parameter("cloud_t", G.time)
+	sky_mat.set_shader_parameter("star_rot", tod * TAU * .5)
+	sky_mat.set_shader_parameter("storm", G.events.storm if G.events else 0.0)
+	water_mat.set_shader_parameter("sun_dir", sun_d if sun_d.y > -.05 else moon_d)
+	if wpatch_mat: wpatch_mat.set_shader_parameter("sun_dir", sun_d if sun_d.y > -.05 else moon_d)
+	var sh := Color(.84, .925, 1.0).lerp(Color(.98, .7, .55), G.dusk * .7).lerp(Color(.06, .08, .15), G.night)
+	var st := Color(.31, .62, .88).lerp(Color(.45, .45, .7), G.dusk * .5).lerp(Color(.015, .025, .06), G.night)
+	for m in [water_mat, wpatch_mat]:
+		if m:
+			m.set_shader_parameter("sky_h", sh)
+			m.set_shader_parameter("sky_t", st)
+			m.set_shader_parameter("night", G.night)
+	# the light: the sun by day, the moon by night (they swap while both are low and dim)
+	var up := sun_d if sun_d.y > -.02 else moon_d
+	if absf(sun.basis.z.dot(up) - 1) > 1e-6: sun.look_at_from_position(Vector3.ZERO, -up, Vector3.UP if absf(up.y) < .99 else Vector3.FORWARD)
+	# shooting stars, now and then at night
+	if G.night > .6:
+		next_shoot -= dt
+		if next_shoot <= 0 and shoot_t < 0:
+			next_shoot = 14 + randf() * 30
+			var az := randf() * TAU
+			shoot_a = Vector3(cos(az), .45 + randf() * .4, sin(az)).normalized()
+			var dir := Vector3(-sin(az), -.35 - randf() * .3, cos(az)) * (1 if randf() < .5 else -1)
+			shoot_b = (shoot_a + dir * (.35 + randf() * .25)).normalized()
+			shoot_t = 0.0
+			if G.events: G.events.on_shooting_star(shoot_a, shoot_b)
+	if shoot_t >= 0:
+		shoot_t += dt / 1.1
+		if shoot_t > 1: shoot_t = -1.0
+	sky_mat.set_shader_parameter("shoot_t", shoot_t)
+	sky_mat.set_shader_parameter("shoot_a", shoot_a)
+	sky_mat.set_shader_parameter("shoot_b", shoot_b)
+
 func set_view(uw: bool, depth_below: float, cam_y: float) -> void:
+	var nt := G.night
+	var dk := G.dusk
 	if uw:
-		var c := UNDER.lerp(UNDER_DEEP, clampf(depth_below / 400, 0, 1))
+		var c := UNDER.lerp(UNDER_DEEP, clampf(depth_below / 400, 0, 1)).lerp(UNDER_DEEP, nt * .75)
 		env.fog_light_color = c
-		env.fog_depth_begin = 1
-		env.fog_depth_end = lerpf(90, 30, clampf(depth_below / 400, 0, 1))
+		# how far you can see under water: less the deeper you go, more with your headlamps on;
+		# and never so little that you lose sight of the robot himself when you zoom out
+		var see = lerpf(260, 120, clampf(depth_below / 800, 0, 1)) * (1 + .3 * G.S.get("lamp", 0)) + (50.0 if G.robot and G.robot.lamp_on else 0.0)
+		var cd: float = G.main.dist if G.main else 10.0
+		env.fog_depth_begin = maxf(6, cd * .6)
+		env.fog_depth_end = maxf(see, cd * 1.5 + 40)
 		sky_mat.set_shader_parameter("dark", .9)
 	else:
 		var dd := clampf(-cam_y / 3000, 0, 1)
-		env.fog_light_color = SKY_TOP_DAY.lerp(DEEP_AIR, dd)
+		env.fog_light_color = SKY_TOP_DAY.lerp(Color("f2b48e"), dk * .45).lerp(Color("141b33"), nt).lerp(DEEP_AIR, dd)
 		env.fog_depth_begin = lerpf(300, 150, dd)
-		env.fog_depth_end = lerpf(4500, 2200, dd)
+		env.fog_depth_end = lerpf(lerpf(6000, 3200, nt), 2200, dd)
 		sky_mat.set_shader_parameter("dark", dd * .55)
 	# rainstorms darken the day; lightning flashes it
 	var storm: float = G.events.storm if G.events else 0.0
@@ -296,5 +362,12 @@ func set_view(uw: bool, depth_below: float, cam_y: float) -> void:
 		env.fog_depth_end = lerpf(env.fog_depth_end, 900, storm)
 		env.fog_depth_begin = lerpf(env.fog_depth_begin, 40, storm)
 		sky_mat.set_shader_parameter("dark", maxf(clampf(-cam_y / 3000, 0, 1) * .55, storm * .62))
-	sun.light_energy = SUN_E * (.42 if uw else 1.0) * (1 - .75 * storm)
-	env.ambient_light_energy = AMB_E * (.72 if uw else 1.0) * (1 - .4 * storm) + flash * 1.2
+	# day: warm sun; dusk: low golden light; night: a cool, dim moon
+	var dayk := 1 - nt
+	var lowsun := clampf(sun_d.y * 3, 0, 1)
+	sun.light_color = Color("fff0d6").lerp(Color("ffb27a"), dk * .7).lerp(Color("9fb6ff"), nt)
+	sun.light_energy = (SUN_E * lerpf(.35, 1, lowsun) * dayk + .16 * nt) * (.42 if uw else 1.0) * (1 - .75 * storm)
+	env.ambient_light_color = Color("dff2ff").lerp(Color("ffd2b8"), dk * .5).lerp(Color("4a5a8c"), nt)
+	env.ambient_light_energy = AMB_E * lerpf(1, .42, nt) * (.72 if uw else 1.0) * (1 - .4 * storm) + flash * 1.2
+	fill.light_energy = .12 * dayk
+	bounce.light_energy = .15 * dayk + .03

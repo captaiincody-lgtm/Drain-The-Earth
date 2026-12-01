@@ -4,8 +4,9 @@ extends Node3D
 ## that carries water in, a squad of helper robots, a meteor shower, or bottles washing up on the beach.
 
 const EVERY := 720.0
-const KINDS := ["rain", "spout", "tsunami", "squad", "meteors", "bottles"]
-const NAMES := {"rain": "Rainstorm", "spout": "Waterspout", "tsunami": "Tsunami", "squad": "Robot Squad", "meteors": "Meteor Shower", "bottles": "Bottles Ashore"}
+const KINDS := ["rain", "spout", "tsunami", "squad", "meteors", "bottles", "uncle", "starfall"]
+const NAMES := {"rain": "Rainstorm", "spout": "Waterspout", "tsunami": "Tsunami", "squad": "Robot Squad", "meteors": "Meteor Shower", "bottles": "Bottles Ashore", "uncle": "Uncle Bolt", "starfall": "Fallen Star"}
+var alien_carry := false # carrying the alien bottle to the depot
 var kind := ""
 var t := 0.0
 var length := 0.0
@@ -67,6 +68,7 @@ func start(k := "") -> void:
 	if k == "":
 		var opts: Array = KINDS.filter(func(x): return x != last)
 		k = opts[randi() % opts.size()]
+		if G.night > .5 and last != "starfall" and randf() < .35: k = "starfall" # stars fall at night
 	if G.sea == null and k in ["rain", "spout", "tsunami", "squad"]: k = "meteors"
 	end()
 	kind = k
@@ -150,6 +152,12 @@ func start(k := "") -> void:
 			data.left = 10
 			data.falling = []
 			G.say("A meteor shower! Grab the glowing fragments where they land.", 6)
+		"uncle":
+			length = 150.0
+			_start_uncle()
+		"starfall":
+			length = 240.0
+			_start_starfall()
 		"bottles":
 			length = 90.0
 			_wash_up_bottles()
@@ -160,6 +168,9 @@ func end() -> void:
 	for r in data.get("bots", []):
 		if is_instance_valid(r.g): r.g.queue_free()
 	if data.has("speech") and is_instance_valid(data.speech): data.speech.queue_free()
+	if data.has("uncle") and is_instance_valid(data.uncle.g): data.uncle.g.queue_free()
+	if data.has("bottle") and is_instance_valid(data.bottle): data.bottle.queue_free()
+	alien_carry = false
 	kind = ""
 	data = {}
 
@@ -185,6 +196,8 @@ func update(dt: float, P) -> void:
 		"tsunami": _tsunami(dt)
 		"squad": _squad(dt, P)
 		"meteors": _meteors(dt, P)
+		"uncle": _uncle(dt, P)
+		"starfall": _starfall(dt, P)
 	if t >= length and not (kind == "squad" and data.get("busy", false)): end()
 
 # ---------------------------------------------------------------- rain
@@ -376,6 +389,302 @@ func _squad(dt: float, P) -> void:
 	if all_gone:
 		data.busy = false
 		length = minf(length, t)
+
+# ---------------------------------------------------------------- Uncle Bolt: suit, sunglasses, money
+func _start_uncle() -> void:
+	var M: Models = G.models
+	var P = G.player
+	var keys := {}
+	var g := M.build(M.D.intern, keys)
+	g.scale = Vector3.ONE * 1.35
+	add_child(g)
+	var r := {"g": g, "i": 0, "phase": "in", "t": 0.0, "talked": false}
+	for k in keys: r[k.substr(2)] = keys[k]
+	r["scoop"].visible = false
+	# the suit: charcoal, with a white shirt, a red tie and gold cufflinks
+	var suit := StandardMaterial3D.new()
+	suit.albedo_color = Color("2a2d36")
+	suit.roughness = .5
+	r.torso.get_child(0).material_override = suit
+	for a in ["arms.0", "arms.1", "legs.0", "legs.1"]:
+		for c in r[a].find_children("*", "MeshInstance3D", true, false): (c as MeshInstance3D).material_override = suit
+	var white := StandardMaterial3D.new()
+	white.albedo_color = Color("f4f4f0")
+	var shirt := MeshInstance3D.new()
+	var sm := BoxMesh.new()
+	sm.size = Vector3(.26, .34, .02)
+	shirt.mesh = sm
+	shirt.material_override = white
+	r.torso.add_child(shirt)
+	var aabb: AABB = (r.torso.get_child(0) as MeshInstance3D).get_aabb()
+	shirt.position = Vector3(0, aabb.get_center().y + aabb.size.y * .2, aabb.end.z + .005)
+	var tie := MeshInstance3D.new()
+	var tm := BoxMesh.new()
+	tm.size = Vector3(.07, .28, .025)
+	tie.mesh = tm
+	var red := StandardMaterial3D.new()
+	red.albedo_color = Color("d4243a")
+	tie.material_override = red
+	tie.position = shirt.position + Vector3(0, -.02, .01)
+	r.torso.add_child(tie)
+	# sunglasses on his face screen
+	var head: Node3D = r.head
+	var habb := AABB()
+	var first := true
+	for c in head.find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		var bb: AABB = (head.global_transform.affine_inverse() * mi.global_transform) * mi.get_aabb()
+		habb = bb if first else habb.merge(bb)
+		first = false
+	var black := StandardMaterial3D.new()
+	black.albedo_color = Color("0b0b0e")
+	black.roughness = .1
+	black.metallic = .5
+	var fz := habb.end.z + .02
+	var fy := habb.get_center().y + habb.size.y * .1
+	for s in [-1, 1]:
+		var lens := MeshInstance3D.new()
+		var lm := BoxMesh.new()
+		lm.size = Vector3(habb.size.x * .34, habb.size.y * .22, .03)
+		lens.mesh = lm
+		lens.material_override = black
+		lens.position = Vector3(s * habb.size.x * .2, fy, fz)
+		head.add_child(lens)
+	var bridge := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(habb.size.x * .9, .03, .03)
+	bridge.mesh = bm
+	bridge.material_override = black
+	bridge.position = Vector3(0, fy + habb.size.y * .08, fz)
+	head.add_child(bridge)
+	# where he comes from: the shack side of you, strolling in
+	var a := randf() * TAU
+	r.pos = Vector2(P.x + cos(a) * 26, P.z + sin(a) * 26)
+	if not G.surface_at(r.pos.x, r.pos.y).is_empty(): r.pos = Vector2(P.x, P.z) + Vector2(0, 24)
+	data.uncle = r
+	data.offered = false
+	var l := Label3D.new()
+	l.text = "Hey kiddo! Come say hi to your favorite uncle."
+	l.font = G.ui_fonts.baloo800 if G.ui_fonts else null
+	l.font_size = 40
+	l.pixel_size = .01
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.outline_size = 16
+	l.outline_modulate = Color(0.05, .1, .2, .85)
+	add_child(l)
+	data.speech = l
+	G.say("Your rich robot uncle, Uncle Bolt, has come to visit! Go say hi (walk up to him and press E).", 7)
+
+func _uncle(dt: float, P) -> void:
+	var r: Dictionary = data.uncle
+	r.t += dt
+	var gy := G.ground_at(r.pos.x, r.pos.y)
+	var w := G.surface_at(r.pos.x, r.pos.y)
+	var to_p := Vector2(P.x - r.pos.x, P.z - r.pos.y)
+	match r.phase:
+		"in":
+			# he follows you around (at a dignified stroll) until you talk to him
+			if to_p.length() > 3.2: _walk(r, Vector2(P.x, P.z) - to_p.normalized() * 3.0, dt, 5.5 if to_p.length() < 30 else 12.0)
+			else:
+				r.g.rotation.y = atan2(to_p.x, to_p.y)
+				r["legs.0"].rotation.x = 0; r["legs.1"].rotation.x = 0
+				r["arms.1"].rotation.x = -2.6 + sin(G.time * 8) * .2 # a big wave
+		"bye":
+			r["arms.1"].rotation.x = -2.6 + sin(G.time * 8) * .3
+			if r.t > 3:
+				r["arms.1"].rotation.x = 0
+				if _walk(r, r.pos + Vector2(sin(r.g.rotation.y + PI), cos(r.g.rotation.y + PI)) * 5, dt, 6.0) or r.t > 9:
+					length = minf(length, t)
+	r.g.position = Vector3(r.pos.x, maxf(gy, w[0] - .9 if w.size() else gy), r.pos.y)
+	if data.has("speech") and is_instance_valid(data.speech):
+		data.speech.global_position = r.g.global_position + Vector3(0, 3.3, 0)
+		data.speech.visible = to_p.length() < 40
+
+func talk_uncle() -> void:
+	if data.get("offered", true): return
+	data.offered = true
+	_uncle_offer()
+
+func uncle_near(P) -> bool:
+	return kind == "uncle" and data.has("uncle") and data.uncle.phase == "in" and Vector2(P.x - data.uncle.pos.x, P.z - data.uncle.pos.y).length() < 3.6
+
+## the two most expensive things you could buy right now (picked from the top few, at random)
+func _uncle_offer() -> void:
+	var S: Dictionary = G.S
+	var c: Array = []
+	if S.armMax + 1 < G.ARMS.size():
+		var i: int = S.armMax + 1
+		c.append({"n": String(G.ARMS[i].n), "d": "A whole new pump arm.", "cost": float(G.ARMS[i].c), "do": func(): S.armMax = i; S.arm = i})
+	if S.tankMax + 1 < G.TANKS.size():
+		var i: int = S.tankMax + 1
+		c.append({"n": String(G.TANKS[i].n), "d": "A whole new back tank.", "cost": float(G.TANKS[i].c), "do": func(): S.tankMax = i; S.tank = i})
+	for line in ["arm", "tank"]:
+		var ix: int = S.arm if line == "arm" else S.tank
+		var p := G.parts_of(line, ix)
+		for d in (G.ARM_PARTS if line == "arm" else G.TANK_PARTS):
+			var k: String = d[0]
+			if p[k] >= d[3]: continue
+			c.append({"n": String(d[1]) + " (level %d)" % (p[k] + 1), "d": String(d[2]), "cost": G.part_cost(line, ix, k, p[k]), "do": func(): G.parts_of(line, ix)[k] += 1})
+	var lists: Array = G.ROBOT_UP + G.DEPOT_UP + G.RANGE_UP + G.FUN_UP
+	if S.jet: lists += G.JET_UP
+	for u in lists:
+		var k: String = u.k
+		if S[k] >= u.max or (u.has("need") and not G.has_pet()): continue
+		c.append({"n": String(u.n) + (" (level %d)" % (S[k] + 1) if u.max > 1 else ""), "d": String(u.d), "cost": float(u.cost.call(S[k])), "do": func():
+			S[k] += 1
+			if k == "petCrab": S.pet = "crab"
+			if k == "petSlug": S.pet = "slug"})
+	c = c.filter(func(o): return o.cost < INF)
+	c.sort_custom(func(a, b): return a.cost > b.cost)
+	var top := c.slice(0, 5)
+	top.shuffle()
+	var opts := top.slice(0, 2)
+	if opts.is_empty():
+		data.uncle.phase = "bye"; data.uncle.t = 0
+		G.say("Uncle Bolt: \"You've got everything already?! That's my kiddo.\"", 5)
+		return
+	data.speech.text = "So, what'll it be?"
+	G.main.ui.uncle_dialog(opts, func(o):
+		if o == null:
+			data.speech.text = "Suit yourself, kiddo!"
+		else:
+			o.do.call()
+			if G.S.has("carry"): G.S.carry = minf(G.S.carry, G.cap())
+			G.sfx.play("buy")
+			G.robot.AN.happy = 3
+			G.popup("Uncle Bolt bought you: " + String(o.n) + "!")
+			data.speech.text = "Don't spend it all in one place!"
+			for q in 50: G.fx.emit(data.uncle.g.global_position + Vector3(0, 2.5, 0), Vector3((randf() - .5) * 6, 3 + randf() * 5, (randf() - .5) * 6), 1.2, .2, Fx.GOLD, -8, 1)
+		G.main.save()
+		data.uncle.phase = "bye"
+		data.uncle.t = 0)
+
+# ---------------------------------------------------------------- a shooting star falls: an alien water bottle
+func on_shooting_star(_a: Vector3, _b: Vector3) -> void:
+	pass # (the sky shows it; the starfall event is the one that lands)
+
+func _start_starfall() -> void:
+	var P = G.player
+	var a := randf() * TAU
+	var to := Vector3.ZERO
+	for k in 30:
+		var r := 30 + randf() * 50
+		var x: float = P.x + cos(a) * r
+		var z: float = P.z + sin(a) * r
+		to = Vector3(x, G.ground_at(x, z), z)
+		if G.surface_at(x, z).is_empty(): break
+		a += .7
+	data.from = to + Vector3(260, 320, -140)
+	data.to = to
+	data.ft = 0.0
+	data.landed = false
+	G.say("A shooting star… it's coming down! It landed nearby. Go see what it is.", 7)
+
+func _starfall(dt: float, P) -> void:
+	if not data.landed:
+		data.ft += dt / 3.0
+		var p: Vector3 = data.from.lerp(data.to, data.ft)
+		for q in 4: G.fx.emit(p + Vector3((randf() - .5), (randf() - .5), (randf() - .5)) * .6, Vector3.ZERO, .8, .9 - q * .15, [.7 + randf() * .3, .9, 1], 0, 1, 2)
+		if data.ft >= 1:
+			data.landed = true
+			G.sfx.play("land_3")
+			G.cam_shake = maxf(G.cam_shake, .5)
+			for q in 70:
+				var aa := randf() * TAU
+				G.fx.emit(data.to + Vector3(0, .3, 0), Vector3(cos(aa) * 7, 3 + randf() * 6, sin(aa) * 7), 1.0, .3, [.6, 1, .8], -8, .8)
+			data.bottle = _alien_bottle()
+			add_child(data.bottle)
+			data.bottle.position = data.to + Vector3(0, .5, 0)
+		return
+	var b: Node3D = data.bottle
+	b.rotation.y += dt * 1.5
+	if randf() < dt * 6: G.fx.emit(b.global_position + Vector3(0, .5, 0), Vector3((randf() - .5) * .5, .8, (randf() - .5) * .5), .8, .12, [.5, 1, .7], 0, 1, 2)
+	if not alien_carry:
+		var gp: Vector3 = data.to
+		var w := G.surface_at(gp.x, gp.z)
+		b.position = Vector3(gp.x, (w[0] if w.size() else G.ground_at(gp.x, gp.z)) + .5 + sin(G.time * 2) * .1, gp.z)
+		if Vector2(P.x - gp.x, P.z - gp.z).length() < 1.8 and absf(P.y - gp.y) < 4:
+			alien_carry = true
+			G.sfx.play("secret")
+			G.say("An alien water bottle?! It sloshes with water from another world. Take it to the depot!", 6)
+			length = maxf(length, t + 240)
+	else:
+		b.position = Vector3(P.x, P.y + 2.9 + sin(G.time * 3) * .1, P.z)
+		if P.at_depot():
+			var liters := scale_l(.006)
+			var v := liters * G.coin_mult()
+			G.S.coins += v
+			G.S.bottles = int(G.S.get("bottles", 0)) + 1
+			G.sfx.play("level")
+			G.robot.AN.happy = 3
+			G.popup("Alien water: %s from another world · +%s%s" % [G.vol(liters), G.RD, G.money(v)])
+			for q in 60: G.fx.emit(b.global_position, Vector3((randf() - .5) * 5, 2 + randf() * 5, (randf() - .5) * 5), 1.2, .22, [.6, 1, .8], -8, 1)
+			alien_carry = false
+			length = minf(length, t)
+
+func _alien_bottle() -> Node3D:
+	var n := Node3D.new()
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(.55, 1, .75, .55)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.emission_enabled = true
+	glass.emission = Color(.3, 1, .6)
+	glass.emission_energy_multiplier = 1.4
+	var body := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = .26; sm.height = .62
+	body.mesh = sm
+	body.material_override = glass
+	n.add_child(body)
+	var neck := MeshInstance3D.new()
+	var nc := CylinderMesh.new()
+	nc.top_radius = .05; nc.bottom_radius = .09; nc.height = .25
+	neck.mesh = nc
+	neck.material_override = glass
+	neck.position.y = .38
+	n.add_child(neck)
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = Color("b7c3d6")
+	metal.metallic = .8
+	metal.roughness = .25
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = .27; tm.outer_radius = .32
+	ring.mesh = tm
+	ring.material_override = metal
+	n.add_child(ring)
+	for s in [-1, 1]: # two little antennae
+		var ant := MeshInstance3D.new()
+		var am := CylinderMesh.new()
+		am.top_radius = .008; am.bottom_radius = .012; am.height = .3
+		ant.mesh = am
+		ant.material_override = metal
+		ant.position = Vector3(s * .06, .6, 0)
+		ant.rotation.z = -s * .4
+		n.add_child(ant)
+		var tip := MeshInstance3D.new()
+		var tsm := SphereMesh.new()
+		tsm.radius = .03; tsm.height = .06
+		tip.mesh = tsm
+		tip.material_override = glass
+		tip.position = Vector3(s * .12, .73, 0)
+		n.add_child(tip)
+	var L := OmniLight3D.new()
+	L.light_color = Color(.4, 1, .65)
+	L.omni_range = 6
+	L.light_energy = 1.2
+	n.add_child(L)
+	return n
+
+## a HUD marker for something you can walk to
+func marker(P):
+	if kind == "uncle" and data.has("uncle") and data.uncle.phase == "in": return [data.uncle.g.global_position + Vector3(0, 3, 0), "Uncle Bolt"]
+	if kind == "starfall" and data.get("landed", false) and not alien_carry: return [data.to + Vector3(0, 1.5, 0), "Fallen star"]
+	if kind == "starfall" and alien_carry:
+		var dp: Vector2 = G.depot.dump_point()
+		return [Vector3(dp.x, G.depot.depot_y + 4, dp.y), "Alien bottle → depot"]
+	return null
 
 func _take_only(liters: float) -> float:
 	return G.take_liters(G.sea, liters) if G.sea else 0.0

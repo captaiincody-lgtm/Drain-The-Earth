@@ -1,17 +1,168 @@
-// The sky dome: a gradient with a sun, darkening as you go deep.
+// The sky: a soft day gradient with a glowing sun and painterly flat clouds; warm at sunrise and
+// sunset; at night a deep blue sky, a moon, a field of twinkling stars, the band of the galaxy with
+// its dust lanes and coloured glow, and now and then a shooting star. Darkens as you go deep.
 shader_type sky;
-uniform vec3 top : source_color = vec3(0.184, 0.561, 0.878);
-uniform vec3 mid : source_color = vec3(0.624, 0.839, 1.0);
-uniform vec3 bot : source_color = vec3(1.0, 0.945, 0.839);
+
 uniform vec3 sun_dir = vec3(0.55, 0.75, 0.35);
-uniform float dark = 0.0;
+uniform vec3 moon_dir = vec3(-0.5, 0.6, -0.4);
+uniform float night = 0.0;   // 0 day .. 1 night
+uniform float dusk = 0.0;    // 0 .. 1 near sunrise / sunset
+uniform float dark = 0.0;    // deep underground / underwater
+uniform float storm = 0.0;
+uniform float cloud_t = 0.0; // cloud drift (game time)
+uniform float star_rot = 0.0; // the sky turns through the night
+uniform vec3 shoot_a = vec3(0.0, 1.0, 0.0);
+uniform vec3 shoot_b = vec3(0.0, 1.0, 0.0);
+uniform float shoot_t = -1.0;
+
+float h31(vec3 p) {
+	p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+	p += dot(p, p.yxz + 33.33);
+	return fract((p.x + p.y) * p.z);
+}
+float h21(vec2 p) {
+	vec3 q = fract(vec3(p.xyx) * 0.1031);
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.x + q.y) * q.z);
+}
+float n2(vec2 p) {
+	vec2 i = floor(p), f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y);
+}
+float n3(vec3 p) {
+	vec3 i = floor(p), f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(h31(i), h31(i + vec3(1, 0, 0)), f.x), mix(h31(i + vec3(0, 1, 0)), h31(i + vec3(1, 1, 0)), f.x), f.y),
+		mix(mix(h31(i + vec3(0, 0, 1)), h31(i + vec3(1, 0, 1)), f.x), mix(h31(i + vec3(0, 1, 1)), h31(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+float fbm2(vec2 p) {
+	float a = 0.5, s = 0.0;
+	for (int i = 0; i < 5; i++) { s += a * n2(p); p = mat2(vec2(1.6, 1.2), vec2(-1.2, 1.6)) * p; a *= 0.5; }
+	return s;
+}
+float fbm3(vec3 p) {
+	float a = 0.5, s = 0.0;
+	for (int i = 0; i < 4; i++) { s += a * n3(p); p *= 2.03; a *= 0.5; }
+	return s;
+}
+vec3 rot_y(vec3 v, float a) { float c = cos(a), s = sin(a); return vec3(c * v.x + s * v.z, v.y, -s * v.x + c * v.z); }
+
+// stars: one candidate per cell of a 3D grid over the sphere
+float stars(vec3 d, float scale, float thresh, float tm) {
+	vec3 p = d * scale;
+	vec3 c = floor(p);
+	float h = h31(c);
+	if (h < thresh) return 0.0;
+	vec3 o = vec3(h31(c + 7.1), h31(c + 3.3), h31(c + 9.7)) * 0.7 + 0.15;
+	float r = length(p - c - o);
+	float b = (h - thresh) / (1.0 - thresh);
+	float tw = 0.65 + 0.35 * sin(tm * (1.5 + h * 4.0) + h * 40.0);
+	return smoothstep(0.11, 0.0, r) * b * b * tw * 3.0 + smoothstep(0.35, 0.0, r) * b * 0.15;
+}
+
 void sky() {
-	vec3 v = EYEDIR;
+	vec3 v = normalize(EYEDIR);
 	float y = v.y;
-	vec3 c = mix(mid, top, smoothstep(0.05, 0.6, y));
-	c = mix(bot, c, smoothstep(-0.08, 0.12, y));
-	float s = max(dot(v, normalize(sun_dir)), 0.0);
-	c += vec3(1.0, 0.85, 0.6) * pow(s, 350.0) * 2.5 + vec3(1.0, 0.8, 0.55) * pow(s, 8.0) * 0.25;
-	c = mix(c, vec3(0.0063, 0.0080, 0.0168), dark);
-	COLOR = c;
+	vec3 sd = normalize(sun_dir);
+	vec3 md = normalize(moon_dir);
+	float sunUp = smoothstep(-0.12, 0.08, sd.y);
+
+	// ---- day
+	float sdot = max(dot(v, sd), 0.0);
+	vec3 zen = vec3(0.16, 0.42, 0.82);
+	vec3 hor = vec3(0.70, 0.85, 0.97);
+	float hy = pow(max(y, 0.0), 0.45);
+	vec3 day = mix(hor, zen, hy);
+	// a bright, hazy glow toward the sun
+	day += vec3(1.0, 0.92, 0.75) * pow(sdot, 6.0) * 0.25;
+	// warm horizon at sunrise and sunset, strongest toward the sun's side
+	float az = pow(max(dot(normalize(vec3(v.x, 0.0, v.z) + 1e-4), normalize(vec3(sd.x, 0.0, sd.z) + 1e-4)), 0.0), 2.0);
+	vec3 warm = mix(vec3(0.98, 0.55, 0.38), vec3(1.0, 0.78, 0.45), az);
+	float band = exp(-max(y, 0.0) * 5.0);
+	day = mix(day, mix(vec3(0.42, 0.45, 0.7), warm, 0.35 + 0.65 * az), dusk * band * 0.9);
+	day = mix(day, day * vec3(0.85, 0.75, 0.85), dusk * (1.0 - band) * 0.5);
+
+	// ---- night
+	vec3 nzen = vec3(0.012, 0.018, 0.05);
+	vec3 nhor = vec3(0.05, 0.07, 0.14);
+	vec3 nt = mix(nhor, nzen, hy);
+	vec3 col = mix(day, nt, night);
+
+	if (!AT_CUBEMAP_PASS) {
+		// ---- the night sky: stars and the galaxy
+		if (night > 0.01 && y > -0.05) {
+			vec3 sv = rot_y(v, star_rot);
+			vec3 gn = normalize(vec3(0.35, 0.42, 0.84)); // the galaxy's plane
+			float gd = dot(sv, gn);
+			float g = exp(-gd * gd / 0.032);
+			vec3 core = normalize(vec3(0.6, 0.35, -0.72));
+			float cg = pow(max(dot(sv, core), 0.0), 3.0);
+			float dust = fbm3(sv * 6.0);
+			float fine = fbm3(sv * 18.0 + 3.0);
+			float lanes = smoothstep(0.42, 0.68, fbm3(sv * 9.0 + 11.0)) * exp(-gd * gd / 0.006);
+			vec3 gc = mix(vec3(0.35, 0.40, 0.75), vec3(0.95, 0.78, 0.62), cg);
+			gc = mix(gc, vec3(0.85, 0.45, 0.85), smoothstep(0.55, 0.8, n3(sv * 4.0 + 5.0)) * 0.6);
+			gc = mix(gc, vec3(0.35, 0.75, 0.95), smoothstep(0.6, 0.85, n3(sv * 3.0 - 2.0)) * 0.5);
+			float glow = g * (0.25 + 0.75 * dust) * (0.55 + 0.45 * fine) * (1.0 + 1.8 * cg) * (1.0 - 0.85 * lanes);
+			vec3 gal = gc * glow * 0.9;
+			float st = stars(sv, 140.0, 0.82, TIME) + stars(sv, 300.0, 0.9, TIME) * (0.5 + 1.5 * g) + stars(sv, 600.0, 0.93, TIME) * g * 1.5;
+			vec3 starc = mix(vec3(0.8, 0.88, 1.0), vec3(1.0, 0.85, 0.7), h31(floor(sv * 140.0)));
+			float horizonFade = smoothstep(-0.05, 0.25, y);
+			col += (gal + starc * st) * night * horizonFade * (1.0 - storm);
+			// a shooting star: a bright head with a fading tail
+			if (shoot_t >= 0.0) {
+				vec3 head = normalize(mix(shoot_a, shoot_b, shoot_t));
+				vec3 tail = normalize(mix(shoot_a, shoot_b, max(shoot_t - 0.35, 0.0)));
+				vec3 ab = head - tail;
+				float k = clamp(dot(v - tail, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+				float dd = length(v - (tail + ab * k));
+				float life = sin(clamp(shoot_t, 0.0, 1.0) * 3.14159);
+				col += vec3(0.9, 0.95, 1.0) * smoothstep(0.004, 0.0, dd) * k * k * 2.5 * life * night;
+				col += vec3(0.6, 0.8, 1.0) * smoothstep(0.012, 0.0, dd) * k * 0.4 * life * night;
+			}
+		}
+		// ---- the moon
+		float mdot = dot(v, md);
+		if (night > 0.01) {
+			float disc = smoothstep(0.99955, 0.9997, mdot);
+			vec3 mc = vec3(0.92, 0.93, 0.88) * (0.8 + 0.2 * n3(v * 900.0));
+			col = mix(col, mc, disc * night);
+			col += vec3(0.5, 0.6, 0.8) * pow(max(mdot, 0.0), 120.0) * 0.25 * night;
+		}
+		// ---- the sun disc
+		col += vec3(1.0, 0.9, 0.7) * smoothstep(0.99935, 0.99965, sdot) * 3.0 * sunUp;
+		col += vec3(1.0, 0.85, 0.6) * pow(sdot, 220.0) * 1.2 * sunUp;
+
+		// ---- clouds: soft and flat, painted onto a high layer and drifting with the wind
+		if (y > 0.0) {
+			vec2 p = v.xz / (y + 0.12) * 1.3;
+			vec2 wind = vec2(cloud_t * 0.012, cloud_t * 0.004);
+			float cover = mix(0.5, 0.25, storm);
+			float big = fbm2(p * 0.45 + wind);
+			float det = fbm2(p * 1.6 + wind * 1.7 + 4.0);
+			float shape = big * 0.75 + det * 0.35;
+			float c = smoothstep(cover, cover + 0.28, shape);
+			float wisp = smoothstep(0.55, 0.85, fbm2(vec2(p.x * 0.25, p.y * 1.6) + wind * 0.6 + 9.0)) * 0.35;
+			c = max(c, wisp * (1.0 - storm));
+			// thicker clouds are darker underneath, with bright edges toward the sun
+			float thick = smoothstep(cover, cover + 0.6, shape);
+			float edge = 1.0 - smoothstep(0.0, 0.5, thick);
+			vec3 lit = mix(vec3(1.0, 0.99, 0.97), vec3(1.0, 0.72, 0.55), dusk);
+			vec3 shade = mix(vec3(0.72, 0.78, 0.88), vec3(0.55, 0.45, 0.6), dusk);
+			vec3 cc = mix(lit, shade, thick * 0.65);
+			cc += vec3(1.0, 0.85, 0.6) * pow(sdot, 8.0) * edge * 0.6 * sunUp;
+			vec3 ncc = mix(vec3(0.16, 0.19, 0.27), vec3(0.07, 0.08, 0.12), thick) + vec3(0.25, 0.3, 0.4) * pow(max(mdot, 0.0), 10.0) * edge;
+			cc = mix(cc, ncc, night);
+			cc = mix(cc, vec3(0.38, 0.41, 0.46) * (1.0 - 0.5 * night), storm * 0.8);
+			float fade = smoothstep(0.0, 0.18, y);
+			col = mix(col, cc, c * fade * 0.92);
+		}
+	}
+	// storms grey everything out
+	col = mix(col, mix(vec3(0.42, 0.46, 0.52), vec3(0.04, 0.05, 0.07), night), storm * 0.55 * (1.0 - smoothstep(0.0, 0.5, y) * 0.3));
+	// below the horizon: hazy
+	col = mix(col, mix(hor * 0.92, nhor, night), smoothstep(0.0, -0.1, y));
+	col = mix(col, vec3(0.0063, 0.0080, 0.0168), dark);
+	COLOR = col;
 }

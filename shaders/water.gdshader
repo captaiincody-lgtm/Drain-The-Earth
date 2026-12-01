@@ -14,6 +14,7 @@ uniform vec3 patch_c = vec3(0.0, 0.0, -1.0); // centre x, z, half-size
 uniform vec3 sun_dir = vec3(0.55, 0.75, 0.35);
 uniform vec3 sky_h : source_color = vec3(0.84, 0.925, 1.0);
 uniform vec3 sky_t : source_color = vec3(0.31, 0.62, 0.88);
+uniform float night = 0.0;
 varying vec3 wpos;
 varying float vlake;
 varying float vfoam;
@@ -106,7 +107,7 @@ void fragment() {
 	bool patch = is_patch > 0.5;
 	if (patch && vdry > 0.01) discard;
 	// the coarse mesh leaves a hole where the detailed patch is drawn
-	if (!patch && patch_c.z > 0.0 && abs(wpos.x - patch_c.x) < patch_c.z && abs(wpos.z - patch_c.y) < patch_c.z) discard;
+	if (!patch && patch_c.z > 0.0 && abs(wpos.x - patch_c.x) < patch_c.z - 1.0 && abs(wpos.z - patch_c.y) < patch_c.z - 1.0) discard;
 	vec3 V = normalize(CAMERA_POSITION_WORLD - wpos);
 	float dist = length(CAMERA_POSITION_WORLD - wpos);
 	vec2 uv = wpos.xz;
@@ -130,26 +131,27 @@ void fragment() {
 	vec3 shal = lake ? vec3(0.1, 0.55, 0.42) : vec3(0.04, 0.5, 0.58), deep = lake ? vec3(0.02, 0.2, 0.23) : vec3(0.008, 0.07, 0.22);
 	vec3 col; float alpha;
 	if (V.y > 0.0) {
-		vec3 base = mix(shal, deep, 1.0 - exp(-max(depth, 0.0) / 7.0));
+		vec3 base = mix(shal, deep, 1.0 - exp(-max(depth, 0.0) / 7.0)) * (1.0 - 0.78 * night);
 		float fres = 0.02 + 0.98 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
 		vec3 R = reflect(-V, n);
 		vec3 sky = mix(sky_h, sky_t, smoothstep(0.0, 0.6, R.y));
 		col = mix(base, sky, clamp(fres * 0.65, 0.0, 1.0));
 		float sd = max(dot(R, normalize(sun_dir)), 0.0);
-		col += vec3(1.0, 0.95, 0.85) * (pow(sd, 250.0) * 3.5 + pow(sd, 24.0) * 0.12);
+		col += mix(vec3(1.0, 0.95, 0.85), vec3(0.55, 0.65, 0.85), night) * (pow(sd, 250.0) * 3.5 + pow(sd, 24.0) * 0.12);
 		float fn = texture(foam, uv / 6.0 + vec2(T * 0.015, 0.0)).r * 0.6 + texture(foam, uv / 2.3 - vec2(0.0, T * 0.03)).r * 0.4;
 		float sh = 1.0 - smoothstep(0.0, 0.45, depth);
 		float fm = clamp(smoothstep(0.45, 0.75, fn + sh * 0.5 - 0.2) * sh * 1.2, 0.0, 1.0);
 		if (patch) fm = max(fm, smoothstep(0.25, 0.75, vfoam * (0.55 + fn * 0.9)));
 		else fm = max(fm, smoothstep(0.82, 1.0, sin(depth * 14.0 - T * 2.2 + fn * 4.0)) * (1.0 - smoothstep(0.05, 0.7, depth)) * smoothstep(0.45, 0.65, fn) * 0.8);
-		col = mix(col, vec3(0.95, 0.98, 1.0), fm * 0.85);
+		// at night the breaking foam glows: bioluminescent plankton lighting up where the water churns
+		col = mix(col, mix(vec3(0.95, 0.98, 1.0), vec3(0.15, 0.75, 0.85) * (0.55 + 0.45 * sin(T * 1.7 + uv.x * 0.7)), night * 0.9), fm * (0.85 - 0.3 * night));
 		alpha = max(mix(0.5, 0.92, 1.0 - exp(-max(depth, 0.0) / 2.5)), fm * 0.9);
 		alpha = max(alpha, clamp(fres * 0.9, 0.0, 1.0));
 		alpha = mix(alpha, 1.0, max(1.0 - smoothstep(0.015, 0.2, abs(V.y)), smoothstep(150.0, 900.0, dist)));
 		if (patch) alpha *= smoothstep(0.0, 0.05, vthin); // the thin edge of the swash fades into the sand
 	} else { // seen from below: a bright window straight up, mirror-dark at shallow angles
 		float win = smoothstep(0.55, 0.85, -V.y);
-		col = mix(deep * 1.6, vec3(0.5, 0.8, 0.9), win) + vec3(0.15, 0.25, 0.3) * n.x * win;
+		col = (mix(deep * 1.6, vec3(0.5, 0.8, 0.9), win) + vec3(0.15, 0.25, 0.3) * n.x * win) * (1.0 - 0.75 * night);
 		alpha = 0.93;
 	}
 	ALBEDO = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2));

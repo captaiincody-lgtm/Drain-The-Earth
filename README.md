@@ -18,7 +18,8 @@ The project uses the **Compatibility** renderer (OpenGL 3), so it runs on almost
 | W A S D | Move and swim |
 | Shift | Sprint |
 | Space | Jump, double-jump, swim up. After your last jump: tap to dive, hold to fly the Heli-brella |
-| E | Hold to pump; pour at the depot; change station at the radio |
+| E | Hold to pump; pour at the depot; change station at the radio; sit in a beach chair; talk to visitors |
+| R | Aqua Jet under water (Explorer gear) |
 | C | Crouch, swim down |
 | F | Place or pick up a field pump |
 | Q | Pocket Portal (send your tank home) |
@@ -30,11 +31,17 @@ Walk into a cliff to climb it.
 
 ## Extras
 
-- **Quackers** (Workshop › Fun): a rubber duck who follows you, paddles beside you to speed up your pump, cheers when you pour and fetches treasure. Stand still next to him for a moment.
+- **Pets** (Workshop › Fun): Clawdia the crab and Slimothy the slug. Your pet follows you, helps you pump in the water, cheers when you pour and can learn to fetch treasure. Jump or crouch a few times and Clawdia does the crab rave (Slimothy has his own moves). Old saves with Quackers get Clawdia.
+- **Day and night**: an 18-minute day with sunrise and sunset, painted clouds, and at night a moon, stars, the galaxy and the odd shooting star. The surf glows with plankton at night. The robot's headlamps come on in the dark and in the deep.
+- **Beach chairs** in front of the shack: press E to lie back with a drink (straw, tiny umbrella, the occasional sip).
+- **The deep**: treasure chests on the sea floor, 30 shipwrecks (some with a skeleton aboard and always a big chest), 18 relics that each give a small permanent boost, clams (some with pearls), glowing anemones, sea turtles, glowing plankton, and fish that gather around your depth and scatter when you get close. Now and then the robot puts a little fish on his face.
+- **Gems**: the spinning diamonds, pearls and some chests give gems. Spend them in Workshop › Explorer on Fin Kit, Aqua Jet, Brighter Lamps and Treasure Sonar.
+- **Map** (Workshop › Map): the whole basin in 3D, to scale, with the Mariana Trench marked.
+- **Back to the shack**: a button in the Workshop header teleports you home.
 - **Lucky Bubbles**: every 30 s or so a coloured bubble floats up near you and waits up to 90 s. Popping it gives a short boost: Double Cash, Double Pump, Turbo Legs, Moon Jump, Big Gulp (double tank) or Treasure Magnet. Rainbow bubbles give them all. Upgrades in Workshop › Fun.
 - **Pump arm parts**: every pump has four parts: Impeller (speed), Lucky Gulp (a chance of ten seconds of water at once; overflow arcs straight to the depot), Wide Mouth (bigger tank, thicker stream) and Mineral Filter (more Robo-Dollars).
 - **Supply drops**: every three minutes a flying pirate ship ("You can do it!") parachutes a crate onto the beach or into the water near it. Crates wait until you collect them.
-- **Events** every twelve minutes: Rainstorm, Waterspout, Tsunami, Robot Squad, Meteor Shower, Bottles Ashore.
+- **Events** every twelve minutes: Rainstorm, Waterspout, Tsunami, Robot Squad, Meteor Shower, Bottles Ashore, Uncle Bolt (your rich robot uncle buys you one of two pricey upgrades) and Fallen Star (carry an alien water bottle to the depot).
 - **Cannonball Scoop** (Workshop › Robot › Tricks): land in the water hard enough and the splash fills your tank.
 - **Hats and trails** (Workshop › Customize): party hat, flower crown, captain's hat, propeller beanie, royal crown; sparkle, bubble and rainbow trails.
 

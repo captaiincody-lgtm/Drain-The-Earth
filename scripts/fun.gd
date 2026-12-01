@@ -1,24 +1,25 @@
 class_name Fun
 extends Node3D
-## The fun extras: Quackers the rubber duck, lucky golden bubbles (and rainbow ones that start a
+## The fun extras: pets (Clawdia the crab, Slimothy the slug), lucky bubbles (and rainbow ones that start a
 ## Frenzy), and the robot's trail.
 
-# ---------------------------------------------------------------- Quackers
-var duck: Node3D
-var duck_body: Node3D
-var duck_head: Node3D
+# ---------------------------------------------------------------- pets: Clawdia the crab, Slimothy the slug
+var pets := {} # name -> {node, body, parts...}
+var pet: Dictionary = {}
+var pet_name := ""
 var dx := 0.0
 var dz := 0.0
 var dy := 0.0
 var dface := 0.0
 var dvy := 0.0
 var d_swim := false
-var d_hop := 0.0
-var quack_t := 4.0
-var fetch = null # a secret Quackers is fetching
+var chirp_t := 4.0
+var fetch = null # a secret the pet is fetching
 var fetch_back := false
 var pet_t := 0.0
 var cheer := 0.0
+var dance := 0.0 # seconds of dancing left
+var bounces: Array = [] # times you jumped or crouched (bounce a few times and the pet dances)
 
 # ---------------------------------------------------------------- bubbles
 var bubbles: Array = [] # {node, x, z, t, rainbow}
@@ -30,7 +31,7 @@ var trail_t := 0.0
 
 func _ready() -> void:
 	G.fun = self
-	_build_duck()
+	_build_pets()
 	bubble_mesh = SphereMesh.new()
 	bubble_mesh.radius = .45
 	bubble_mesh.height = .9
@@ -64,7 +65,7 @@ void fragment() {
 }"""
 	rainbow_mat.shader = sh
 
-# ---------------------------------------------------------------- the duck model (built from simple shapes)
+# ---------------------------------------------------------------- the pet models (built from simple shapes)
 func _mi(mesh: Mesh, col: Color, pos: Vector3, rough := .45) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
 	m.mesh = mesh
@@ -83,38 +84,98 @@ func _sphere(r: float, h := -1.0) -> SphereMesh:
 	s.rings = 8
 	return s
 
-func _build_duck() -> void:
-	duck = Node3D.new()
-	duck.scale = Vector3.ONE * .8
-	duck.visible = false
-	duck.rotation_order = EULER_ORDER_XYZ
-	add_child(duck)
-	duck_body = Node3D.new()
-	duck.add_child(duck_body)
-	var yel := Color("ffd23c")
-	var body := _mi(_sphere(.3), yel, Vector3(0, .26, 0), .35)
-	body.scale = Vector3(1, .75, 1.25)
-	duck_body.add_child(body)
-	var tail := _mi(_sphere(.12), yel, Vector3(0, .38, -.34), .35)
-	tail.scale = Vector3(1, .8, 1.3)
-	tail.rotation.x = .6
-	duck_body.add_child(tail)
-	for s in [-1, 1]: # wings tucked on the sides
-		var w := _mi(_sphere(.14), Color("ffc21a"), Vector3(s * .27, .3, -.02), .4)
-		w.scale = Vector3(.35, .8, 1.3)
-		duck_body.add_child(w)
-	duck_head = Node3D.new()
-	duck_head.position = Vector3(0, .55, .2)
-	duck_body.add_child(duck_head)
-	duck_head.add_child(_mi(_sphere(.19), yel, Vector3.ZERO, .35))
-	var beak := _mi(_sphere(.1), Color("ff8a2a"), Vector3(0, -.03, .2), .4)
-	beak.scale = Vector3(1.1, .45, 1.3)
-	duck_head.add_child(beak)
+func _cyl(r: float, h: float) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = r; c.bottom_radius = r; c.height = h; c.radial_segments = 8; c.rings = 1
+	return c
+
+func _eye(parent: Node3D, pos: Vector3, r := .05) -> void:
+	parent.add_child(_mi(_sphere(r), Color.WHITE, pos, .2))
+	parent.add_child(_mi(_sphere(r * .55), Color("15181e"), pos + Vector3(0, 0, r * .6), .2))
+
+func _build_pets() -> void:
+	# Clawdia: a red crab who scuttles sideways
+	var crab := {}
+	var c := Node3D.new()
+	c.rotation_order = EULER_ORDER_XYZ
+	add_child(c)
+	var cb := Node3D.new()
+	c.add_child(cb)
+	var red := Color("e2522f")
+	var shell := _mi(_sphere(.26), red, Vector3(0, .24, 0), .35)
+	shell.scale = Vector3(1.25, .55, 1)
+	cb.add_child(shell)
 	for s in [-1, 1]:
-		duck_head.add_child(_mi(_sphere(.035), Color("15181e"), Vector3(s * .1, .06, .14), .2))
-		duck_head.add_child(_mi(_sphere(.012), Color.WHITE, Vector3(s * .105, .075, .17), .2))
-	for c in duck.find_children("*", "MeshInstance3D", true, false):
-		(c as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		var stalk := _mi(_cyl(.018, .14), red, Vector3(s * .07, .38, .14), .4)
+		cb.add_child(stalk)
+		_eye(cb, Vector3(s * .07, .46, .15), .045)
+		for l in 3: # legs
+			var leg := _mi(_cyl(.022, .26), Color("c9431f"), Vector3(s * .3, .15, -.08 + l * .1), .4)
+			leg.rotation.z = s * 1.0
+			cb.add_child(leg)
+			crab["leg%d%d" % [s, l]] = leg
+		var arm := Node3D.new()
+		arm.position = Vector3(s * .22, .25, .18)
+		cb.add_child(arm)
+		var up := _mi(_cyl(.03, .22), red, Vector3(0, .1, .02), .35)
+		up.rotation.x = .5
+		arm.add_child(up)
+		var claw := Node3D.new()
+		claw.position = Vector3(0, .2, .1)
+		arm.add_child(claw)
+		var pinch := _mi(_sphere(.085), red, Vector3.ZERO, .3)
+		pinch.scale = Vector3(.9, 1.2, .8)
+		claw.add_child(pinch)
+		var tip := _mi(_sphere(.04), Color("f2a07a"), Vector3(0, .1, .02), .3)
+		tip.scale = Vector3(.8, 1.4, .8)
+		claw.add_child(tip)
+		crab["arm" + str(s)] = arm
+	crab.node = c
+	crab.body = cb
+	crab.kind = "crab"
+	pets.crab = crab
+	# Slimothy: a slug who glides (and swims like a sea slug in the water)
+	var slug := {}
+	var g := Node3D.new()
+	g.rotation_order = EULER_ORDER_XYZ
+	add_child(g)
+	var gb := Node3D.new()
+	g.add_child(gb)
+	var skin := Color("c9d65a")
+	var foot := _mi(_sphere(.18), Color("dfe58a"), Vector3(0, .1, -.05), .2)
+	foot.scale = Vector3(1, .5, 2.6)
+	gb.add_child(foot)
+	var back := _mi(_sphere(.16), skin, Vector3(0, .17, -.12), .15)
+	back.scale = Vector3(1, .9, 2.0)
+	gb.add_child(back)
+	var spots := Color("8fa23a")
+	for i in 5: gb.add_child(_mi(_sphere(.035), spots, Vector3((i % 2 - .5) * .14, .3, -.4 + i * .12), .3))
+	var head := Node3D.new()
+	head.position = Vector3(0, .2, .32)
+	gb.add_child(head)
+	head.add_child(_mi(_sphere(.14), skin, Vector3.ZERO, .15))
+	for s in [-1, 1]:
+		var st := Node3D.new()
+		st.position = Vector3(s * .06, .1, .04)
+		st.rotation.z = -s * .25
+		head.add_child(st)
+		st.add_child(_mi(_cyl(.017, .22), skin, Vector3(0, .11, 0), .2))
+		_eye(st, Vector3(0, .24, .01), .04)
+		slug["stalk" + str(s)] = st
+		var feeler := _mi(_cyl(.012, .07), skin, Vector3(s * .07, -.06, .12), .2)
+		feeler.rotation.x = 1.1
+		head.add_child(feeler)
+	var smile := _mi(_cyl(.008, .07), Color("4b5520"), Vector3(0, -.02, .135), .4)
+	smile.rotation.z = PI / 2
+	head.add_child(smile)
+	slug.node = g
+	slug.body = gb
+	slug.head = head
+	slug.kind = "slug"
+	pets.slug = slug
+	for p in pets.values():
+		p.node.visible = false
+		for m in p.node.find_children("*", "MeshInstance3D", true, false): (m as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 func place_duck(P: Player) -> void:
 	dx = P.x - sin(P.face) * 1.6
@@ -122,12 +183,28 @@ func place_duck(P: Player) -> void:
 	dy = G.ground_at(dx, dz)
 	dface = P.face
 
+## you jumped or crouched: bounce a few times and your pet dances along
+func on_bounce() -> void:
+	var now := G.time
+	bounces.append(now)
+	bounces = bounces.filter(func(x): return now - x < 2.5)
+	if bounces.size() >= 3 and pet_name != "":
+		if dance <= 0: G.say("Clawdia is doing the crab rave!" if pet_name == "crab" else "Slimothy is busting a move!", 3)
+		dance = 4.5
+
 func _update_duck(dt: float, P: Player) -> void:
 	var S: Dictionary = G.S
-	duck.visible = S.duck > 0
+	var want: String = S.get("pet", "")
+	if want != pet_name:
+		for p in pets.values(): p.node.visible = false
+		pet_name = want
+		pet = pets.get(want, {})
+		if pet: place_duck(P)
 	G.duck_helping = false
-	if not duck.visible: return
+	if pet.is_empty(): return
+	pet.node.visible = true
 	var t := G.time
+	var crab := pet_name == "crab"
 	# where to go: fetch treasure, or tag along a little behind and beside you
 	var tx := P.x - sin(P.face) * 1.5 + cos(P.face) * .9
 	var tz := P.z - cos(P.face) * 1.5 - sin(P.face) * .9
@@ -144,7 +221,7 @@ func _update_duck(dt: float, P: Player) -> void:
 		if best != null:
 			fetch = best
 			fetch_back = false
-			_quack(1.3)
+			_chirp()
 	if fetch != null:
 		if fetch.found:
 			fetch = null
@@ -153,7 +230,7 @@ func _update_duck(dt: float, P: Player) -> void:
 			if Vector2(dx - tx, dz - tz).length() < .8:
 				fetch_back = true
 				fetch.mesh.visible = false
-				_quack(1.5)
+				_chirp()
 		else:
 			fetch.mesh.visible = true
 			fetch.mesh.global_position = Vector3(dx, dy + .75, dz)
@@ -168,52 +245,82 @@ func _update_duck(dt: float, P: Player) -> void:
 	if far > 40 or absf(P.y - dy) > 25: # left behind (you flew off, or fell a long way): pop back beside you
 		place_duck(P)
 		for q in 12: G.fx.emit(Vector3(dx, dy + .4, dz), Vector3((randf() - .5) * 3, 2 + randf() * 2, (randf() - .5) * 3), .6, .2, Fx.FOAM, -6, 2)
-		_quack(1.0)
+		_chirp()
 		return
 	var spd := clampf(dist * 2.2, 0, maxf(G.base_speed() * 1.15, Vector2(P.vx, P.vz).length() * 1.1))
 	if fetch != null: spd = maxf(spd, 6.0)
-	var moving := dist > .35 and spd > .3
+	var moving := dist > .35 and spd > .3 and dance <= 0
+	var walk_dir := atan2(to.x, to.y)
 	if moving:
 		var step := to.normalized() * minf(dist, spd * dt)
 		var nx := dx + step.x
 		var nz := dz + step.y
-		# don't walk up cliffs; hop over small things
 		if G.ground_at(nx, nz) < dy + 1.2 + G.STEEP * step.length() or d_swim:
 			dx = nx; dz = nz
-		dface = G.ang_lerp(dface, atan2(to.x, to.y), 1 - exp(-10 * dt))
+		# crabs walk sideways
+		dface = G.ang_lerp(dface, walk_dir + (PI / 2 if crab else 0.0), 1 - exp(-10 * dt))
 	else:
 		dface = G.ang_lerp(dface, atan2(P.x - dx, P.z - dz), 1 - exp(-4 * dt))
 	var g := G.ground_at(dx, dz)
 	var w := G.surface_at(dx, dz)
 	d_swim = w.size() > 0 and w[0] > g + .25
-	if d_swim:
-		dy = G.damp(dy, w[0] - .12, 12, dt) # floats, bobbing on the waves
+	if d_swim and not crab:
+		# Slimothy swims like a sea slug: drifting along beside you at your depth
+		var ty := clampf(P.y + .6, g + .2, w[0] - .3)
+		dy = G.damp(dy, ty, 3, dt)
 		dvy = 0
-		if P.swim or P.scoop: G.duck_helping = Vector2(dx - P.x, dz - P.z).length() < 6
 	else:
+		# Clawdia walks along the bottom, wet or dry
 		dvy -= 30 * dt
 		dy += dvy * dt
 		if dy <= g:
 			dy = g
 			dvy = 0
-			if moving and d_hop <= 0:
-				d_hop = .22
-				dvy = 3.2 # a little hop every few waddles
-	d_hop -= dt
-	duck.position = Vector3(dx, dy, dz)
-	duck.rotation.y = dface
-	# waddle on land, gentle rock on water, happy bounce when cheering
+	if d_swim and (P.swim or P.scoop): G.duck_helping = Vector2(dx - P.x, dz - P.z).length() < 6
+	pet.node.position = Vector3(dx, dy, dz)
+	pet.node.rotation.y = dface
 	cheer = maxf(0, cheer - dt)
-	var wob := sin(t * 14) * .18 if moving and not d_swim else sin(t * 2.2) * .06
-	duck_body.rotation = Vector3(sin(t * 1.7) * .05 if d_swim else 0.0, 0, wob)
-	duck_body.position.y = absf(sin(t * 12)) * .25 if cheer > 0 else 0.0
-	duck_head.rotation.x = sin(t * 3) * .08 - (.4 if cheer > 0 else 0.0)
-	if d_swim and moving and randf() < dt * 8: G.fx.emit(Vector3(dx - sin(dface) * .35, dy + .05, dz - cos(dface) * .35), Vector3((randf() - .5), .5, (randf() - .5)), .5, .14, Fx.FOAM, -6, 2)
-	quack_t -= dt
-	if quack_t <= 0:
-		quack_t = 6 + randf() * 14
-		_quack(1.0)
-	# stand still next to him for a while and he loves you for it
+	dance = maxf(0, dance - dt)
+	var body: Node3D = pet.body
+	if crab:
+		for s in [-1, 1]:
+			for l in 3:
+				pet["leg%d%d" % [s, l]].rotation.x = sin(t * 22 + l * 2 + s) * .5 if moving else 0.0
+		if dance > 0: # the crab rave: claws up, pumping in turn, bouncing side to side
+			pet.arm1.rotation = Vector3(-.4 + sin(t * 9) * .5, 0, -.6)
+			pet["arm-1"].rotation = Vector3(-.4 - sin(t * 9) * .5, 0, .6)
+			body.position = Vector3(sin(t * 4.5) * .12, absf(sin(t * 9)) * .1, 0)
+			body.rotation = Vector3(0, sin(t * 4.5) * .3, 0)
+			if randf() < dt * 6: G.fx.emit(Vector3(dx, dy + .9, dz), Vector3((randf() - .5), 1.4, (randf() - .5)), 1.2, .18, Fx.CONF[randi() % 5], 0, .3)
+		else:
+			var snip := sin(t * 3) * .1 if not moving else sin(t * 12) * .2
+			pet.arm1.rotation = Vector3(snip - (.6 if cheer > 0 else 0.0), 0, 0)
+			pet["arm-1"].rotation = Vector3(-snip - (.6 if cheer > 0 else 0.0), 0, 0)
+			body.position = Vector3(0, absf(sin(t * 12)) * .15 if cheer > 0 else 0.0, 0)
+			body.rotation = Vector3(0, 0, sin(t * 22) * .05 if moving else 0.0)
+	else:
+		if dance > 0: # Slimothy's groove: a wiggle, a head bob, a spin, and very happy eye stalks
+			body.rotation = Vector3(0, t * 3.5, sin(t * 6) * .25)
+			body.scale = Vector3(1 + sin(t * 12) * .08, 1 + sin(t * 12 + 1) * .15, 1 - sin(t * 12) * .06)
+			pet.head.rotation = Vector3(sin(t * 12) * .3, 0, 0)
+			pet.stalk1.rotation.z = -.25 + sin(t * 10) * .5
+			pet["stalk-1"].rotation.z = .25 - sin(t * 10) * .5
+			if randf() < dt * 6: G.fx.emit(Vector3(dx, dy + .7, dz), Vector3((randf() - .5), 1.2, (randf() - .5)), 1.2, .18, Fx.CONF[randi() % 5], 0, .3)
+		else:
+			# a glide: the body stretches and squeezes as it goes
+			var wave := sin(t * 6) * (.08 if moving else .02)
+			body.rotation = Vector3(sin(t * 1.5) * .06 if d_swim else 0.0, 0, sin(t * 1.3) * .03)
+			body.scale = Vector3(1 - wave * .5, 1, 1 + wave)
+			pet.head.rotation = Vector3(-.3 if cheer > 0 else sin(t * 2) * .08, 0, 0)
+			pet.stalk1.rotation.z = -.25 + sin(t * 2.3) * .1
+			pet["stalk-1"].rotation.z = .25 - sin(t * 2.7) * .1
+			body.position.y = absf(sin(t * 10)) * .12 if cheer > 0 else 0.0
+			if moving and not d_swim and randf() < dt * 4: G.fx.emit(Vector3(dx - sin(dface) * .4, dy + .03, dz - cos(dface) * .4), Vector3.ZERO, 2.5, .14, [.85, .95, .7], 0, 0, 1) # a slime trail
+	chirp_t -= dt
+	if chirp_t <= 0:
+		chirp_t = 7 + randf() * 14
+		_chirp()
+	# stand still next to your pet for a while and it loves you for it
 	if not moving and far < 3 and Vector2(P.vx, P.vz).length() < .3 and not P.swim:
 		pet_t += dt
 		if pet_t > 5:
@@ -221,25 +328,24 @@ func _update_duck(dt: float, P: Player) -> void:
 			G.fx.emit(Vector3(dx, dy + 1.0, dz), Vector3(0, 1.2, 0), 1.4, .3, [1, .35, .55], 0, .2)
 			G.fx.emit(Vector3(P.x, P.y + 2.2, P.z), Vector3(0, 1.2, 0), 1.4, .3, [1, .35, .55], 0, .2)
 			G.robot.AN.happy = 1.5
-			_quack(1.6)
+			cheer = 1.0
+			_chirp()
 	else:
 		pet_t = 0
 
-func _quack(pitch: float) -> void:
-	if G.S.duck <= 0: return
-	G.sfx.play("quack")
-	duck_head.rotation.x = -.5
-	if pitch > 1.2: cheer = maxf(cheer, .6)
+func _chirp() -> void:
+	if pet_name == "": return
+	G.sfx.play("pinch" if pet_name == "crab" else "squish")
 
-## called when you pour into the depot: he cheers
+## called when you pour into the depot: your pet cheers
 func on_pour() -> void:
-	if G.S.duck > 0 and Vector2(dx - G.player.x, dz - G.player.z).length() < 12:
+	if pet_name != "" and Vector2(dx - G.player.x, dz - G.player.z).length() < 12:
 		cheer = 1.4
-		_quack(1.5)
+		_chirp()
 
-## called when you splash into the water: he jumps in after you
+## called when you splash into the water: your pet hops in after you
 func on_splash() -> void:
-	if G.S.duck > 0 and not d_swim and Vector2(dx - G.player.x, dz - G.player.z).length() < 10:
+	if pet_name != "" and not d_swim and Vector2(dx - G.player.x, dz - G.player.z).length() < 10:
 		dvy = 6
 		cheer = .8
 
@@ -333,7 +439,7 @@ func _pop(b: Dictionary, got: bool) -> void:
 		var a := randf() * TAU
 		G.fx.emit(p, Vector3(cos(a) * (2 + randf() * 3), 1 + randf() * 4, sin(a) * (2 + randf() * 3)), .9, .2, Fx.CONF[randi() % 5] if b.rainbow else col, -8, .8)
 	G.fx.ripple(Vector3(p.x, p.y - .5, p.z), 3, 1.2, .6, .3)
-	if S.duck > 0: cheer = 1.0
+	if pet_name != "": cheer = 1.0
 
 # ---------------------------------------------------------------- trails
 func _update_trail(dt: float, P: Player) -> void:

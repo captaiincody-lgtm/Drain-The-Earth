@@ -21,6 +21,12 @@ var kinds: Array = []
 var crits: Array = []
 var cx := 6.0
 var cz := 0.0
+var cy := 0.0
+var p_swim := false # the robot is in the water (fish keep near his depth, and get spooked by him)
+var p_face := 0.0
+var fish_cd := 8.0
+## more of the common kinds than the export had: the deep was feeling empty
+const MORE := {"reef": 2.0, "jelly": 2.0, "lantern": 2.5, "shrimp": 1.5, "angel": 1.5, "squid": 1.6, "manta": 1.5}
 
 func _ready() -> void:
 	G.life = self
@@ -45,7 +51,8 @@ func _ready() -> void:
 		mm.use_custom_data = true
 		mm.mesh = M.mesh(int(s.g), M.is_flat(int(s.mt)))
 		if s.k == "shark": mm.mesh = _attach_shark_tail(mm.mesh)
-		mm.instance_count = int(s.n)
+		var n := int(int(s.n) * float(MORE.get(s.k, 1.0)))
+		mm.instance_count = n
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
 		mi.material_override = mat
@@ -56,7 +63,7 @@ func _ready() -> void:
 		def.mm = mm
 		def.list = []
 		kinds.append(def)
-		for i in int(s.n):
+		for i in n:
 			var c := {"sp": def, "i": i, "dead": true, "t": 0.0, "x": 0.0, "y": 0.0, "z": 0.0, "h": 0.0, "v": 0.0, "turn": 0.0, "flop": -1.0, "s": 1.0, "ph": 0.0, "pause": 0.0, "tint": [1, 1, 1]}
 			def.list.append(c)
 			crits.append(c)
@@ -78,7 +85,9 @@ func spawn(c: Dictionary, near: bool) -> void:
 	var colr: float = sp.get("col", 0.0)
 	for tries in 40:
 		var a := randf() * TAU
+		# when you're swimming, fish turn up closer and around your depth, so the deep isn't empty
 		var rr := (45.0 if near else 4.0) + randf() * 170
+		if p_swim: rr = (22.0 if near else 4.0) + randf() * 75
 		var x := clampf(cx + cos(a) * rr, -G.HALF + 10, G.HALF - 10)
 		var z := clampf(cz + sin(a) * rr, -G.HALF + 10, G.HALF - 10)
 		var bot := G.ground_at(x, z)
@@ -95,6 +104,7 @@ func spawn(c: Dictionary, near: bool) -> void:
 			"shrimp": y = bot + .25 + randf() * 1.2
 			"jelly": y = lerpf(bot + 1.5, top - .6, randf())
 			_: y = lerpf(bot + .4 + colr * .4, top, randf())
+		if p_swim and sp.mode in ["swim", "squid", "jelly"]: y = clampf(cy + randf_range(-18, 18), bot + .4 + colr * .4, maxf(bot + .4, top))
 		y = minf(y, maxf(bot, top))
 		c.dead = false; c.x = x; c.y = y; c.z = z; c.h = randf() * TAU
 		c.v = lerpf(sp.sp[0], sp.sp[1], randf()); c.turn = 0.0; c.flop = -1.0
@@ -114,7 +124,8 @@ var spawn_budget := 0
 func update(dt0: float) -> void:
 	var t := G.time
 	frame += 1
-	spawn_budget = 4
+	spawn_budget = 6 if p_swim else 4
+	fish_cd -= dt0
 	for sp in kinds:
 		var buf := PackedFloat32Array()
 		var colr: float = sp.get("col", 0.0)
@@ -130,7 +141,7 @@ func update(dt0: float) -> void:
 					buf.append_array(c.row)
 					continue
 				dt = dt0 * 3
-			if c.dead or d2 > 230 * 230:
+			if c.dead or d2 > (130 * 130 if p_swim else 230 * 230) or (p_swim and not c.dead and absf(c.y - cy) > 120 and c.has("row")):
 				if c.dead and c.t > 0: c.t -= dt
 				elif spawn_budget > 0:
 					spawn_budget -= 1 # only a few new creatures per frame, so respawns never stack up into a hitch
@@ -186,6 +197,22 @@ func update(dt0: float) -> void:
 					rot = Vector3(0, c.h, PI / 2 + sin(t * 14 + c.ph) * .6)
 				else:
 					var v: float = c.v
+					# spooked: the robot came too close, so dart away from him
+					if p_swim and sp.mode != "jelly":
+						var ex: float = c.x - cx
+						var ez: float = c.z - cz
+						var ed := Vector3(ex, c.y - cy, ez).length()
+						if ed < (9.0 if sp.k == "shark" else 6.5) and sp.k != "shark":
+							c.scare = 1.6
+							c.turn = 0.0
+						if c.get("scare", 0.0) > 0:
+							c.scare -= dt
+							c.h = G.ang_lerp(c.h, atan2(ex, ez), 1 - exp(-8 * dt))
+							v *= 3.2
+						# he spots a fish: now and then he puts a little <>< on his face
+						if ed < 7 and fish_cd <= 0 and sp.mode == "swim" and Vector2(ex, ez).normalized().dot(Vector2(sin(p_face), cos(p_face))) > .5:
+							fish_cd = 25.0 + randf() * 20
+							if randf() < .3: G.robot.AN.fish = 3.0
 					if sp.mode == "squid": v *= .25 + pow(maxf(0, sin(t * 1.6 + c.ph)), 3) * 2.6
 					var shark: bool = sp.k == "shark"
 					c.turn = G.damp(c.turn, sin(t * (.15 if shark else .4) + c.ph) * (.35 if shark else .9), 1, dt)

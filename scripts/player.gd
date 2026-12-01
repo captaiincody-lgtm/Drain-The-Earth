@@ -36,6 +36,7 @@ var jetIdle := 9.0
 var airT := 0.0
 var jump_buf := 0.0
 var e_tap := false
+var relax = null # the beach chair you are lounging in
 var reach_pt := Vector3.ZERO
 var src_pt := Vector3.ZERO # where the water visibly lifts out of the sea: wanders 0.5–2 m in front of you
 var src_d := 1.0
@@ -146,6 +147,7 @@ func _cannonball(impact: float) -> void:
 		emit(Vector3(x, y + .5, z), Vector3(cos(a) * 3, 3 + rnd() * 4, sin(a) * 3), .9, .22, Fx.WATER, -14, .5)
 
 var dive_pending := -1.0
+var creak_mark := 0
 func _dive(hs0: float) -> void:
 	if dive or onG or swim or climb or slide: return
 	dive = true
@@ -193,6 +195,19 @@ func update(dt: float) -> void:
 			G.credit(G.take_liters(lk, G.pump_rate() * dt))
 		q -= 1
 	var busy: bool = dump > 0 or G.menu_open
+	if relax != null: # lounging in a beach chair: get up with E, a move key or Space
+		var up := not busy and (e_tap or jump_buf > 0 or G.key(KEY_W) or G.key(KEY_S) or G.key(KEY_A) or G.key(KEY_D) or G.key(KEY_UP) or G.key(KEY_DOWN) or G.key(KEY_LEFT) or G.key(KEY_RIGHT))
+		e_tap = false; jump_buf = 0
+		if up:
+			var c: Dictionary = relax
+			G.beach.stand(self)
+			x = c.x + sin(c.face) * 1.1; z = c.z + cos(c.face) * 1.1
+			y = G.ground_at(x, z)
+		else:
+			x = relax.x; z = relax.z; y = relax.y
+			face = relax.face
+			vx = 0; vz = 0; vy = 0; onG = true; swim = false; scoop = false
+			return
 	var f := 0.0 if busy else (1.0 if G.key(KEY_W) or G.key(KEY_UP) else 0.0) - (1.0 if G.key(KEY_S) or G.key(KEY_DOWN) else 0.0)
 	var r := 0.0 if busy else (1.0 if G.key(KEY_D) or G.key(KEY_RIGHT) else 0.0) - (1.0 if G.key(KEY_A) or G.key(KEY_LEFT) else 0.0)
 	var mx := -sin(yaw) * f + cos(yaw) * r
@@ -230,6 +245,12 @@ func update(dt: float) -> void:
 	# ---- E taps: the radio ----
 	var tapE := e_tap
 	e_tap = false
+	if tapE and not busy and G.events.uncle_near(self):
+		G.events.talk_uncle()
+		tapE = false
+	if tapE and not busy and onG and not swim and G.beach.near_chair(self) != null:
+		G.beach.sit(self, G.beach.near_chair(self))
+		return
 	if tapE and not busy and G.depot.near_radio(self):
 		G.sfx.next_song()
 		G.sfx.play("click")
@@ -253,6 +274,7 @@ func update(dt: float) -> void:
 	var wasCrouch := crouch
 	crouch = G.key(KEY_C) and not busy and onG and not swim and not climb and not slide and not dive and not jetting and not scoop
 	if crouch and not wasCrouch:
+		G.fun.on_bounce()
 		G.sfx.play("crouch")
 		AN.sqV -= 2.5
 	if climb: # ---- climbing a cliff face ----
@@ -291,10 +313,13 @@ func update(dt: float) -> void:
 				emit(Vector3(x + wx * .2, y + 1.2, z + wz * .2), Vector3((rnd() - .5) * .8, -.5, (rnd() - .5) * .8), .6, .12, Fx.DUST, -8, 1)
 	elif slide: # ---- belly slide: friction, gravity pulls you downhill, gentle steering ----
 		var fr := maxf(1.2, 6 - 1.6 * S.slick)
-		var pull = 14.0 + 7 * S.slick
+		var pull = 22.0 + 9 * S.slick
 		var g := G.grad_at(x, z)
 		if not skim:
+			# gravity along the slope: steeper hills pull harder, and going downhill there's little friction
 			vx -= g.x * pull * dt; vz -= g.y * pull * dt
+			var downhill := -(vx * g.x + vz * g.y) / maxf(.001, Vector2(vx, vz).length())
+			if downhill > .05: fr *= clampf(1 - downhill * 2.5, .15, 1)
 		var sp := Vector2(vx, vz).length()
 		var ns := maxf(0, sp - fr * dt)
 		if sp > 0:
@@ -306,8 +331,9 @@ func update(dt: float) -> void:
 		var nvx := vx * c - vz * s
 		var nvz := vx * s + vz * c
 		vx = nvx; vz = nvz
-		if sp > 45:
-			vx *= 45 / sp; vz *= 45 / sp
+		if sp > 75:
+			vx *= 75 / sp; vz *= 75 / sp
+		if sp > 25 and onG and randf() < dt * 20: G.cam_shake = maxf(G.cam_shake, .05)
 		if sp > .5: face = G.ang_lerp(face, atan2(vx, vz), 1 - exp(-10 * dt))
 		AN.slideSnd -= dt
 		if AN.slideSnd <= 0 and onG:
@@ -350,8 +376,8 @@ func update(dt: float) -> void:
 		var dn := (G.key(KEY_C) or G.key(KEY_CTRL)) and not busy
 		var pm = (1 + .3 * S.prop) * (1.4 if sprinting() else 1.0)
 		vy += -5 * dt
-		if up: vy += 20 * pm * dt
-		if dn: vy -= 16 * pm * dt
+		if up: vy += 20 * pm * (1 + .35 * S.floaty) * dt
+		if dn: vy -= 16 * pm * (1 + .35 * S.ballast) * dt
 		vy *= exp(-2.2 * dt)
 		if up and y > surf - 1.4: vy = maxf(vy, 7.5)
 		if randf() < dt * (20.0 if S.prop and (hs0 > 1 or up or dn) else 5.0): emit(Vector3(x + (rnd() - .5) * .4, y + 1.4, z + (rnd() - .5) * .4), Vector3(-sin(face) * (2.0 if S.prop else 0.0), 1.2, -cos(face) * (2.0 if S.prop else 0.0)), 2, .12, Fx.BUBBLE, 1.5, .5)
@@ -364,6 +390,7 @@ func update(dt: float) -> void:
 		if jump_buf > 0 and not busy and not slide and not dive:
 			if coy > 0:
 				vy = G.jump_v(); coy = 0; jump_buf = 0; onG = false
+				G.fun.on_bounce()
 				AN.sqV += 5
 				G.sfx.play("jump")
 				feet_prints()
@@ -598,6 +625,13 @@ func update(dt: float) -> void:
 		finish_dump()
 		for i in 30: emit(Vector3(x, y + 1, z), Vector3((rnd() - .5) * 4, rnd() * 4, (rnd() - .5) * 4), .7, .2, [.7, .5, 1], -2, 2)
 	G.depot.update_secrets(dt, self)
+	# the hull creaks under the pressure as you go deeper: every 100 m, and now and then on the way down
+	var dm := floori(-y / 100)
+	if -y > 50 and vy < -1 and dm > creak_mark:
+		creak_mark = dm
+		G.sfx.play("creak")
+	elif dm < creak_mark - 1: creak_mark = dm
+	if -y > 80 and vy < -2 and randf() < dt * .05: G.sfx.play("creak")
 	var myM := -y
 	if myM > S.maxDepth:
 		var old: float = S.maxDepth
