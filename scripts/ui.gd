@@ -460,17 +460,6 @@ func hud_update(P: Player, cam: Camera3D) -> void:
 	Orders.update()
 	_update_project()
 	_update_boost_list()
-	# the shown level eases toward the real one, so pumped water flows in smoothly instead of in steps
-	var target := clampf(S.carry / G.cap(), 0, 1)
-	var dtu := get_process_delta_time()
-	var prev := tank_shown
-	tank_shown = target if absf(target - tank_shown) > .5 else G.damp(tank_shown, target, 5, dtu)
-	tank_flow = G.damp(tank_flow, clampf(absf(tank_shown - prev) / maxf(dtu, 1e-4) * 3, 0, 1), 4, dtu)
-	var back: Control = cbar.get_parent()
-	cbar.size = back.size
-	cbar.material.set_shader_parameter("level", tank_shown)
-	cbar.material.set_shader_parameter("flow", tank_flow)
-	cbar.material.set_shader_parameter("aspect", back.size.x / maxf(back.size.y, 1))
 	ctext.text = "%s: %s / %s L\n%s: %s L/s" % [G.TANKS[S.tank].n, G.big(S.carry), G.big(G.cap()), G.ARMS[S.arm].n, G.big(G.fill_rate())]
 	jrow.visible = S.jet > 0
 	if S.jet:
@@ -727,7 +716,24 @@ func _place_mark(mark: Control, lab: Label, wp: Vector3, d: float, what: String,
 	mark.reset_size()
 	mark.position = Vector2((x + 1) / 2 * vp.x, (1 - y) / 2 * vp.y) - mark.size / 2
 
+## the tank bar, every frame: the shown level follows the real one closely (just enough easing to
+## smooth out the per-frame steps). It used to update ten times a second with a one-frame time step,
+## so it lagged about two seconds behind a full tank.
+func _tank_bar(dt: float) -> void:
+	if cbar == null or G.S.is_empty(): return
+	var target := clampf(G.S.carry / G.cap(), 0, 1)
+	var prev := tank_shown
+	tank_shown = target if absf(target - tank_shown) > .5 else G.damp(tank_shown, target, 18, dt)
+	if absf(tank_shown - target) < .002: tank_shown = target
+	tank_flow = G.damp(tank_flow, clampf(absf(tank_shown - prev) / maxf(dt, 1e-4) * 3, 0, 1), 4, dt)
+	var back: Control = cbar.get_parent()
+	cbar.size = back.size
+	cbar.material.set_shader_parameter("level", tank_shown)
+	cbar.material.set_shader_parameter("flow", tank_flow)
+	cbar.material.set_shader_parameter("aspect", back.size.x / maxf(back.size.y, 1))
+
 func tick(dt: float, uw_on: bool, depth_below: float) -> void:
+	_tank_bar(dt)
 	toast_age += dt
 	if not toast_q.is_empty() and (toast_t <= 0 or toast_age >= toast_min):
 		var q: Array = toast_q.pop_front()
