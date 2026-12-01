@@ -195,13 +195,22 @@ const FACEC := ["#8ffbff", "#5fd4ff", "#7aa8ff", "#c58cff", "#ff8ad8", "#ff6b6b"
 func _init() -> void:
 	var autos := [["Intern Bot", "Unpaid. Very enthusiastic. Carries a cup."], ["Garden Hose", "Gravity does the rest. Somehow."], ["Fire Engine", "Running in reverse."], ["Pump Station", "Industrial suction."], ["Pipeline to the Desert", "Nevada has questions."], ["Tanker Fleet", "Fill up, sail off, don't come back."], ["River Reverser", "Rivers now flow out of the sea."], ["Cloud Factory", "Mass-produced evaporation."], ["Orbital Straw", "A very long straw. From orbit."], ["Comet Cannon", "Fires frozen water into deep space."], ["Black Hole Drain", "Tiny, tame, terrifyingly thirsty."], ["Siphon to Mars", "Mars wanted oceans anyway."]]
 	for k in autos.size():
-		AUTO.append({"n": autos[k][0], "d": autos[k][1], "r": nice(.1 * pow(30, k)), "c": nice(12 * pow(26, k))})
+		AUTO.append({"n": autos[k][0], "d": autos[k][1], "r": nice(AUTO_R0 * pow(AUTO_RX, k)), "c": nice(AUTO_C0 * pow(AUTO_CX, k))})
 
+## machine tuning (see tools/sim.gd): each tier pumps AUTO_RX× more and costs AUTO_CX× more;
+## each unit costs AUTO_GROWTH× the last; owning 10/25/50/100/200 of one multiplies its output
+var AUTO_R0 := .1
+var AUTO_RX := 30.0
+var AUTO_C0 := 12.0
+var AUTO_CX := 32.0
+var AUTO_GROWTH := 1.15
+var MILESTONE_X := [1.5, 1.5, 1.5, 1.5, 2.0]
+func auto_cost(k: int) -> float: return AUTO[k].c * pow(AUTO_GROWTH, S.own[k])
 func mult(n: int) -> float:
-	var c := 0
-	for b in BONUS:
-		if n >= b: c += 1
-	return pow(2, c)
+	var m := 1.0
+	for i in BONUS.size():
+		if n >= BONUS[i]: m *= MILESTONE_X[i]
+	return m
 
 # =====================================================================
 # the world: a real-scale basin (1 unit = 1 meter)
@@ -245,6 +254,7 @@ func load_world() -> void:
 	V0 = float(meta.V0)
 	hypF = PackedFloat32Array(meta.hypF)
 	_load_lake_tree(meta.initialLakes)
+	_build_ledger()
 
 ## the 24 m grid, interpolated over the same triangles the terrain mesh uses
 func base_at(x: float, z: float) -> float:
@@ -320,6 +330,7 @@ class Lake:
 	var L: float
 	var vol: float
 	var slot: int
+	var ocean := false # the connected ocean (a stable lineage: only the ocean's own largest child inherits it)
 
 var t_parent := PackedInt32Array()
 var t_merge := PackedFloat64Array()
@@ -394,19 +405,38 @@ func _new_lake(node: int, L: float) -> Lake:
 func reset_lakes() -> void:
 	lakes.clear()
 	for nd in _init_lakes: lakes.append(_new_lake(int(nd), 0.0))
+	_mark_ocean_largest()
 	_rebuild_lake_index()
+
+func _mark_ocean_largest() -> void:
+	var best: Lake = null
+	for lk in lakes:
+		lk.ocean = false
+		if best == null or lk.vol > best.vol: best = lk
+	if best: best.ocean = true
 
 func lakes_to_save() -> Array:
 	var out := []
-	for lk in lakes: out.append([lk.node, lk.L])
+	for lk in lakes: out.append([lk.node, lk.L, 1 if lk.ocean else 0])
 	return out
 
 func lakes_from_save(a: Array) -> void:
 	lakes.clear()
+	var flagged := false
 	for e in a:
 		var lk := _new_lake(int(e[0]), float(e[1]))
+		if e.size() > 2 and int(e[2]) == 1:
+			lk.ocean = true
+			flagged = true
 		if lk.vol >= A * .3: lakes.append(lk)
+	if not flagged and a.size() > 0 and not S.get("oceanGone", false): _mark_ocean_largest() # older saves: the biggest body is the ocean
 	_rebuild_lake_index()
+
+## physical water left in the basin (m³), and the logical liters that physical removal corresponds to
+func water_left() -> float:
+	var v := 0.0
+	for lk in lakes: v += lk.vol
+	return v
 
 func _rebuild_lake_index() -> void:
 	lake_owner.fill(-1)
@@ -426,7 +456,7 @@ func _rebuild_lake_index() -> void:
 func _pick_sea() -> void:
 	sea = null
 	for lk in lakes:
-		if sea == null or lk.vol > sea.vol: sea = lk
+		if lk.ocean: sea = lk
 
 func is_wet(k: int) -> bool:
 	var s := lake_owner[k]
@@ -455,13 +485,32 @@ func drain_lake(lk: Lake, dV: float) -> float:
 	var mh := t_merge[lk.node]
 	lakes.erase(lk)
 	var got := before
+	var biggest: Lake = null
 	for c in _children_of(lk.node):
 		var nl := _new_lake(c, mh)
 		if nl.vol >= A * .3:
 			lakes.append(nl)
 			got -= nl.vol
+			if biggest == null or nl.vol > biggest.vol: biggest = nl
+	# the ocean keeps its identity: the part that leads down to the Mariana Trench is still the ocean
+	# (or, once the trench has its own basin, the biggest part); the rest are trapped lakes
+	if lk.ocean:
+		var heir: Lake = null
+		for nl in lakes:
+			if nl.node != lk.node and _children_of(lk.node).has(nl.node) and basin_has(nl.node, TRENCH): heir = nl
+		if heir == null: heir = biggest
+		if heir: heir.ocean = true
+		else: S.oceanGone = true
 	_rebuild_lake_index()
 	return got
+
+var dfs_pos := PackedInt32Array()
+func basin_has(node: int, v: int) -> bool:
+	if dfs_pos.is_empty():
+		dfs_pos.resize(NV)
+		for p in NV: dfs_pos[dfs[p]] = p
+	var p := dfs_pos[v]
+	return p >= t_lo[node] and p < t_hi[node]
 
 var _kids_cache := {}
 func _children_of(node: int) -> Array:
@@ -473,7 +522,7 @@ func _children_of(node: int) -> Array:
 				_kids_cache[p].append(i)
 	return _kids_cache.get(node, [])
 
-## pick the biggest body again now and then (volumes change as the sea drains)
+## (the ocean is a fixed lineage now; this just re-finds it after changes)
 func refresh_sea() -> void:
 	var old := sea
 	_pick_sea()
@@ -505,20 +554,105 @@ func phi(D: float) -> float:
 	if i >= hn - 1: return 1.0
 	return lerpf(hypF[i], hypF[i + 1], q - i)
 
-## liters → visual water removed. The sea level follows a log curve so every depth gets its share of the game.
+## The water ledger. Every cubic metre of water in the basin is worth a fixed number of liters,
+## set by how deep it sits: shallow water is cheap, trench water is worth astronomically more
+## (the log curve that gives every depth its share of the game). Because the value belongs to the
+## water itself, the total of everything is exactly TOTAL whatever order it's drained in: the
+## ocean, the trapped lakes and the depot always agree, and the Earth is dry when R reaches TOTAL.
+## S.R counts every liter physically taken out (banked, in a tank, or in flight); S.D is banked.
+var ld_R := PackedFloat64Array() # by depth step: liters represented by all the water above it
+var ld_V := PackedFloat64Array() # by depth step: basin volume above it (m³)
+func _build_ledger() -> void:
+	var hn := hypF.size()
+	ld_R.resize(hn)
+	ld_V.resize(hn)
+	for i in hn:
+		var d := float(i) / (hn - 1) * MAXD_M
+		ld_V[i] = V0 * hypF[i]
+		# the liters at which the curve reaches depth d (level_for_m is monotone in D)
+		var lo := 0.0
+		var hi := TOTAL
+		if i == 0: hi = 0.0
+		elif i == hn - 1: lo = TOTAL
+		else:
+			for _k in 90:
+				var m := sqrt(maxf(lo, 1.0) * hi) if lo > 0 else hi * 1e-12
+				if level_for_m(m) < d: lo = m
+				else: hi = m
+				if hi - lo <= hi * 1e-9: break
+		ld_R[i] = hi
+	ld_R[hn - 1] = TOTAL
+
+## liters per m³ for water between depths da and db (an average over that slab of the basin)
+func ledger_density(da: float, db: float) -> float:
+	var hn := ld_R.size()
+	var fa := clampf(minf(da, db) / MAXD_M, 0, 1) * (hn - 1)
+	var fb := clampf(maxf(da, db) / MAXD_M, 0, 1) * (hn - 1)
+	var ia := int(fa)
+	var ib := mini(int(ceil(fb)), hn - 1)
+	if ib <= ia: ib = mini(ia + 1, hn - 1)
+	if ib <= ia: return ld_R[hn - 1] / maxf(ld_V[hn - 1], 1)
+	var dv := ld_V[ib] - ld_V[ia]
+	var dr := ld_R[ib] - ld_R[ia]
+	# a slab with (almost) no basin volume: widen it until there's water to average over
+	while dv < A and (ia > 0 or ib < hn - 1):
+		ia = maxi(0, ia - 1)
+		ib = mini(hn - 1, ib + 1)
+		dv = ld_V[ib] - ld_V[ia]
+		dr = ld_R[ib] - ld_R[ia]
+	return dr / maxf(dv, 1e-6)
+
+static func depth_of(L: float) -> float: return maxf(0.0, -L)
+
+## take x liters out of a lake (or as much as it holds). Returns the liters actually taken.
 func take_liters(lk: Lake, x: float) -> float:
-	if lk == null or x <= 0: return 0.0
-	var want := maxf(V0 * (phi(S.D + x) - phi(S.D)), x / TOTAL * V0 * 30)
-	if want <= 0: return 0.0
-	if want < 1e-6: return x
-	# when the sea drops past a saddle it splits; keep draining whichever part is now the sea
+	if lk == null or x <= 0 or lk.vol <= 0: return 0.0
+	x = minf(x, TOTAL - S.R)
+	if x <= 0: return 0.0
+	var d0 := depth_of(lk.L)
+	var rho := ledger_density(d0, d0 + .5)
+	var want := x / rho # m³
 	var got := 0.0
-	var was_sea: bool = lk == sea
+	var credited := 0.0
+	var ocean: bool = lk.ocean
 	for _i in 12:
-		got += drain_lake(lk, want - got)
-		if got >= want * .999 or not was_sea or sea == null: break
+		var la := depth_of(lk.L)
+		var part := drain_lake(lk, want - got)
+		got += part
+		var lb := depth_of(lk.L) if lakes.has(lk) else la + .01
+		credited += part * ledger_density(la, lb)
+		if got >= want * .999 or not ocean or sea == null: break
 		lk = sea
-	return x * minf(1.0, got / want)
+	credited = minf(credited, TOTAL - S.R)
+	S.R += credited
+	return credited
+
+## how many logical liters, starting at R0, remove a physical fraction dphi of the basin (at most xmax)
+func liters_for(R0: float, dphi: float, xmax: float) -> float:
+	if dphi <= 0: return 0.0
+	var p0 := phi(R0)
+	if phi(R0 + xmax) - p0 <= dphi: return xmax
+	var lo := 0.0
+	var hi := xmax
+	for _i in 60:
+		var m := (lo + hi) * .5
+		if phi(R0 + m) - p0 < dphi: lo = m
+		else: hi = m
+	return hi
+
+## drain a whole (small) lake and return the liters it was worth
+func clear_lake(lk: Lake) -> float:
+	var total := 0.0
+	for _i in 8:
+		if lk == null or not lakes.has(lk): break
+		var bottom := depth_of(h[lake_deep_cell(lk)])
+		total += take_liters(lk, lk.vol * ledger_density(depth_of(lk.L), bottom) * 1.1 + 1.0)
+	return total
+
+## logical liters that the physical state corresponds to (used to reconcile old saves)
+func R_from_world() -> float:
+	var removed := clampf(1.0 - water_left() / V0, 0, 1)
+	return liters_for(0.0, removed, TOTAL)
 
 # =====================================================================
 # state + save
@@ -529,7 +663,7 @@ var S := {}
 func fresh() -> Dictionary:
 	var own := []
 	for _i in AUTO.size(): own.append(0)
-	return {"D": 0.0, "coins": 0.0, "carry": 0.0, "arm": 0, "armMax": 0, "tank": 0, "tankMax": 0, "armUp": [], "tankUp": [],
+	return {"ver": 2, "D": 0.0, "R": 0.0, "oceanGone": false, "coins": 0.0, "carry": 0.0, "arm": 0, "armMax": 0, "tank": 0, "tankMax": 0, "armUp": [], "tankUp": [],
 		"jet": 0, "jThrust": 0, "jVec": 0, "jFuel": 0, "jRech": 0, "claws": 0, "reach": 0, "spout": 0,
 		"subTab": "arm:0", "toolCat": "arm", "robCat": "move", "funCat": "luck", "song": 0, "maxDepth": 0.0, "tapes": [], "own": own,
 		"servo": 0, "spring": 0, "dbl": 0, "turbo": 0, "jets": 0, "slick": 0, "prop": 0, "skim": 0, "magnet": 0, "ballast": 0, "floaty": 0, "cannon": 0, "luck": 0, "compound": 0, "bubbleVal": 0, "rainbow": 0, "duck": 0, "petCrab": 0, "petSlug": 0, "pet": "", "duckPaddle": 0, "duckNose": 0, "hats": [""], "hat": "", "trails": [""], "trail": "", "drops": [], "nextDrop": 0.0, "nextEvent": 0.0, "tod": .32, "gems": 0, "fins": 0, "aqjet": 0, "lamp": 0, "sonar": 0, "relics": [], "chests": [], "pearls": [], "pinged": [], "knits": [], "wear": {"ant": false, "scarf": false, "charm": "", "warmers": false}, "bottles": 0,
@@ -567,6 +701,13 @@ func load_game() -> bool:
 		f.pet = "crab"
 	S = f
 	lakes_from_save(o.get("lakes", []))
+	# saves from before the water ledger: work out R from what's physically left, and make sure the
+	# depot has at least that much banked (old saves could be physically far ahead of their liters)
+	if int(o.S.get("ver", 1)) < 2:
+		S.R = R_from_world()
+		S.D = clampf(maxf(float(S.D), S.R - float(S.carry)), 0, TOTAL)
+		S.ver = 2
+		S.migrated = true
 	return true
 
 func delete_save() -> void:
@@ -634,6 +775,11 @@ func j_up_max() -> float: return 9.0 + 7 * S.jThrust
 func j_h_mult() -> float: return 1.25 + .45 * S.jVec
 func j_recharge() -> float: return j_fuel_max() * (.35 + .25 * S.jRech)
 func pump_rate() -> float: return maxf(3.0, .25 * auto_rate())
+## a field pump empties its lake in a minute or two, whatever stage of the game it is
+const FIELD_SECS := 75.0
+func field_pump_liters(lk: Lake, dt: float) -> float:
+	var m3 := maxf(lk.vol / FIELD_SECS, A * 1.5) * dt
+	return m3 * ledger_density(depth_of(lk.L), depth_of(lk.L) + 1.0)
 
 func stage_idx() -> int:
 	for i in STAGES.size():
@@ -646,6 +792,13 @@ func credit(c: float) -> void:
 	S.coins += c * coin_mult()
 
 func income() -> float: return maxf(auto_rate(), .2) * coin_mult()
+
+## the tank got smaller (a different tank, a boost ran out): what no longer fits goes to the depot
+func spill_excess() -> void:
+	if S.carry > cap():
+		var extra: float = S.carry - cap()
+		S.carry = cap()
+		overflow(extra)
 
 ## water that didn't fit in the tank: it arcs from your tank straight into the depot
 ## (the water was already taken from the sea; this counts it as drained and pays for it, at `pay`×)

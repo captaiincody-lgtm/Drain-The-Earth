@@ -103,7 +103,7 @@ func pump_action() -> void:
 		G.say("Stand at the edge of a trapped lake to place a field pump.", 3)
 		return
 	if lk == G.sea:
-		G.say("Your machines already handle the sea (the biggest body of water). Field pumps are for trapped lakes.", 4)
+		G.say("Your machines already handle the open ocean. Field pumps are for trapped lakes.", 4)
 		return
 	if G.S.pumps.size() >= G.S.fp:
 		G.say("All your field pumps are placed. Buy more in the Workshop." if G.S.fp else "You need a field pump. They're in the Workshop.", 4)
@@ -119,7 +119,7 @@ func pump_action() -> void:
 	G.S.pumps.append({"v": best})
 	G.depot.sync_pumps()
 	G.sfx.play("pump")
-	G.say("Field pump placed. It drains this lake at 25% of your machine rate.", 4)
+	G.say("Field pump placed. It'll empty this lake in a minute or two, then come back to you.", 4)
 
 func start_dump(auto: bool) -> void:
 	if dump > 0 or G.S.carry <= 0: return
@@ -252,7 +252,7 @@ func update(dt: float) -> void:
 			S.pumps.remove_at(q)
 			G.say("A lake ran dry. Its field pump came back to you.", 4)
 		else:
-			G.credit(G.take_liters(lk, G.pump_rate() * dt))
+			G.credit(G.take_liters(lk, G.field_pump_liters(lk, dt)))
 		q -= 1
 	var busy: bool = dump > 0 or G.menu_open
 	if relax != null: # lounging in a beach chair: get up with E, a move key or Space

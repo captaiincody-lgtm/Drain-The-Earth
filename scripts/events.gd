@@ -877,7 +877,7 @@ func _uncle_offer() -> void:
 			data.speech.text = "Suit yourself, kiddo!"
 		else:
 			o.do.call()
-			if G.S.has("carry"): G.S.carry = minf(G.S.carry, G.cap())
+			G.spill_excess()
 			G.sfx.play("buy")
 			G.robot.AN.happy = 3
 			G.popup("Uncle Bolt bought you: " + String(o.n) + "!")

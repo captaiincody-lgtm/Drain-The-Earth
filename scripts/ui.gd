@@ -680,7 +680,7 @@ func _vis_auto() -> int:
 		if G.S.own[k] > 0: hi = k
 	return mini(G.AUTO.size(), hi + 2)
 
-func auto_cost(k: int) -> float: return G.AUTO[k].c * pow(1.14, G.S.own[k])
+func auto_cost(k: int) -> float: return G.auto_cost(k)
 
 func _sig() -> String:
 	var S: Dictionary = G.S
@@ -964,7 +964,7 @@ func _tab_robot() -> Control:
 
 func _tab_machines(body: VBoxContainer) -> void:
 	var S: Dictionary = G.S
-	body.add_child(intro_p("Machines pump from the sea (whatever is currently the biggest body of water) straight to the depot, around the clock. Each one doubles its output at 10, 25, 50, 100 and 200 owned."))
+	body.add_child(intro_p("Machines pump from the open ocean straight to the depot, around the clock (and while you're away, up to an hour's worth). They can't reach lakes that get cut off as the ocean drops: those are yours to clear, by hand or with field pumps. Each machine gets a bonus at 10, 25, 50, 100 and 200 owned."))
 	var cards: Array = []
 	for k in _vis_auto():
 		var a: Dictionary = G.AUTO[k]
@@ -976,7 +976,22 @@ func _tab_machines(body: VBoxContainer) -> void:
 				break
 		var cost := auto_cost(k)
 		var kk := k
-		cards.append(card(String(a.n) + (" ×%d" % n if n else ""), a.d, {"eff": "%s/s each%s%s" % [G.vol(a.r), " · ×%d bonus" % G.mult(n) if G.mult(n) > 1 else "", " · next ×2 at %d" % nb if nb != null else ""], "btn": buy_btn(cost, func(): _buy_auto(kk, cost))}))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		var b1 := buy_btn(cost, func(): _buy_auto(kk, cost))
+		b1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(b1)
+		# buy several at once: ten, or up to the next milestone
+		var bulk_n := 10 if nb == null else maxi(2, int(nb) - n)
+		var bulk_c := 0.0
+		for i in bulk_n: bulk_c += G.AUTO[k].c * pow(G.AUTO_GROWTH, n + i)
+		var bn := bulk_n
+		var b2 := btn("×%d · %s%s" % [bulk_n, G.RD, G.money(bulk_c)], "ghost", func(): _buy_auto_n(kk, bn))
+		b2.set_meta("cost", bulk_c)
+		buy_buttons.append(b2)
+		row.add_child(b2)
+		var nxt_x: float = G.MILESTONE_X[G.BONUS.find(nb)] if nb != null else 1.0
+		cards.append(card(String(a.n) + (" ×%d" % n if n else ""), a.d, {"eff": "%s/s each%s%s" % [G.vol(a.r), " · ×%s bonus" % str(snappedf(G.mult(n), .01)) if G.mult(n) > 1 else "", " · ×%s more at %d" % [str(nxt_x), nb] if nb != null else ""], "btn": row}))
 	if _vis_auto() < G.AUTO.size(): cards.append(card("???", "Buy the machine before it to reveal this one.", {"cls": "locked"}))
 	body.add_child(grid(cards))
 
@@ -985,7 +1000,7 @@ func _tab_depot(body: VBoxContainer) -> void:
 	body.add_child(intro_p("The depot grows on its own every time it fills. These help you feed it."))
 	var cards := upg_cards(G.DEPOT_UP)
 	var fc := G.fp_cost(S.fp)
-	cards.append(card("Field Pump" + (" ×%d" % S.fp if S.fp else ""), "Machines can't reach lakes that get cut off from the sea. Press F at a trapped lake to drop one; F beside it to pick it up. Drains at 25% of your machine rate.", {"lv": S.fp, "max": G.FP_MAX, "btn": "Maxed" if S.fp >= G.FP_MAX else buy_btn(fc, func(): _buy_fp(fc))}))
+	cards.append(card("Field Pump" + (" ×%d" % S.fp if S.fp else ""), "Machines can't reach lakes that get cut off from the sea. Press F at a trapped lake to drop one; it empties the lake in a minute or two and comes back to you (F beside it picks it up early).", {"lv": S.fp, "max": G.FP_MAX, "btn": "Maxed" if S.fp >= G.FP_MAX else buy_btn(fc, func(): _buy_fp(fc))}))
 	body.add_child(grid(cards))
 	body.add_child(h3("Depot ladder"))
 	var lad: Array = []
@@ -1367,7 +1382,7 @@ func _equip(line: String, i: int) -> void:
 	else:
 		G.S.tank = i
 		G.S.subTab = "tank:" + str(i)
-		G.S.carry = minf(G.S.carry, G.cap())
+		G.spill_excess()
 	G.main.save()
 	render_menu()
 
@@ -1377,7 +1392,7 @@ func _buy_line(line: String, i: int, cost: float) -> void:
 		G.S.armMax = i; G.S.arm = i; G.S.subTab = "arm:" + str(i)
 	else:
 		G.S.tankMax = i; G.S.tank = i; G.S.subTab = "tank:" + str(i)
-		G.S.carry = minf(G.S.carry, G.cap())
+		G.spill_excess()
 	_done_buy()
 
 func _buy_jet() -> void:
@@ -1395,6 +1410,14 @@ func _buy_part(line: String, i: int, k: String, cost: float) -> void:
 func _buy_auto(k: int, cost: float) -> void:
 	if not _pay(cost): return
 	G.S.own[k] += 1
+	G.depot.update_machines()
+	_done_buy()
+
+func _buy_auto_n(k: int, n: int) -> void:
+	var total := 0.0
+	for i in n: total += G.AUTO[k].c * pow(G.AUTO_GROWTH, G.S.own[k] + i)
+	if not _pay(total): return
+	G.S.own[k] += n
 	G.depot.update_machines()
 	_done_buy()
 
@@ -1495,7 +1518,7 @@ func show_intro() -> void:
 		"Your right hand is a little scoop, and there's a water bottle on your back. Fill it at the shore, carry it up the boardwalk and pour it into the depot to earn Robo-Dollars. Right now the depot is a water bottle too. It gets bigger every time you fill it.",
 		"Everything is to scale: the deepest trench is really 10,935 meters down. Cliffs can be climbed, and there's a flying umbrella in the Workshop."],
 		[["W A S D", "Walk and swim"], ["Hold E", "Scoop water · at the depot, pour it in"], ["Walk into a cliff", "Climb it"], ["Shift", "Sprint"], ["Space, Space", "Jump, then dive onto your belly"], ["Tab", "Workshop: upgrades, customizing, settings"], ["Drag / Scroll", "Turn and zoom the camera"]],
-		"Your machines pump from the sea, the biggest body of water. When the sea drops below a ridge, the water behind it is cut off into a lake, and that's on you.",
+		"Your machines pump from the open ocean. When it drops below a ridge, the water behind it is cut off into a lake, and that's on you.",
 		"Power on", func(): G.main.start_game())
 
 func show_ending() -> void:

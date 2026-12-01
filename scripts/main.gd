@@ -225,7 +225,7 @@ func _boot() -> void:
 		P.y = G.ground_at(P.x, P.z)
 		var w0 := G.water_at(P.x, P.z)
 		if w0.size(): P.y = maxf(P.y, w0[0] - 1)
-		var away := minf(7200, maxf(0, Time.get_unix_time_from_system() - float(G.S.saved)))
+		var away := minf(3600, maxf(0, Time.get_unix_time_from_system() - float(G.S.saved))) # an hour of machine time at most
 		var gain := away * G.auto_rate()
 		G.state = "end" if G.S.won else "play"
 		if G.S.won: ui.show_ending()
@@ -233,6 +233,9 @@ func _boot() -> void:
 			var c := G.take_liters(G.sea, gain)
 			G.credit(c)
 			get_tree().create_timer(.4).timeout.connect(func(): G.say("While you were away, your machines drained %s." % G.vol(c), 8))
+		if G.S.get("migrated", false):
+			G.S.erase("migrated")
+			get_tree().create_timer(1.2).timeout.connect(func(): G.say("Your save was updated to the new water accounting: your depot total now matches the water that's actually gone.", 9))
 	else:
 		P.x = G.S.x
 		P.z = G.S.z
@@ -442,10 +445,19 @@ func _process(delta: float) -> void:
 				G.S.maxTrap = tc
 				audio.play("trapped")
 				G.say("A lake just got cut off from the sea. Your machines can't reach it." if tc <= 3 else "Another lake is trapped. Scoop it, or drop a field pump (F).", 6)
+		# once the ocean itself is gone, tiny leftover puddles dry up by themselves (still counted);
+		# the real trapped lakes are yours to clear with the pump or field pumps
+		if G.sea == null and not G.lakes.is_empty():
+			for lk in G.lakes.duplicate():
+				if lk.vol < G.A * 20: G.credit(G.clear_lake(lk))
 		if G.lakes.is_empty() and not G.S.get("dry", false):
-			# the Earth is dry: the button at the bottom of the trench lights up
+			# the Earth is dry: the button at the bottom of the trench lights up. The ledger has already
+			# reached the total (only a floating-point crumb is tidied up here, never a jump)
 			G.S.dry = true
-			G.S.D = G.TOTAL
+			var crumb: float = G.TOTAL - G.S.R
+			if crumb > 0 and crumb < G.TOTAL * 1e-3:
+				G.S.R = G.TOTAL
+				G.S.D = minf(G.TOTAL, G.S.D + crumb)
 			save()
 			audio.fanfare(true)
 			G.say("The Earth is dry. Far below, at the bottom of the Mariana Trench, something has lit up…", 9)
