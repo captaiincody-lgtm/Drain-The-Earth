@@ -345,6 +345,9 @@ func update(dt: float) -> void:
 		return
 	if tapE and not busy and G.rides and G.rides.try_start(self, false):
 		return
+	if tapE and not busy and G.events.squad_near(self):
+		G.events.join_squad()
+		tapE = false
 	if tapE and not busy and G.events.uncle_near(self):
 		G.events.talk_uncle()
 		tapE = false

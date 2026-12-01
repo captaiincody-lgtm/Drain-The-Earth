@@ -82,7 +82,13 @@ static func card(P) -> Dictionary:
 	var ch: Dictionary = Chapters.LIST[c]
 	var head := ("Chapter %d · %s" if Chapters.opened() else "Up next: Chapter %d · %s") % [c + 1, ch.n] if Chapters.done() < Chapters.LIST.size() else "The Earth is dry"
 	var up := ""
-	if Orders.active().is_empty():
+	var pb: Dictionary = G.S.get("pinBuy", {})
+	if not pb.is_empty():
+		var have: float = float(G.S.gems) if pb.gems else float(G.S.coins)
+		var need: float = float(pb.c)
+		var cur := ("%d/%d gems" % [int(have), int(need)]) if pb.gems else ("%s%s / %s%s" % [G.RD, G.money(minf(have, need)), G.RD, G.money(need)])
+		up = "Saving for: %s · %s" % [pb.n, cur] + (" · ready now! (Tab)" if have >= need else " · %d%%" % floori(have / maxf(need, 1e-9) * 100))
+	elif Orders.active().is_empty():
 		var s := Orders.suggestion()
 		if not s.is_empty():
 			up = "Next upgrade: %s · %s%s · %s" % [s.n, G.RD, G.money(s.c), s.line] + (" · ready now" if float(s.wait) <= 0 else "")

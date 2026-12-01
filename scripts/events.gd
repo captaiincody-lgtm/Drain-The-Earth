@@ -1,6 +1,6 @@
 class_name Events
 extends Node3D
-## Every twelve minutes something happens: a rainstorm that fills the depot, a waterspout or a tsunami
+## Every few minutes something happens (scripts/director.gd decides when, and what): a rainstorm that fills the depot, a waterspout or a tsunami
 ## that carries water in, a squad of helper robots, a meteor shower, or bottles washing up on the beach.
 
 const EVERY := 720.0
@@ -64,14 +64,15 @@ func active_text() -> String:
 	if kind == "": return ""
 	return "%s · %d s" % [NAMES[kind], ceili(maxf(0, length - t))]
 
-## how much water a big event brings in: a share of everything drained so far
-static func scale_l(share: float) -> float:
-	return G.S.D * share + G.auto_rate() * 60 * share * 10 + 50
+## how much water an event brings in: worth about `secs` of play at this point in the game (the
+## fixed reference in G.ref_income, not your own income), so events are a treat, not the economy
+static func ev_liters(secs: float) -> float:
+	return maxf(20.0, G.ref_income() * secs / maxf(G.machine_mult(), 1e-6))
 
 func _take(liters: float) -> float:
 	if G.sea == null: return 0.0
 	var got := G.take_liters(G.sea, liters)
-	G.credit(got)
+	G.credit(got, "machine")
 	return got
 
 func start(k := "") -> void:
@@ -181,6 +182,12 @@ func start(k := "") -> void:
 
 func end() -> void:
 	if kind == "rain" and G.night < .5: G.rainbow = 1.0 # the sun comes out: a double rainbow
+	var who = data.get("uncle", data.get("vis"))
+	if who != null and who.phase in ["drop", "in"] and not data.get("offered", true) and kind != "":
+		var m: Array = G.S.get("missed", [])
+		if not m.has(kind): m.append(kind)
+		G.S.missed = m
+		G.say("%s couldn't find you, and will come back another time." % NAMES[kind], 5)
 	if data.has("node") and is_instance_valid(data.node): data.node.queue_free()
 	for r in data.get("bots", []):
 		if is_instance_valid(r.g): r.g.queue_free()
@@ -194,10 +201,8 @@ func end() -> void:
 
 func update(dt: float, P) -> void:
 	var S: Dictionary = G.S
-	if not S.has("nextEvent") or S.nextEvent <= 0: S.nextEvent = S.played + randf_range(EVERY_MIN, EVERY_MAX)
-	if kind == "" and S.played >= S.nextEvent:
-		S.nextEvent = S.played + randf_range(EVERY_MIN, EVERY_MAX)
-		start()
+	Director.update(dt, P)
+	if G.menu_open: dt = 0.0 # nothing runs out while you're shopping
 	storm = G.damp(storm, 1.0 if kind == "rain" and t < length - 4 else 0.0, .8, dt)
 	rain.visible = storm > .01
 	rain_mat.set_shader_parameter("on", storm)
@@ -221,7 +226,7 @@ func update(dt: float, P) -> void:
 
 # ---------------------------------------------------------------- rain
 func _rain(dt: float, P) -> void:
-	var rate := scale_l(.0012) / 60.0 # about 7% of everything drained so far, over the storm
+	var rate := ev_liters(90) / 60.0 # about a minute and a half of play, over the storm
 	var got := _take(rate * dt * storm)
 	rain_paid += got
 	rain_pay_t += dt
@@ -258,7 +263,7 @@ func _spout(dt: float) -> void:
 	if w.size() and randf() < dt * 3: G.fx.ripple(Vector3(p.x, w[0], p.y), 6, 1.5, .5, 1)
 	if u >= 1 and not data.paid:
 		data.paid = true
-		var got := _take(scale_l(.04))
+		var got := _take(ev_liters(120))
 		var pr: Vector3 = G.depot.pour_point()
 		G.fx.big_splash(pr, 14)
 		for q in 80: G.fx.emit(pr + Vector3(0, 3, 0), Vector3((randf() - .5) * 10, 2 + randf() * 8, (randf() - .5) * 10), 1.4, .3, Fx.WATER, -14, .4)
@@ -289,8 +294,9 @@ func _tsunami(dt: float) -> void:
 		G.fx.emit(Vector3(q.x, L + r * 1.6, q.y), Vector3(dir.x * 7, 2 + randf() * 4, dir.y * 7), 1.2, .8, Fx.FOAM, -6, .5)
 	if u >= 1 and not data.paid:
 		data.paid = true
-		var got := _take(scale_l(.05))
+		var got := _take(ev_liters(150))
 		var perp := Vector2(dir.y, -dir.x)
+		_surf(P_ref(), shore, dir)
 		for i in 14:
 			var q := shore + perp * (i - 7) * 14
 			var w := G.surface_at(q.x, q.y)
@@ -302,7 +308,37 @@ func _tsunami(dt: float) -> void:
 		g.visible = false
 		length = minf(length, t + 3)
 
+func P_ref(): return G.player
+
+## if you're in the water (or on the beach right by it) when the tsunami arrives, you ride it in
+func _surf(P, shore: Vector2, dir: Vector2) -> void:
+	if P == null or P.ride != null: return
+	var L: float = G.sea.L if G.sea else 0.0
+	var d := Vector2(P.x, P.z).distance_to(shore)
+	if d > 70 or P.y > L + 3: return
+	P.vx = dir.x * 30; P.vz = dir.y * 30; P.vy = 11
+	P.onG = false; P.swim = false
+	G.robot.AN.flip = 1
+	G.robot.AN.happy = 3
+	G.S.gems = int(G.S.gems) + 1
+	G.popup("Surf's up! You rode the tsunami in · +1 gem")
+
 # ---------------------------------------------------------------- the robot squad
+## E near one of them: join in. They haul three times as much and pump you up for a while
+func squad_near(P) -> bool:
+	if kind != "squad" or data.get("joined", false): return false
+	for r in data.get("bots", []):
+		if r.phase in ["in", "scoop", "back"] and Vector2(P.x - r.pos.x, P.z - r.pos.y).length() < 4.0: return true
+	return false
+
+func join_squad() -> void:
+	data.joined = true
+	Fun.add_boost("pump", 45)
+	G.sfx.play("buy")
+	G.robot.AN.happy = 2.5
+	G.say("You joined the Robot Squad! They work three times harder with you along (and your pump gets a boost).", 6)
+	for r in data.bots:
+		for q in 8: G.fx.emit(r.g.global_position + Vector3(0, 2.2, 0), Vector3((randf() - .5) * 3, 2 + randf() * 2, (randf() - .5) * 3), .8, .16, Fx.CONF[randi() % 5], -6, 1)
 func _start_squad() -> void:
 	var M: Models = G.models
 	var dp: Vector2 = G.depot.dump_point()
@@ -359,7 +395,7 @@ func _squad(dt: float, P) -> void:
 				r["arms.0"].rotation.x = -1.0 + sin(G.time * 16) * .15
 				if randf() < dt * 20: G.fx.emit(Vector3(r.pos.x, (w[0] if w.size() else gy) + .1, r.pos.y) + Vector3(sin(r.g.rotation.y), 0, cos(r.g.rotation.y)), Vector3(0, 2, 0), .3, .12, Fx.WATER, -8)
 				if r.t > 2.5:
-					r.carry = _take_only(G.cap())
+					r.carry = _take_only(maxf(G.cap(), ev_liters(6)))
 					r.phase = "back"; r.t = 0
 			"back":
 				r["arms.0"].rotation.x = -.6
@@ -368,7 +404,9 @@ func _squad(dt: float, P) -> void:
 				r["arms.0"].rotation.x = -2.2
 				if randf() < dt * 30: G.fx.emit(r.g.global_position + Vector3(0, 1.6, 0), Vector3((randf() - .5), 3, (randf() - .5)), .5, .15, Fx.WATER, -14)
 				if r.t > 1.0:
-					G.credit(r.carry)
+					if data.get("joined", false):
+						r.carry += _take_only(r.carry * 2)
+					G.credit(r.carry, "machine")
 					G.popup("+" + G.vol(r.carry) + " from the Robot Squad")
 					G.sfx.coin()
 					r.phase = "wave"; r.t = 0
@@ -830,11 +868,15 @@ func _visitor_talk() -> void:
 			if G.world_life: G.world_life.fireworks(r.g.global_position + Vector3(0, 4, 0), 4)
 			return
 		"mail":
-			var v := maxf(50.0, G.ref_income() * 90)
-			S.coins += v
-			var from: String = ["Uncle Bolt", "Granny Gears", "the Robot Squad", "Professor Sprocket"][randi() % 4]
-			data.speech.text = "Have a great day!"
-			G.say("A letter from %s, with a money order inside: +%s%s." % [from, G.RD, G.money(v)], 7)
+			# he's dropped the parcel somewhere on the way: go and find it
+			var welcome: bool = S.get("welcome", false)
+			S.welcome = false
+			var v := 20.0 if welcome else roundf(maxf(20.0, G.ref_income() * 90))
+			var at := _parcel_spot(G.player)
+			_pickup(at, "parcel", v)
+			pickups[pickups.size() - 1]["welcome"] = welcome
+			data.speech.text = "Oops! It fell off my cart back there!"
+			G.say(("Postbot: \"Welcome to the beach! The neighbours sent you a parcel... which I dropped on the way. It's just over there!\"" if welcome else "Postbot: \"Parcel for you! It, uh, fell off the cart. It's somewhere back there.\"") + " Follow the marker.", 8)
 	G.main.save()
 	r.phase = "bye"
 	r.t = 0
@@ -929,6 +971,12 @@ func _starfall(dt: float, P) -> void:
 			data.bottle = _alien_bottle()
 			add_child(data.bottle)
 			data.bottle.position = data.to + Vector3(0, .5, 0)
+			for q in 3: # star fragments scattered around the crater
+				var aa := randf() * TAU
+				var rr := 5 + randf() * 7
+				var fx: float = data.to.x + cos(aa) * rr
+				var fz: float = data.to.z + sin(aa) * rr
+				_pickup(Vector3(fx, G.ground_at(fx, fz), fz), "star", roundf(maxf(3.0, G.ref_income() * 12)))
 		return
 	var b: Node3D = data.bottle
 	b.rotation.y += dt * 1.5
@@ -945,8 +993,8 @@ func _starfall(dt: float, P) -> void:
 	else:
 		b.position = Vector3(P.x, P.y + 2.9 + sin(G.time * 3) * .1, P.z)
 		if P.at_depot():
-			var liters := scale_l(.006)
-			var v := liters * G.coin_mult()
+			var liters := ev_liters(60)
+			var v := liters * G.machine_mult()
 			G.S.coins += v
 			G.S.bottles = int(G.S.get("bottles", 0)) + 1
 			G.sfx.play("level")
@@ -1012,6 +1060,8 @@ func _alien_bottle() -> Node3D:
 
 ## a HUD marker for something you can walk to
 func marker(P):
+	for p in pickups:
+		if p.what == "parcel": return [p.pos + Vector3(0, 1.5, 0), "Parcel"]
 	if VISITORS.has(kind) and data.has("vis") and data.vis.phase == "in" and not data.get("offered", true): return [data.vis.g.global_position + Vector3(0, 3, 0), VISITORS[kind].name]
 	if kind == "uncle" and data.has("uncle") and data.uncle.phase in ["drop", "in"] and not data.get("offered", true): return [data.uncle.g.global_position + Vector3(0, 3, 0), "Uncle Bolt"]
 	if kind == "starfall" and data.get("landed", false) and not alien_carry: return [data.to + Vector3(0, 1.5, 0), "Fallen star"]
@@ -1076,7 +1126,28 @@ func _wash_up_bottles() -> void:
 func _pickup(at: Vector3, what: String, value: float) -> void:
 	var n := Node3D.new()
 	add_child(n)
-	if what == "star":
+	if what == "parcel":
+		var box := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(.7, .5, .55)
+		box.mesh = bm
+		var bmat := StandardMaterial3D.new()
+		bmat.albedo_color = Color("c8935a")
+		box.material_override = bmat
+		box.position.y = .25
+		n.add_child(box)
+		for r in [0.0, PI / 2]:
+			var tape := MeshInstance3D.new()
+			var tm := BoxMesh.new()
+			tm.size = Vector3(.74, .52, .1)
+			tape.mesh = tm
+			var tmat := StandardMaterial3D.new()
+			tmat.albedo_color = Color("ff5b7a")
+			tape.material_override = tmat
+			tape.position.y = .25
+			tape.rotation.y = r
+			n.add_child(tape)
+	elif what == "star":
 		var m := MeshInstance3D.new()
 		var pm := PrismMesh.new()
 		pm.size = Vector3(.5, .7, .5)
@@ -1130,6 +1201,17 @@ func _pickup(at: Vector3, what: String, value: float) -> void:
 		n.rotation = Vector3(PI / 2 - .2, randf() * TAU, 0)
 	pickups.append({"node": n, "pos": at, "what": what, "value": value, "t": 0.0})
 
+## somewhere 20–45 m away on dry ground (or right by you if there isn't any)
+func _parcel_spot(P) -> Vector3:
+	for k in 40:
+		var a := randf() * TAU
+		var r := 20 + randf() * 25
+		var x: float = P.x + cos(a) * r
+		var z: float = P.z + sin(a) * r
+		if absf(x) > G.HALF - 10 or absf(z) > G.HALF - 10: continue
+		if G.surface_at(x, z).is_empty() and G.slope_at(x, z) < .6: return Vector3(x, G.ground_at(x, z), z)
+	return Vector3(P.x + 4, G.ground_at(P.x + 4, P.z), P.z)
+
 func _update_pickups(dt: float, P) -> void:
 	var i := pickups.size() - 1
 	while i >= 0:
@@ -1144,12 +1226,15 @@ func _update_pickups(dt: float, P) -> void:
 			if randf() < dt * 4: G.fx.emit(p.node.position, Vector3(0, .8, 0), .8, .12, [1, .85, .4], 0, 1, 2)
 		elif randf() < dt * .8: G.fx.emit(p.node.position + Vector3(0, .3, 0), Vector3(0, .5, 0), .7, .1, Fx.GOLD, 0, 1, 2)
 		var near: bool = Vector2(P.x - at.x, P.z - at.z).length() < 1.8 and absf(P.y - y) < 3
-		if near or p.t > 240:
+		if near or (p.t > 240 and p.what != "parcel"):
 			if near:
 				G.S.coins += p.value
 				G.sfx.play("secret")
 				if p.what == "bottle": G.say("A message in a bottle: " + NOTES[randi() % NOTES.size()], 5)
-				G.popup(("Star fragment" if p.what == "star" else "Message in a bottle") + " · +" + G.RD + G.money(p.value))
+				if p.what == "parcel":
+					G.robot.AN.happy = 2
+					G.say("The parcel had %s%s inside%s" % [G.RD, G.money(p.value), (", and a note: \"Welcome to the beach. Drain it all! — the neighbours\"" if p.get("welcome", false) else ".")], 7)
+				else: G.popup(("Star fragment" if p.what == "star" else "Message in a bottle") + " · +" + G.RD + G.money(p.value))
 			p.node.queue_free()
 			pickups.remove_at(i)
 		i -= 1

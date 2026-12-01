@@ -11,17 +11,17 @@ Ideas Cody wants to come back to. Bring these up when he asks for suggestions.
 
 ## Director's brief: still to do
 
-Phases A (water ledger), B (the first fifteen minutes), the quick fixes and Phase C (campaign: chapters,
-hard-locked machines, lake regions, Field Notebook, zip lines, cliff slides, the Speed Boat) are in.
-Still to come:
+Phases A, B, C and D are in: the water ledger, the first fifteen minutes, the quick fixes, the
+campaign (chapters, hard-locked machines, lake regions, Field Notebook, zip lines, cliff slides,
+the Speed Boat) and encounter and reward direction (the encounter director, events as small
+activities, the reward tiers and banner queue, Reduced motion, the Workshop's recommended row and
+pinned purchases). Still to come:
 
-- **D. Encounters and reward rhythm**: one scheduler for events, drops, bubbles and visitors with
-  reachability checks and guaranteed opening beats; events as small activities; a five-tier reward
-  hierarchy with a notification queue; Workshop "recommended" row and pinned purchases.
 - **E. Save integrity and co-op readiness**: headless save tests (fresh, migrated, offline, maxed,
-  post-ending), the shutdown warning, one money gateway with stable reward IDs, shared vs personal
-  state. The boat is already built for passengers (riders keep a position in the boat's frame).
-- From the C review: a switchable opening balance profile, and the three fresh-save test routes.
+  post-ending, restored crates, resumed orders), the shutdown warning, one money gateway with
+  stable reward IDs, shared vs personal state. The boat is already built for passengers.
+- Left over from earlier phases: a switchable opening balance profile, and three fresh-save
+  playthrough routes (manual-first, explorer-first, machine-first) with no lucky bubbles.
 
 The brief says not to build new planets, prestige or networking, so the "New Game+ in space" idea
 below is parked.

@@ -26,7 +26,16 @@ var swoop_c := Vector3.ZERO
 var swoop_r := 10.0
 const SWOOP := 4.5
 ## a quick camera swoop around something new (the depot when it upgrades)
+## (never in the middle of a jump, a climb, a flight or a ride: it waits until you're on your feet,
+## and it's skipped entirely with Reduced motion on)
+var swoop_wait := 0.0
+var swoop_pend := []
 func swoop(center: Vector3, r: float) -> void:
+	if G.S.get("reduceMotion", false): return
+	if not (P.onG or P.swim) or P.climb or P.jetting or P.ride != null or P.slide or P.dive:
+		swoop_pend = [center, r]
+		swoop_wait = 6.0
+		return
 	swoop_t = SWOOP
 	swoop_c = center
 	swoop_r = r
@@ -555,6 +564,16 @@ func _process(delta: float) -> void:
 	_shots()
 
 func _camera(dt: float) -> void:
+	if swoop_wait > 0:
+		swoop_wait -= dt
+		if swoop_pend.size() and (P.onG or P.swim) and not P.climb and P.ride == null and not P.slide and not P.dive:
+			var sp: Array = swoop_pend
+			swoop_pend = []
+			swoop(sp[0], sp[1])
+	if G.S.get("reduceMotion", false):
+		G.cam_shake = 0.0
+		G.fov_kick = 0.0
+		G.ride_fov = 0.0
 	if G.finale and G.finale.cam_on:
 		var sh := Vector3((randf() - .5), (randf() - .5), 0) * G.cam_shake
 		G.cam_shake = maxf(0, G.cam_shake - dt)

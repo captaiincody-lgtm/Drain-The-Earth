@@ -39,7 +39,7 @@ static func update() -> void:
 			G.say("The shack is running! The Field Notebook on the left will point you at what to do next (N pins a different entry).", 8)
 			G.sfx.fanfare(false)
 		else:
-			G.popup("Work order done · +%s%s" % [G.RD, G.money(o.pay)])
+			G.main.ui.reward(2, "Work order done · +%s%s" % [G.RD, G.money(o.pay)])
 
 ## where the current order wants you to go (for the on-screen marker), or null
 static func marker(P) -> Variant:
@@ -71,18 +71,18 @@ static func suggestion() -> Dictionary:
 	# the next pump
 	if S.armMax + 1 < G.ARMS.size():
 		var r2: float = G.ARMS[S.armMax + 1].r
-		opts.append({"n": G.ARMS[S.armMax + 1].n, "c": float(G.ARMS[S.armMax + 1].c), "gain": hand_per_min(r2, cap) - hand_per_min(rate, cap),
+		opts.append({"n": G.ARMS[S.armMax + 1].n, "c": float(G.ARMS[S.armMax + 1].c), "buy": ["arm", S.armMax + 1], "who": "your water", "gain": hand_per_min(r2, cap) - hand_per_min(rate, cap),
 			"line": "Fills in %s → %s" % [_secs(cap / rate), _secs(cap / r2)]})
 	# the next impeller on this pump
 	var imp: int = G.parts_of("arm", S.arm).imp
 	if imp < 5:
 		var r3 := rate * 1.5
-		opts.append({"n": "Impeller %d on the %s" % [imp + 1, G.ARMS[S.arm].n], "c": G.part_cost("arm", S.arm, "imp", imp), "gain": hand_per_min(r3, cap) - hand_per_min(rate, cap),
+		opts.append({"n": "Impeller %d on the %s" % [imp + 1, G.ARMS[S.arm].n], "c": G.part_cost("arm", S.arm, "imp", imp), "buy": ["imp", S.arm], "who": "your water", "gain": hand_per_min(r3, cap) - hand_per_min(rate, cap),
 			"line": "Fills in %s → %s" % [_secs(cap / rate), _secs(cap / r3)]})
 	# the next tank
 	if S.tankMax + 1 < G.TANKS.size():
 		var c2: float = cap * G.TANKS[S.tankMax + 1].cap / maxf(G.TANKS[S.tank].cap, 1e-9)
-		opts.append({"n": G.TANKS[S.tankMax + 1].n, "c": float(G.TANKS[S.tankMax + 1].c), "gain": hand_per_min(rate, c2) - hand_per_min(rate, cap),
+		opts.append({"n": G.TANKS[S.tankMax + 1].n, "c": float(G.TANKS[S.tankMax + 1].c), "buy": ["tank", S.tankMax + 1], "who": "your water", "gain": hand_per_min(rate, c2) - hand_per_min(rate, cap),
 			"line": "Carries %s → %s a trip" % [G.vol(cap), G.vol(c2)]})
 	# one more of the newest machine (or the first)
 	var k := 0
@@ -91,7 +91,10 @@ static func suggestion() -> Dictionary:
 	if k + 1 < G.AUTO.size() and S.own[k] >= 10: k += 1
 	var n: int = S.own[k]
 	var add: float = G.AUTO[k].r * ((n + 1) * G.mult(n + 1) - n * G.mult(n))
-	opts.append({"n": G.AUTO[k].n + (" #%d" % (n + 1) if n else ""), "c": G.auto_cost(k), "gain": add * G.machine_mult() * 60,
+	if not Chapters.tier_open(k): k -= 1
+	n = S.own[k]
+	add = G.AUTO[k].r * ((n + 1) * G.mult(n + 1) - n * G.mult(n))
+	opts.append({"n": G.AUTO[k].n + (" #%d" % (n + 1) if n else ""), "c": G.auto_cost(k), "buy": ["auto", k], "who": "machines", "gain": add * G.machine_mult() * 60,
 		"line": "Machines %s → %s" % [lps(G.auto_rate()), lps(G.auto_rate() + add)]})
 	# best value: the most extra money per minute for each coin spent
 	var best: Dictionary = {}

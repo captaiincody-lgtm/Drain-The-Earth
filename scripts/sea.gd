@@ -391,7 +391,7 @@ func _open_chest(c: Dictionary, P: Player) -> void:
 	G.S.gems = int(G.S.gems) + gems
 	G.sfx.play("secret")
 	G.robot.AN.happy = 2
-	G.popup(("Sunken treasure!" if c.big else "Treasure chest!") + " +" + G.RD + G.money(v) + (" · +%d gem%s" % [gems, "" if gems == 1 else "s"] if gems else ""))
+	G.main.ui.reward(2 if c.big else 1, ("Sunken treasure!" if c.big else "Treasure chest!") + " +" + G.RD + G.money(v) + (" · +%d gem%s" % [gems, "" if gems == 1 else "s"] if gems else ""))
 	for q in 36: G.fx.emit(Vector3(c.x, c.y + .8, c.z), Vector3((randf() - .5) * 3, 3 + randf() * 4, (randf() - .5) * 3), 1.1, .2, Fx.GOLD, -8, 1.2)
 
 func _take_relic(r: Dictionary, P: Player) -> void:

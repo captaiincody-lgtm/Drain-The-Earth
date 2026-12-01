@@ -362,7 +362,7 @@ func _update_bubbles(dt: float, P: Player) -> void:
 		bubble_at -= dt
 		if bubble_at <= 0:
 			bubble_at = 1e9
-			if bubbles.size() < 3: _spawn_bubble(P)
+			if bubbles.size() < 3 and Director.bubble_ok(P): _spawn_bubble(P)
 		if bubble_t <= 0:
 			var win: float = G.BUBBLE_EVERY[S.luck]
 			bubble_t = win

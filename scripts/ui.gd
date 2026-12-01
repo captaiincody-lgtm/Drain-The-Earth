@@ -365,13 +365,68 @@ func _toggle_btn(text: String, cb: Callable) -> Button:
 func _style_toggle(b: Button, on: bool) -> void:
 	for c in ["font_color", "font_hover_color", "font_pressed_color"]: b.add_theme_color_override(c, Color("dff3ff") if on else Color("6f8a9e"))
 
+## the banner at the top: messages queue instead of trampling each other. A message stays up at
+## least 3 s (6 s for the important ones: chapters, tasks, regions, relics) before the next replaces it
+var toast_q: Array = []
+var toast_age := 0.0
+var toast_min := 3.0
+const IMPORTANT := ["Chapter", "Task done", "Region cleared", "Relic found", "Work order", "The shack is running", "The Earth is dry"]
 func say(t: String, secs := 6.0) -> void:
+	if toast_t > 0 and toast_l.text == t:
+		toast_t = maxf(toast_t, secs)
+		return
+	for q in toast_q:
+		if q[0] == t: return
+	if toast_t > 0 and toast_age < toast_min:
+		toast_q.append([t, secs])
+		if toast_q.size() > 4: toast_q.pop_front()
+		return
+	_show_toast(t, secs)
+
+func _show_toast(t: String, secs: float) -> void:
 	toast_l.text = t
 	toast_t = secs
+	toast_age = 0.0
+	toast_min = 3.0
+	for k in IMPORTANT:
+		if t.begins_with(k): toast_min = 6.0
 	var tw := create_tween()
 	tw.tween_property(toast, "modulate:a", 1.0, .35)
 
+## the reward hierarchy: how a payoff is presented depends on what it was
+##   1 small (a pour, a bubble, a chest): a compact popup
+##   2 meaningful (a purchase, a work order, a big chest): popup, a chime, a happy robot, sparkle
+##   3 project (a task, a cleared region): the banner with the reward and what's next, a fanfare,
+##     and a quiet spell so nothing else talks over it
+##   4 major (a chapter): the title card (chapters.gd), the big fanfare and a longer quiet spell
+func reward(tier: int, text: String, sub := "") -> void:
+	match tier:
+		1: pop(text)
+		2:
+			pop(text)
+			G.sfx.play("buy")
+			G.robot.AN.happy = 1.5
+			for q in 16: G.fx.emit(G.robot.global_position + Vector3(0, 1.8, 0), Vector3((randf() - .5) * 3, 2 + randf() * 2, (randf() - .5) * 3), .7, .14, Fx.GOLD, -6, 1)
+		3:
+			say(text + ("\n" + sub if sub != "" else ""), 7)
+			G.sfx.fanfare(false)
+			G.robot.AN.happy = 2.5
+			Director.quiet(20)
+		_:
+			say(text + ("\n" + sub if sub != "" else ""), 10)
+			G.sfx.fanfare(true)
+			Director.quiet(40)
+
+var _last_pop := ""
+var _last_pop_t := -9.0
 func pop(t: String) -> void:
+	if t == _last_pop and G.time - _last_pop_t < .8: return
+	_last_pop = t
+	_last_pop_t = G.time
+	while pops.get_child_count() >= 5: # never a wall of popups: the oldest goes
+		var old := pops.get_child(0)
+		pops.remove_child(old)
+		old.queue_free()
 	var l := lbl(t, 14, Color("9fe0ff"), F.inter700)
 	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, .8))
 	l.add_theme_constant_override("shadow_offset_y", 1)
@@ -451,6 +506,7 @@ func hud_update(P: Player, cam: Camera3D) -> void:
 	elif P.relax != null: msg = "Relaxing… E or move to get up"
 	elif G.finale.hint(P) != "": msg = G.finale.hint(P)
 	elif G.events.uncle_near(P): msg = "E: talk to " + G.events.visitor_name()
+	elif G.events.squad_near(P): msg = "E: join the Robot Squad"
 	elif P.onG and G.beach.near_chair(P) != null: msg = "E: kick back in the beach chair"
 	elif G.depot.near_radio(P): msg = "E: change the radio station · now: " + String(G.sfx.SONGS[S.song].n)
 	elif P.dump > 0: msg = "Pouring…"
@@ -672,6 +728,10 @@ func _place_mark(mark: Control, lab: Label, wp: Vector3, d: float, what: String,
 	mark.position = Vector2((x + 1) / 2 * vp.x, (1 - y) / 2 * vp.y) - mark.size / 2
 
 func tick(dt: float, uw_on: bool, depth_below: float) -> void:
+	toast_age += dt
+	if not toast_q.is_empty() and (toast_t <= 0 or toast_age >= toast_min):
+		var q: Array = toast_q.pop_front()
+		_show_toast(q[0], q[1])
 	if toast_t > 0:
 		toast_t -= dt
 		if toast_t <= 0:
@@ -982,6 +1042,7 @@ func render_menu() -> void:
 		_pause_body(body)
 		update_menu()
 		return
+	if S.tab not in ["map", "look", "settings"]: _recommended(body)
 	match S.tab:
 		"tools": body.add_child(_tab_tools())
 		"upgrades": body.add_child(_tab_upgrades())
@@ -995,6 +1056,94 @@ func render_menu() -> void:
 		"look": _tab_look(body)
 		"settings": _tab_settings(body)
 	update_menu()
+
+# ---------------------------------------------------------------- what's worth buying (top of the Workshop)
+## up to three picks: one for your productivity (or the machines), one for getting around, one for
+## exploring; each says exactly what it changes, and can be pinned (the HUD tracks your savings)
+func _rec_items() -> Array:
+	var S: Dictionary = G.S
+	var out: Array = []
+	var s := Orders.suggestion()
+	if not s.is_empty():
+		var b: Array = s.buy
+		out.append({"cat": "Productivity · " + String(s.who), "n": String(s.n), "c": float(s.c), "gems": false, "line": String(s.line), "do": func(): _rec_buy(b, float(s.c))})
+	# getting around: the Heli-brella first, then the cheapest movement upgrade
+	var mv = null
+	if not S.jet: mv = {"cat": "Getting around · you", "n": "Heli-brella", "c": G.JETPACK_COST, "gems": false, "line": "Jump, then hold V to fly", "do": func(): _buy_jet()}
+	else:
+		var best = null
+		for u in G.ROBOT_UP + G.JET_UP:
+			var n: int = S[u.k]
+			if n >= u.max: continue
+			var c: float = u.cost.call(n)
+			if best == null or c < best[1]: best = [u, c]
+		if best != null:
+			var u: Dictionary = best[0]
+			var n: int = S[u.k]
+			var k: String = u.k
+			var c: float = best[1]
+			mv = {"cat": "Getting around · you", "n": String(u.n), "c": c, "gems": false, "line": ("%s » %s" % [u.eff.call(n), u.eff.call(n + 1)]) if u.has("eff") else String(u.d), "do": func(): _buy_up(k, c)}
+	if mv: out.append(mv)
+	# exploring: the cheapest Explorer gear, paid in gems
+	var ex = null
+	for u in G.EXPLORE_UP:
+		var n: int = S[u.k]
+		if n >= u.max: continue
+		var c: int = int(u.cost[n])
+		if ex == null or c < ex.c:
+			var k: String = u.k
+			var cc := c
+			ex = {"cat": "Exploring · gems", "n": String(u.n), "c": c, "gems": true, "line": "%s » %s" % [u.eff.call(n), u.eff.call(n + 1)], "do": func():
+				if S.gems < cc: return
+				S.gems -= cc
+				S[k] += 1
+				_done_buy()}
+	if ex: out.append(ex)
+	return out
+
+func _rec_buy(b: Array, cost: float) -> void:
+	match String(b[0]):
+		"arm": _buy_line("arm", int(b[1]), cost)
+		"tank": _buy_line("tank", int(b[1]), cost)
+		"imp": _buy_part("arm", int(b[1]), "imp", cost)
+		"auto": _buy_auto(int(b[1]), cost)
+
+func _recommended(body: VBoxContainer) -> void:
+	var items := _rec_items()
+	if items.is_empty(): return
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	var pin: Dictionary = G.S.get("pinBuy", {})
+	for it in items:
+		var p := card_panel(Color(1, .82, .24, .08), 12, Vector4(12, 8, 12, 10))
+		p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 3)
+		p.add_child(v)
+		v.add_child(lbl(String(it.cat).to_upper(), 10, Color("ffd23c"), F.inter700))
+		v.add_child(lbl(String(it.n), 15, Color.WHITE, F.baloo800, true))
+		var ln := lbl(String(it.line), 12, Color("7fd8ff"), F.inter600, true)
+		ln.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		v.add_child(ln)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 6)
+		var price := ("%d gem%s" % [int(it.c), "" if int(it.c) == 1 else "s"]) if it.gems else G.RD + G.money(it.c)
+		var b := btn(price, "gold", it.do)
+		b.set_meta("gems" if it.gems else "cost", it.c)
+		buy_buttons.append(b)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(b)
+		var pinned: bool = String(pin.get("n", "")) == String(it.n)
+		var nm: String = it.n
+		var cost: float = it.c
+		var gems: bool = it.gems
+		h.add_child(btn("Pinned" if pinned else "Pin", "ghost", func():
+			G.S.pinBuy = {} if pinned else {"n": nm, "c": cost, "gems": gems}
+			G.sfx.play("click")
+			render_menu()))
+		v.add_child(h)
+		row.add_child(p)
+	body.add_child(row)
 
 func _tab_tools() -> Control:
 	var S: Dictionary = G.S
@@ -1426,6 +1575,7 @@ func _tab_settings(body: VBoxContainer) -> void:
 	left.add_child(h3("Camera & graphics"))
 	left.add_child(_check("Camera turns to follow you", S.autoCam, func(on): S.autoCam = on; G.main.save()))
 	left.add_child(_check("Show the project card (work orders, what to buy next)", S.get("showProject", true), func(on): S.showProject = on; G.main.save()))
+	left.add_child(_check("Reduced motion (no camera shake, swoops or speed zoom)", S.get("reduceMotion", false), func(on): S.reduceMotion = on; G.main.save()))
 	left.add_child(_check("Shadows (turn off if it stutters)", S.shadows, func(on): S.shadows = on; G.world.set_shadows(on); G.main.save()))
 	left.add_child(h3("Save"))
 	left.add_child(lbl("Progress saves automatically. Machines keep working for up to 2 hours while you're away.", 13, Color("bcd6ea"), F.inter400, true))
@@ -1494,6 +1644,13 @@ func update_menu() -> void:
 
 # ---------------------------------------------------------------- purchases
 func _done_buy() -> void:
+	var pb: Dictionary = G.S.get("pinBuy", {})
+	if not pb.is_empty(): # bought the thing you were saving for? unpin it
+		var still := false
+		for it in _rec_items():
+			if String(it.n) == String(pb.n) and is_equal_approx(float(it.c), float(pb.c)): still = true
+		if not still:
+			G.S.pinBuy = {}
 	G.sfx.play("buy")
 	G.robot.AN.happy = 1.2
 	G.main.save()

@@ -149,8 +149,8 @@ static func update(dt: float) -> void:
 			var cash := Notebook.task_reward()
 			S.coins += cash
 			S.gems = int(S.gems) + 1
-			G.sfx.play("level")
-			G.popup("Task done: %s · +%s%s · +1 gem" % [t.t, G.RD, G.money(cash)])
+			var nt := next_task()
+			G.main.ui.reward(3, "Task done: %s · +%s%s · +1 gem" % [t.t, G.RD, G.money(cash)], ("Next: " + String(nt.t)) if not nt.is_empty() else "That's every task: the chapter is complete!")
 	if all_done: _commission(done())
 
 static func _title_card(i: int) -> void:
@@ -163,6 +163,7 @@ static func _commission(i: int) -> void:
 	var S: Dictionary = G.S
 	var c: Dictionary = LIST[i]
 	S.chDone = i + 1
+	Director.quiet(40)
 	G.sfx.fanfare(true)
 	if G.depot and G.player and (G.player.onG or G.player.swim): # never mid-jump
 		var dp: Vector2 = G.depot.dump_point()

@@ -131,8 +131,9 @@ static func _cleared(k: String, r: Dictionary) -> void:
 	G.S.coins += cash
 	G.S.gems = int(G.S.gems) + gems
 	G.S.regionsCleared = int(G.S.get("regionsCleared", 0)) + 1
-	G.sfx.fanfare(false)
-	G.say("Region cleared: %s! +%s%s · +%d gem%s" % [r.n, G.RD, G.money(cash), gems, "" if gems == 1 else "s"], 6)
+	var nxt := nearest(G.player, false)
+	var lead: String = ("Next nearest: %s" % all()[nxt].n) if nxt != "" else "That was the last open region."
+	G.main.ui.reward(3, "Region cleared: %s! +%s%s · +%d gem%s" % [r.n, G.RD, G.money(cash), gems, "" if gems == 1 else "s"], lead)
 
 # ---------------------------------------------------------------- queries for the HUD, map and notebook
 static func counts() -> Dictionary:
