@@ -124,7 +124,10 @@ func pump_action() -> void:
 func start_dump(auto: bool) -> void:
 	if dump > 0 or G.S.carry <= 0: return
 	dump = .35 if auto else G.pour_time()
-	G.sfx.play("pour")
+	# the depot sings louder and brighter the fuller it gets
+	var si := G.stage_idx()
+	var fill := clampf(G.S.D / G.STAGES[si][0], 0, 1)
+	G.sfx.play_at("pour", .85 + .35 * fill, 1.0 + .3 * fill)
 
 func finish_dump() -> void:
 	var c: float = G.S.carry
@@ -132,7 +135,9 @@ func finish_dump() -> void:
 	G.S.carry = 0.0
 	G.credit(c)
 	AN().happy = 1.4
-	G.sfx.play("coin")
+	G.sfx.coin()
+	var fill := clampf(G.S.D / G.STAGES[G.stage_idx()][0], 0, 1)
+	G.sfx.play_at("blip", .5 + .4 * fill, 1.0 + fill) # a rising chime as it fills
 	G.fun.on_pour()
 	G.popup("+" + G.vol(c) + " · +" + G.RD + G.money(c * G.coin_mult()))
 

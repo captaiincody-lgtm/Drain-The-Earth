@@ -306,6 +306,22 @@ func _r_sfx(name: String, v: int) -> Buf:
 			b = Buf.new(1.4)
 			for i in 8: osc(b, "triangle", mtof([60, 64, 67, 72, 76, 79, 84, 88][i]), i * .07, .45, .1, .003)
 			noise_hit(b, noise, 0, .8, .08, "highpass", 6000, 1, 0, 0)
+		"gull": # a seagull: a nasal, falling cry, twice
+			b = Buf.new(.9)
+			for k in 2:
+				var t0 := k * .32
+				osc(b, "square", 1500 + v * 120, t0, .22, .05, .01, 900)
+				osc(b, "triangle", 1520 + v * 120, t0, .22, .12, .01, 880)
+			_filt(b, "bandpass", 1600, 1.2)
+			for i in b.d.size(): b.d[i] *= 2.2
+		"whale": # a whale, far off: a long moaning glide with a hollow overtone
+			b = Buf.new(3.2)
+			osc(b, "sine", 180 + v * 30, 0, 2.8, .35, .6, 120 + v * 20)
+			osc(b, "sine", 360 + v * 60, .2, 2.4, .12, .6, 260)
+			osc(b, "sine", 540 + v * 40, .5, 1.6, .05, .4, 700)
+		"pop": b = Buf.new(.25); osc(b, "sine", 600 + v * 80, 0, .2, .2, .002, 200); noise_hit(b, noise, 0, .05, .2, "highpass", 3000, .7)
+		"whoosh": b = Buf.new(.7); noise_hit(b, noise, 0, .6, .3, "bandpass", 800, 1.2, 2500)
+		"boom": b = Buf.new(1.2); noise_hit(b, noise, 0, 1.0, .5, "lowpass", 900, .7, -600); osc(b, "sine", 90, 0, .6, .4, .003, 40)
 		"creak":
 			# a metal hull groaning: a slow, wavering low tone through a resonant filter, plus a few ticks
 			b = Buf.new(1.6)
@@ -393,7 +409,7 @@ func _cached(key: String, fn: Callable) -> AudioStreamWAV:
 	if w == null: _queue(key, fn)
 	return w
 
-func _play(w: AudioStreamWAV, gain: float, bus: String) -> void:
+func _play(w: AudioStreamWAV, gain: float, bus: String, pitch := 1.0) -> void:
 	if w == null or gain <= 0: return
 	var p: AudioStreamPlayer
 	if bus == "SFX":
@@ -403,11 +419,12 @@ func _play(w: AudioStreamWAV, gain: float, bus: String) -> void:
 	p.bus = bus
 	p.stream = w
 	p.volume_db = linear_to_db(gain)
+	p.pitch_scale = pitch
 	p.play()
 
-const SFX_VARIANTS := {"pinch": 3, "squish": 3, "creak": 3, "thunder": 2, "scoop": 6, "jet": 3, "slide": 3, "jump": 2, "pour": 2, "blip": 6, "quack": 3}
+const SFX_VARIANTS := {"gull": 3, "whale": 3, "pop": 3, "pinch": 3, "squish": 3, "creak": 3, "thunder": 2, "scoop": 6, "jet": 3, "slide": 3, "jump": 2, "pour": 2, "blip": 6, "quack": 3}
 func _prewarm_sfx() -> void:
-	for n in ["pour", "coin", "jump", "flip", "dive", "slide", "boing", "secret", "buy", "level", "trapped", "click", "grab", "jet", "crouch", "pump", "scoop", "blip", "quack", "bubble", "frenzy", "thunder", "creak", "pinch", "squish"]:
+	for n in ["pour", "coin", "jump", "flip", "dive", "slide", "boing", "secret", "buy", "level", "trapped", "click", "grab", "jet", "crouch", "pump", "scoop", "blip", "quack", "bubble", "frenzy", "thunder", "creak", "pinch", "squish", "gull", "whale", "pop", "whoosh", "boom"]:
 		for v in SFX_VARIANTS.get(n, 1):
 			var nn: String = n
 			var vv: int = v
@@ -434,6 +451,35 @@ func play(name: String) -> void:
 	var nn := name
 	_play(_cached(key, func(): return _r_sfx(nn, v)), 1.0, "SFX")
 	_kick_worker()
+
+## a one-shot at a given loudness and pitch (coins climb a scale; the depot brightens as it fills)
+func play_at(name: String, gain := 1.0, pitch := 1.0) -> void:
+	if not active or not G.S.sfx: return
+	var v = randi() % SFX_VARIANTS.get(name, 1)
+	var key := name + "#" + str(v)
+	var nn := name
+	_play(_cached(key, func(): return _r_sfx(nn, v)), gain, "SFX", pitch)
+	_kick_worker()
+
+## coins picked up in quick succession climb a major scale
+var coin_step := 0
+var coin_t := 0.0
+const SCALE := [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23, 24]
+func coin() -> void:
+	coin_step = coin_step + 1 if clock - coin_t < .9 else 0
+	coin_t = clock
+	play_at("coin", .9, pow(2, SCALE[mini(coin_step, SCALE.size() - 1)] / 12.0))
+
+## a short fanfare on the music bus (depot upgrades, relics)
+func fanfare(big := false) -> void:
+	if not active or not G.S.music: return
+	var ms := [72, 76, 79, 84] if not big else [67, 72, 76, 79, 84, 88]
+	for i in ms.size():
+		var m: int = ms[i]
+		get_tree().create_timer(i * .09).timeout.connect(func(): _play(_note_cached("bell", m), .9, "MusicVerb"))
+	get_tree().create_timer(ms.size() * .09 + .05).timeout.connect(func():
+		_play(_note_cached("marimba", ms[0] - 12), .8, "MusicVerb")
+		_play(_note_cached("marimba", ms[2] - 12), .7, "MusicVerb"))
 
 func step(kind: String, side: int) -> void: play("step_%s_%d" % [kind, 1 if side > 0 else -1])
 func splash(v: float) -> void: play("splash_" + str(clampi(int(v * 4), 0, 3)))
@@ -601,6 +647,9 @@ func _step_music(t_off: float) -> void:
 	var bi := bar % nb
 	var ch := chord_notes(song, song.ch[bi])
 	if not (S.music and S.vol.music > .01): return
+	# an extra shaker layer while you're sprinting, sliding or diving (fades in and out)
+	if energy > .3 and st % 2 == 1: _noise(.03, .045 * energy * (1 - .6 * G.night), "highpass", 9000)
+	if energy > .6 and (st == 4 or st == 12): _tone("sine", 160, .12, .12 * energy, .002, 90)
 	if st == 0: mel_plan = plan_bar(song, bi, cycle % 3) if bar >= 2 else {}
 	match song.bass:
 		"island":
@@ -652,8 +701,20 @@ func _step_music(t_off: float) -> void:
 		if st == 0 and bar % 2 == 0: _tone("sine", 1320, 1.8, .07, .002, 0, "MusicVerb")
 	if mel_plan.has(st): _lead(song, mel_plan[st])
 
+var energy := 0.0   # 0..1: how fast and exciting your movement is right now
+var mood_gain := 1.0
 func _process(dt: float) -> void:
 	clock += dt
+	var P = G.player
+	if P:
+		var hs := Vector2(P.vx, P.vz).length()
+		var e := clampf((hs / maxf(G.base_speed(), 1) - .9) * 2.5, 0, 1) if (P.slide or P.dive or hs > G.base_speed() * 1.1) else 0.0
+		energy = G.damp(energy, e, 2.0 if e > energy else .7, dt)
+	# at night the music settles down: quieter, and the underwater-style low-pass softens it a touch
+	var mg := 1.0 - .35 * G.night
+	if absf(mg - mood_gain) > .005:
+		mood_gain = G.damp(mood_gain, mg, 1.0, dt)
+		if not G.S.is_empty() and G.S.music: AudioServer.set_bus_volume_db(bus_music, linear_to_db(maxf(.0001, G.S.vol.music * .55 * mood_gain)))
 	if G.S.is_empty(): return
 	var guard := 0
 	while next_t <= clock and guard < 8:
@@ -698,6 +759,11 @@ func set_loop(name: String, gain: float) -> void:
 	elif pl.playing: pl.stop()
 
 func _r_loop(name: String) -> Buf:
+	match name:
+		"surf": return _loop_surf()
+		"wind": return _loop_wind()
+		"crickets": return _loop_crickets()
+		"fire": return _loop_fire()
 	var b := Buf.new(3.0)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 99
@@ -718,6 +784,94 @@ func _r_loop(name: String) -> Buf:
 		var t := float(i) / n
 		b.d[i] = b.d[i] * t + b.d[b.d.size() - n + i] * (1 - t)
 	b.d.resize(b.d.size() - n)
+	return b
+
+## filtered noise of a given length, made seamless by crossfading its end into its start
+func _noise_buf(secs: float, seed: int) -> Buf:
+	var b := Buf.new(secs + .3)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	for i in b.d.size(): b.d[i] = rng.randf() * 2 - 1
+	return b
+static func _filt(b: Buf, type: String, f: float, q: float) -> void:
+	var co := _bq(type, f, q)
+	var x1 := 0.0; var x2 := 0.0; var y1 := 0.0; var y2 := 0.0
+	for i in b.d.size():
+		var x := b.d[i]
+		var y: float = co[0] * x + co[1] * x1 + co[2] * x2 - co[3] * y1 - co[4] * y2
+		x2 = x1; x1 = x; y2 = y1; y1 = y
+		b.d[i] = y
+static func _seam(b: Buf) -> void:
+	var n := int(.3 * SR)
+	var L := b.d.size() - n
+	for i in n:
+		var t := float(i) / n
+		b.d[i] = b.d[i] * t + b.d[L + i] * (1 - t)
+	b.d.resize(L)
+
+## the surf: low rumbling noise that swells and crashes every few seconds, with a hiss as it washes up
+func _loop_surf() -> Buf:
+	var L := 12.0
+	var b := _noise_buf(L, 31)
+	var hi := _noise_buf(L, 32)
+	_filt(b, "lowpass", 380, .7)
+	_filt(hi, "bandpass", 2600, .6)
+	for i in b.d.size():
+		var t := fmod(float(i) / SR, L)
+		# three waves per loop, at uneven spacing
+		var w := 0.0
+		for c in [[0.6, 1.0], [4.7, .8], [8.4, .9]]:
+			var dtc: float = t - c[0]
+			if dtc < 0: dtc += L
+			w += c[1] * (minf(1, dtc / .6) * exp(-dtc / 1.8))
+		var wash := 0.0
+		for c in [[1.4, 1.0], [5.5, .8], [9.2, .9]]:
+			var dtc: float = t - c[0]
+			if dtc < 0: dtc += L
+			wash += c[1] * minf(1, dtc / .4) * exp(-dtc / 1.3)
+		b.d[i] = b.d[i] * (.35 + .9 * w) * .9 + hi.d[i] * wash * .12
+	_seam(b)
+	return b
+
+## wind: a breathy band of noise that gusts slowly
+func _loop_wind() -> Buf:
+	var L := 10.0
+	var b := _noise_buf(L, 41)
+	_filt(b, "bandpass", 500, .5)
+	var b2 := _noise_buf(L, 42)
+	_filt(b2, "bandpass", 1400, 3.0)
+	for i in b.d.size():
+		var t := float(i) / SR
+		var g := .55 + .3 * sin(t / L * TAU) + .15 * sin(t / L * TAU * 3 + 1)
+		b.d[i] = b.d[i] * g * .9 + b2.d[i] * maxf(0, g - .6) * .25
+	_seam(b)
+	return b
+
+## crickets: little trilled chirps at a few pitches
+func _loop_crickets() -> Buf:
+	var L := 6.0
+	var b := Buf.new(L + .3)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 51
+	for k in 3:
+		var f := 4200.0 + k * 450
+		var t := rng.randf() * .5
+		while t < L:
+			for p in 3: osc(b, "sine", f, t + p * .045, .03, .06, .003)
+			t += .45 + rng.randf() * .5 + k * .1
+	_seam(b)
+	return b
+
+## a crackling fire: low roar, and pops
+func _loop_fire() -> Buf:
+	var L := 5.0
+	var b := _noise_buf(L, 61)
+	_filt(b, "lowpass", 600, .7)
+	for i in b.d.size(): b.d[i] *= .4
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 62
+	for k in 70: noise_hit(b, noise, rng.randf() * L, .02 + rng.randf() * .03, .25 + rng.randf() * .4, "bandpass", 1500 + rng.randf() * 3000, 1.5, 0, rng.randi() % 10000)
+	_seam(b)
 	return b
 
 func set_underwater(uw: bool, dt: float) -> void:

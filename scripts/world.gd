@@ -339,7 +339,9 @@ func update_sky(dt: float) -> void:
 	var S: Dictionary = G.S
 	var tod: float = S.get("tod", .32)
 	var nightish := tod < .22 or tod > .78
-	tod = fmod(tod + dt / DAY_LEN * (1.8 if nightish else 1.0), 1.0)
+	var nt := tod + dt / DAY_LEN * (1.8 if nightish else 1.0)
+	if nt >= 1.0: S.day = int(S.get("day", 0)) + 1
+	tod = fmod(nt, 1.0)
 	S.tod = tod
 	# the sun swings in an arc from east to west, tilted to the south
 	var a := (tod - .25) * TAU
@@ -406,7 +408,9 @@ func set_view(uw: bool, depth_below: float, cam_y: float) -> void:
 		var dd := clampf(-cam_y / 3000, 0, 1)
 		env.fog_light_color = SKY_TOP_DAY.lerp(Color("f2b48e"), dk * .45).lerp(Color("141b33"), nt).lerp(DEEP_AIR, dd)
 		env.fog_depth_begin = lerpf(300, 150, dd)
-		env.fog_depth_end = lerpf(lerpf(6000, 3200, nt), 2200, dd)
+		env.fog_depth_end = lerpf(lerpf(lerpf(6000, 3200, nt), 2200, dd), 380, G.mist)
+		env.fog_depth_begin = lerpf(env.fog_depth_begin, 15, G.mist)
+		env.fog_light_color = env.fog_light_color.lerp(Color(.93, .9, .94), G.mist * .8)
 		sky_mat.set_shader_parameter("dark", dd * .55)
 	# rainstorms darken the day; lightning flashes it
 	var storm: float = G.events.storm if G.events else 0.0

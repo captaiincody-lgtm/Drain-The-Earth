@@ -21,6 +21,15 @@ var dist := 12.0
 var cam_dist := 12.0
 var first_person := false
 var look_ahead := Vector2.ZERO
+var swoop_t := 0.0
+var swoop_c := Vector3.ZERO
+var swoop_r := 10.0
+const SWOOP := 4.5
+## a quick camera swoop around something new (the depot when it upgrades)
+func swoop(center: Vector3, r: float) -> void:
+	swoop_t = SWOOP
+	swoop_c = center
+	swoop_r = r
 var cam_roll := 0.0
 var prev_face := 0.0
 var dragging := false
@@ -83,6 +92,7 @@ func _ready() -> void:
 	add_child(events)
 	add_child(Beach.new())
 	add_child(Sea.new())
+	add_child(WorldLife.new())
 	cam = Camera3D.new()
 	cam.fov = 55
 	cam.near = .5
@@ -545,6 +555,17 @@ func _camera(dt: float) -> void:
 	# the view always points along the camera angles (so with the camera pressed against the ground,
 	# you can still tilt it all the way back and look straight up at the sky)
 	cam.look_at_from_position(cp, cp - back, Vector3.UP)
+	if swoop_t > 0 and not first_person:
+		swoop_t = maxf(0, swoop_t - dt)
+		var el := SWOOP - swoop_t
+		var k := G.smooth(minf(1, minf(el, swoop_t) / .9))
+		var ang := yaw + el / SWOOP * 1.9
+		var rad := maxf(swoop_r * 2.4, 20.0)
+		var op := swoop_c + Vector3(sin(ang) * rad, rad * .45 + 4, cos(ang) * rad)
+		var at := swoop_c + Vector3(0, swoop_r * .3, 0)
+		var pos := cp.lerp(op, k)
+		var tgt := (cp - back).lerp(at, k)
+		cam.look_at_from_position(pos, tgt, Vector3.UP)
 	# lean into turns a touch: the camera rolls with how fast he's turning at speed
 	var dface := atan2(sin(P.face - prev_face), cos(P.face - prev_face))
 	prev_face = P.face

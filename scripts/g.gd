@@ -871,6 +871,10 @@ var life = null    # Life
 var cam_shake := 0.0
 var fov_kick := 0.0 # a short widening of the view (dives, fast slides)
 var beach: Node3D
+var world_life: Node3D # crabs, gulls, ambience, wind, fireworks, weather moods
+var wind_dir := Vector3(.9, 0, .43).normalized()
+var rainbow := 0.0
+var mist := 0.0
 var col_deck := {} # the boardwalk's rails, posts, planters and benches (rebuilt as it upgrades)
 var boardwalk: MultiMeshInstance3D # the planks from the shack to the depot
 var sea_extras: Node3D

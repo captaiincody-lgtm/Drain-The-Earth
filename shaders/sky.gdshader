@@ -14,6 +14,8 @@ uniform float star_rot = 0.0; // the sky turns through the night
 uniform vec3 shoot_a = vec3(0.0, 1.0, 0.0);
 uniform vec3 shoot_b = vec3(0.0, 1.0, 0.0);
 uniform float shoot_t = -1.0;
+uniform float pink = 0.0;     // tonight's sunset is pink and purple
+uniform float rainbow = 0.0;  // after the rain
 
 float h31(vec3 p) {
 	p = fract(p * vec3(0.1031, 0.1030, 0.0973));
@@ -80,9 +82,10 @@ void sky() {
 	// warm horizon at sunrise and sunset, strongest toward the sun's side
 	float az = pow(max(dot(normalize(vec3(v.x, 0.0, v.z) + 1e-4), normalize(vec3(sd.x, 0.0, sd.z) + 1e-4)), 0.0), 2.0);
 	vec3 warm = mix(vec3(0.98, 0.55, 0.38), vec3(1.0, 0.78, 0.45), az);
+	warm = mix(warm, mix(vec3(0.92, 0.42, 0.62), vec3(1.0, 0.62, 0.7), az), pink);
 	float band = exp(-max(y, 0.0) * 5.0);
 	day = mix(day, mix(vec3(0.42, 0.45, 0.7), warm, 0.35 + 0.65 * az), dusk * band * 0.9);
-	day = mix(day, day * vec3(0.85, 0.75, 0.85), dusk * (1.0 - band) * 0.5);
+	day = mix(day, day * mix(vec3(0.85, 0.75, 0.85), vec3(0.75, 0.55, 0.95), pink), dusk * (1.0 - band) * mix(0.5, 0.8, pink));
 
 	// ---- night
 	vec3 nzen = vec3(0.012, 0.018, 0.05);
@@ -205,6 +208,19 @@ void sky() {
 			float fade = smoothstep(0.0, 0.18, y);
 			col = mix(col, cc, c * fade * 0.92);
 		}
+	}
+	// a double rainbow, opposite the sun: the main bow at 42 degrees, a fainter reversed one at 51
+	if (rainbow > 0.01 && y > -0.02 && !AT_CUBEMAP_PASS) {
+		float ang = degrees(acos(clamp(dot(v, -sd), -1.0, 1.0)));
+		float t1 = (ang - 40.0) / 2.4;
+		float t2 = (ang - 50.2) / 3.2;
+		vec3 c1 = clamp(abs(fract((1.0 - t1) * 0.78 + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+		vec3 c2 = clamp(abs(fract(t2 * 0.78 + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+		float b1 = smoothstep(0.0, 0.15, t1) * smoothstep(1.0, 0.85, t1);
+		float b2 = smoothstep(0.0, 0.15, t2) * smoothstep(1.0, 0.85, t2);
+		float fade = smoothstep(-0.02, 0.15, y) * (1.0 - smoothstep(0.55, 0.85, y)) * sunUp;
+		col = mix(col, col * 0.88, step(42.4, ang) * step(ang, 50.2) * 0.5 * rainbow * fade); // the darker band between
+		col += (c1 * b1 * 0.32 + c2 * b2 * 0.14) * rainbow * fade;
 	}
 	// storms grey everything out
 	col = mix(col, mix(vec3(0.42, 0.46, 0.52), vec3(0.04, 0.05, 0.07), night), storm * 0.55 * (1.0 - smoothstep(0.0, 0.5, y) * 0.3));

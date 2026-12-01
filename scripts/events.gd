@@ -164,6 +164,7 @@ func start(k := "") -> void:
 			G.say("Bottles are washing up on the beach! There are messages inside.", 6)
 
 func end() -> void:
+	if kind == "rain" and G.night < .5: G.rainbow = 1.0 # the sun comes out: a double rainbow
 	if data.has("node") and is_instance_valid(data.node): data.node.queue_free()
 	for r in data.get("bots", []):
 		if is_instance_valid(r.g): r.g.queue_free()
@@ -351,7 +352,7 @@ func _squad(dt: float, P) -> void:
 				if r.t > 1.0:
 					G.credit(r.carry)
 					G.popup("+" + G.vol(r.carry) + " from the Robot Squad")
-					G.sfx.play("coin")
+					G.sfx.coin()
 					r.phase = "wave"; r.t = 0
 			"wave":
 				var to_p := Vector2(P.x - r.pos.x, P.z - r.pos.y)

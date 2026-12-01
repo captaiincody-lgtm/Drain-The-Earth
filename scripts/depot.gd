@@ -164,7 +164,10 @@ func set_stage(i: int, anim: bool) -> void:
 	g.scale = Vector3.ONE * (.01 if anim else 1.0)
 	if anim:
 		G.sfx.play("level")
+		G.sfx.fanfare(true)
 		G.say("Depot upgraded: %s!" % G.STAGES[i][1], 5)
+		if G.world_life: G.world_life.fireworks(g.global_position + Vector3(0, 6, 0), 10 if G.night > .4 else 5)
+		if G.main: G.main.swoop(g.global_position, float(d.r))
 		var c := g.position
 		for q in 120: G.fx.emit(Vector3(c.x + (randf() - .5) * 4, c.y + 2 + randf() * 3, c.z - 3 + (randf() - .5) * 4), Vector3((randf() - .5) * 10, 8 + randf() * 10, (randf() - .5) * 10), 2.2, .35, Fx.CONF[randi() % 5], -14, .6)
 

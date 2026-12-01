@@ -302,6 +302,7 @@ func _take_relic(r: Dictionary, P: Player) -> void:
 	G.S.relics.append(int(r.id))
 	var R: Dictionary = G.RELICS[int(r.id)]
 	G.sfx.play("level")
+	G.sfx.fanfare(false)
 	G.robot.AN.happy = 3
 	G.say("Relic found: %s! %s, for good." % [R.n, R.d], 7)
 	G.popup(R.n + " · " + R.d)
@@ -507,7 +508,7 @@ func _update_pearls(P: Player) -> void:
 		if Vector3(P.x - p.x, P.y + .6 - p.y, P.z - p.z).length() < 1.5:
 			G.S.pearls.append(pearls[i].id)
 			G.S.gems = int(G.S.gems) + 1
-			G.sfx.play("coin")
+			G.sfx.coin()
 			G.popup("A pearl! +1 gem")
 			for q in 16: G.fx.emit(p, Vector3((randf() - .5) * 2, 1.5 + randf() * 2, (randf() - .5) * 2), .8, .12, [1, .9, .95], -4, 1)
 			pearls.remove_at(i)
