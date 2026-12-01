@@ -37,8 +37,8 @@ var first_wreck = null
 var starter_chest = null
 var lookout := Vector3.INF
 func _shore_point(x: float, depth: float) -> Vector3:
-	var z := G.HALF - 40
-	while z > G.HALF - 900:
+	var z := G.EZ(40)
+	while z > G.EZ(900):
 		if G.ground_at(x, z) < -depth: return Vector3(x, G.ground_at(x, z), z)
 		z -= 2.0
 	return Vector3.INF

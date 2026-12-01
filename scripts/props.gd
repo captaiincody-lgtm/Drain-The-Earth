@@ -180,7 +180,7 @@ func _chunk(X: int, Z: int, ki: int) -> Array:
 		var z := (Z + R.next()) * CH
 		var r1 := R.next()
 		R.next() # r2 (unused, kept so the sequence matches)
-		if absf(x) > G.HALF - 4 or absf(z) > G.HALF - 4: continue
+		# (no edge check: the world loops, so chunks past the edge show the other side's ground)
 		var gy := G.prop_y(x, z)
 		var d := -gy
 		if not pick(ki, d, x, z, R): continue

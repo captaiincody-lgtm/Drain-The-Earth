@@ -125,8 +125,20 @@ func _build_ship() -> void:
 	for c in ship.find_children("*", "MeshInstance3D", true, false): (c as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 # ---------------------------------------------------------------- where it lands
-## a spot on the beach, or in the water within 50 m of the beach, near you
+## where a drop lands: on the island near the depot when you're home; otherwise a beach (or the
+## water just off it) near you
 func _landing_spot(P) -> Vector3:
+	# at home (anywhere on or around the island): on the island, a short walk from the depot
+	var dp: Vector2 = G.depot.dump_point()
+	if Vector2(G.wrap_d(P.x - dp.x), G.wrap_d(P.z - dp.y)).length() < 450:
+		for tries in 80:
+			var a := randf() * TAU
+			var r := 18 + randf() * 40
+			var x := dp.x + cos(a) * r
+			var z := dp.y + sin(a) * r
+			if G.ground_at(x, z) < .6 or G.slope_at(x, z) > .5 or G.surface_at(x, z).size(): continue
+			if not G.cols_at(x, z).filter(func(c): return G.col_dist(c, x, z) < 2.5).is_empty(): continue
+			return Vector3(x, 0, z)
 	var ci := clampi(roundi((P.x + G.HALF) / G.CELL), 0, G.GN - 1)
 	var cj := clampi(roundi((P.z + G.HALF) / G.CELL), 0, G.GN - 1)
 	var shore: Array = []

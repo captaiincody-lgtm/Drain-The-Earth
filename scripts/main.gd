@@ -231,8 +231,8 @@ func _boot() -> void:
 	var saved := G.load_game()
 	if saved:
 		depot.reset_secrets()
-		P.x = clampf(G.S.x, -G.HALF + 2, G.HALF - 2)
-		P.z = clampf(G.S.z, -G.HALF + 2, G.HALF - 2)
+		P.x = G.wrap_c(G.S.x)
+		P.z = G.wrap_c(G.S.z)
 		P.y = G.ground_at(P.x, P.z)
 		var w0 := G.water_at(P.x, P.z)
 		if w0.size(): P.y = maxf(P.y, w0[0] - 1)
@@ -241,6 +241,10 @@ func _boot() -> void:
 		else:
 			var c := G.apply_offline(Time.get_unix_time_from_system() - float(G.S.saved)) # an hour of machine time at most
 			if c > 0: get_tree().create_timer(.4).timeout.connect(func(): G.say("While you were away, your machines drained %s." % G.vol(c), 8))
+		if G.S.get("migratedIsland", false):
+			G.S.erase("migratedIsland")
+			G.S.erase("migrated")
+			get_tree().create_timer(1.2).timeout.connect(func(): G.say("The world has changed: the shack is on an island now, and the sea goes on forever (sail off one edge and you come back on the other). Everything you've earned is still yours.", 12))
 		if G.S.get("migrated", false):
 			G.S.erase("migrated")
 			get_tree().create_timer(1.2).timeout.connect(func(): G.say("Your save was updated to the new water accounting: your depot total now matches the water that's actually gone.", 9))
@@ -377,6 +381,7 @@ func new_world() -> void:
 	drops.crates.clear()
 	events.end()
 	G.boat.reset()
+	G.boat.restore() # (the boat's free: it's moored by the depot from the start)
 	G.rides.reset()
 	depot.sync_pumps()
 	depot.set_stage(0, false)
@@ -409,7 +414,9 @@ func _input(e: InputEvent) -> void:
 				toggle_music()
 		if not G.menu_open and G.state == "play":
 			match e.physical_keycode:
-				KEY_F: P.pump_action()
+				KEY_F:
+					if P.ride is Boat: G.boat.toggle_intake()
+					else: P.pump_action()
 				KEY_SPACE: P.jump_buf = .14
 				KEY_E: P.e_tap = true
 				KEY_R: G.sea_extras.aqua_jet(P)
@@ -422,7 +429,7 @@ func _input(e: InputEvent) -> void:
 var _boat_cd := 0.0
 func _call_boat() -> void:
 	if not G.S.get("boat", 0):
-		G.say("You don't have a boat yet. The Speed Boat is in the Workshop, under Depot.", 4)
+		G.say("You don't have a boat.", 3)
 		return
 	if P.ride is Boat: return
 	if G.time < _boat_cd: return
@@ -584,7 +591,32 @@ func _process(delta: float) -> void:
 	_spike_check(t_frame0)
 	_shots()
 
+## crossing an edge of the looping world: you, your camera, your pet and (if you're aboard) the
+## boat all move across together, so nothing on screen jumps
+func _wrap_world() -> void:
+	var sx := 0.0
+	var sz := 0.0
+	if P.x > G.HALF: sx = -G.WIDE
+	elif P.x < -G.HALF: sx = G.WIDE
+	if P.z > G.HALF: sz = -G.WIDE
+	elif P.z < -G.HALF: sz = G.WIDE
+	if sx == 0.0 and sz == 0.0: return
+	var d := Vector3(sx, 0, sz)
+	P.x += sx
+	P.z += sz
+	cam_tgt += d
+	swoop_c += d
+	cam.global_position += d
+	robot.position += d
+	fun.dx += sx
+	fun.dz += sz
+	if G.boat and G.boat.placed and (P.ride is Boat or G.boat.riders.has(P) or Vector2(G.boat.position.x - (P.x - sx), G.boat.position.z - (P.z - sz)).length() < 150):
+		G.boat.position += d
+		G.boat.prev_xf.origin += d
+	world.update_patch(P.x, P.z)
+
 func _camera(dt: float) -> void:
+	_wrap_world()
 	if swoop_wait > 0:
 		swoop_wait -= dt
 		if swoop_pend.size() and (P.onG or P.swim) and not P.climb and P.ride == null and not P.slide and not P.dive:

@@ -16,6 +16,7 @@ func _ready() -> void:
 	_test("every save key is shared or personal (exactly one)", _t_classified)
 	_test("partly drained world reloads to the same water and ledger", _t_drained)
 	_test("old (version 1) save migrates to the water ledger", _t_migrate)
+	_test("beach-world (version 2) save moves to the island world", _t_island)
 	_test("offline machine time is capped at an hour and paid as machine water", _t_offline)
 	_test("the encounter clocks stop in the Workshop and in a beach chair", _t_pause)
 	_test("everything maxed out stays finite", _t_maxed)
@@ -115,11 +116,34 @@ func _t_migrate() -> String:
 	f.close()
 	G.S = G.fresh()
 	if not G.load_game(): return "load failed"
-	if int(G.S.ver) != 2: return "ver is %s" % str(G.S.ver)
+	if int(G.S.ver) != G.WORLD_VER: return "ver is %s" % str(G.S.ver)
 	if not G.S.get("migrated", false): return "not flagged as migrated"
 	if G.S.R <= 0 or G.S.R > G.TOTAL: return "R out of range: %s" % str(G.S.R)
 	if G.S.D < G.S.R - G.S.carry - 1: return "depot (%s) behind the water gone (%s)" % [str(G.S.D), str(G.S.R)]
 	if G.profile != "expedition": return "profile defaulted to " + G.profile
+	return ""
+
+func _t_island() -> String:
+	for i in 3: G.credit(G.take_liters(G.sea, 3e11), "machine")
+	var R0: float = G.S.R
+	G.save_game(0, 0)
+	# a version-2 save from the old beach world: the bought boat, no boat upgrades, standing on the old beach
+	var o = JSON.parse_string(FileAccess.get_file_as_string(G.save_path))
+	o.S.ver = 2
+	for k in ["boatHull", "boatEng", "boatTank", "boatWater", "boatIntake", "boatDriven", "lakes"]: o.S.erase(k)
+	o.S.boat = 2
+	o.S.x = 6.0; o.S.z = 3030.0
+	var f := FileAccess.open(G.save_path, FileAccess.WRITE)
+	f.store_string(JSON.stringify(o))
+	f.close()
+	G.S = G.fresh()
+	if not G.load_game(): return "load failed"
+	if int(G.S.ver) != G.WORLD_VER: return "ver is %s" % str(G.S.ver)
+	if not G.S.get("migratedIsland", false): return "not flagged"
+	if absf(G.S.R - R0) > R0 * 1e-6: return "drained total %f -> %f" % [R0, G.S.R]
+	if G.water_left() >= G.V0 * .999999: return "the new world's sea wasn't drained to match the ledger"
+	if G.ground_at(G.S.x, G.S.z) < 0.5: return "player put at (%f, %f), not on the island" % [G.S.x, G.S.z]
+	if int(G.S.boatHull) != 0 or not G.S.boatDriven: return "boat upgrades not set up from the old boat"
 	return ""
 
 func _t_offline() -> String:

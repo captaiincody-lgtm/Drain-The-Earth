@@ -102,8 +102,8 @@ func spawn(c: Dictionary, near: bool) -> void:
 		# when you're swimming, fish turn up closer and around your depth, so the deep isn't empty
 		var rr := (45.0 if near else 4.0) + randf() * 170
 		if p_swim: rr = (22.0 if near else 4.0) + randf() * 75
-		var x := clampf(cx + cos(a) * rr, -G.HALF + 10, G.HALF - 10)
-		var z := clampf(cz + sin(a) * rr, -G.HALF + 10, G.HALF - 10)
+		var x := cx + cos(a) * rr
+		var z := cz + sin(a) * rr
 		var bot := G.ground_at(x, z)
 		var d := -bot
 		if d < sp.dep[0] or d > sp.dep[1]: continue

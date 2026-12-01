@@ -2,6 +2,9 @@
 #define GN 256
 #define CELL 24.0
 #define HALF 3060.0
+#define SHORE_Z 60.0
+// the world loops: grid coordinates wrap (the last row/column is the same place as the first)
+vec2 gridf(vec2 p) { return mod((p + HALF) / CELL, float(GN - 1)); }
 uniform sampler2D hmap : filter_nearest;     // terrain height per grid vertex
 uniform sampler2D cmap : filter_nearest;     // terrain colour (sRGB) + rockiness
 uniform sampler2D lattice : filter_nearest;  // 256² value-noise lattice (the CPU uses the same one)
@@ -10,7 +13,7 @@ uniform sampler2D level_tex : filter_nearest; // water level per lake slot
 
 float H(ivec2 c) { return texelFetch(hmap, clamp(c, ivec2(0), ivec2(GN - 1)), 0).r; }
 float base_at(vec2 p) {
-	vec2 f = clamp((p + HALF) / CELL, vec2(0.0), vec2(float(GN) - 1.001));
+	vec2 f = gridf(p);
 	ivec2 i = ivec2(floor(f)); vec2 t = f - vec2(i);
 	if (t.x + t.y <= 1.0) return H(i) + (H(i + ivec2(1, 0)) - H(i)) * t.x + (H(i + ivec2(0, 1)) - H(i)) * t.y;
 	float d = H(i + ivec2(1, 1));
@@ -23,7 +26,7 @@ float vnl(float x, float z) {
 	return mix(mix(lat(xi, zi), lat(xi + 1, zi), u), mix(lat(xi, zi + 1), lat(xi + 1, zi + 1), u), v) * 2.0 - 1.0;
 }
 float rock_at(vec2 p) {
-	vec2 f = clamp((p + HALF) / CELL, vec2(0.0), vec2(float(GN) - 1.001));
+	vec2 f = gridf(p);
 	ivec2 i = ivec2(floor(f)); vec2 t = f - vec2(i);
 	return mix(mix(texelFetch(cmap, i, 0).a, texelFetch(cmap, i + ivec2(1, 0), 0).a, t.x), mix(texelFetch(cmap, i + ivec2(0, 1), 0).a, texelFetch(cmap, i + ivec2(1, 1), 0).a, t.x), t.y);
 }
@@ -31,8 +34,8 @@ float sm(float t) { t = clamp(t, 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 // small-scale relief: sand ripples, broken rock on slopes (G.detail_at does the same on the CPU)
 float detail_at(vec2 p) {
 	float x = p.x, z = p.y, m = 1.0;
-	float ez74 = HALF - 74.0;
-	if (z > ez74) m = 1.0 - sm((z - ez74) / 12.0) * sm((x + 80.0) / 12.0) * sm((112.0 - x) / 12.0);
+	float ez74 = SHORE_Z - 74.0, ezb = SHORE_Z + 60.0;
+	if (z > ez74 && z < ezb) m = 1.0 - sm((z - ez74) / 12.0) * sm((ezb - z) / 12.0) * sm((x + 80.0) / 12.0) * sm((112.0 - x) / 12.0);
 	if (m <= 0.0) return 0.0;
 	float r = rock_at(p), b = base_at(p);
 	float d = sin((x * 0.8 + z * 0.6) * 1.9 + vnl(x * 0.05, z * 0.05) * 5.0) * 0.045 + vnl(x * 0.13 + 17.0, z * 0.13 + 5.0) * 0.2 + vnl(x * 0.5 + 3.0, z * 0.5 + 1.0) * 0.05;

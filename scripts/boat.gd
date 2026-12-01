@@ -38,6 +38,11 @@ var hull: Node3D
 var wheel: Node3D
 var prop: Node3D
 var placed := false
+var sc := 1.0              # hull size (Bigger Hull upgrade)
+var drums: Node3D          # the water tanks on deck
+var _full_said := false
+var _unload_t := 0.0
+var _unloaded := 0.0
 var _wake_t := 0.0
 var _save_t := 0.0
 
@@ -45,6 +50,42 @@ func _ready() -> void:
 	G.boat = self
 	_build()
 	visible = false
+
+## after an upgrade (or on load): resize the hull, put the right number of drums on deck
+func refit() -> void:
+	sc = G.BOAT_SCALE[clampi(int(G.S.get("boatHull", 0)), 0, 3)]
+	hull.scale = Vector3.ONE * sc
+	if drums: drums.queue_free()
+	drums = Node3D.new()
+	hull.add_child(drums)
+	var n := int(G.S.get("boatTank", 0))
+	var m := _m(Color("2f7fd8"), .45)
+	var band := _m(Color("f5f4ef"), .5)
+	for i in n:
+		var d := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = .26; cm.bottom_radius = .26; cm.height = .62
+		d.mesh = cm
+		d.material_override = m
+		d.position = Vector3((i % 3 - 1) * .58, DECK_Y + .31 + (i / 3) * .62, -2.05)
+		drums.add_child(d)
+		var b := MeshInstance3D.new()
+		var bm := CylinderMesh.new()
+		bm.top_radius = .27; bm.bottom_radius = .27; bm.height = .06
+		b.mesh = bm
+		b.material_override = band
+		b.position = d.position + Vector3(0, .18, 0)
+		drums.add_child(b)
+func max_v() -> float: return MAX_V * (1 + .22 * int(G.S.get("boatEng", 0)))
+func boost_v() -> float: return BOOST_V * (1 + .22 * int(G.S.get("boatEng", 0)))
+func toggle_intake() -> void:
+	if int(G.S.get("boatTank", 0)) <= 0:
+		G.say("No tanks on the boat yet: Water Tanks are in the Workshop, under Depot.", 4)
+		return
+	G.S.boatIntake = not G.S.get("boatIntake", false)
+	_full_said = false
+	G.sfx.play("click")
+	G.popup("Boat intake " + ("on: filling the tanks" if G.S.boatIntake else "off"))
 
 # ---------------------------------------------------------------- the model
 func _m(c: Color, rough := .7, metal := 0.0) -> StandardMaterial3D:
@@ -214,6 +255,7 @@ func reset() -> void:
 	vel = Vector3.ZERO
 
 func restore() -> void:
+	refit()
 	if not G.S.get("boat", 0): return
 	var bp: Array = G.S.get("boatPos", [])
 	if bp.size() == 3:
@@ -243,7 +285,8 @@ func _process(dt: float) -> void:
 	var wet := 0
 	var grounded := 0
 	var prop_wet := false
-	for p in PROBES:
+	for p0 in PROBES:
+		var p: Vector3 = p0 * sc
 		var wp: Vector3 = position + B * p
 		var pv := vel + Vector3(w_pitch, w_yaw, w_roll).cross(B * p) * .0 # (angular part kept small)
 		var surf := G.surface_at(wp.x, wp.z)
@@ -274,9 +317,9 @@ func _process(dt: float) -> void:
 	steer = G.damp(steer, want_s, 6, dt)
 	var vf := vel.dot(Vector3(fwd.x, 0, fwd.z).normalized())
 	var vside := vel.dot(Vector3(right.x, 0, right.z).normalized())
-	var maxv := BOOST_V if (drv and G.key(KEY_SHIFT)) else MAX_V
+	var maxv := boost_v() if (drv and G.key(KEY_SHIFT)) else max_v()
 	var thrust := 0.0
-	if prop_wet and not beached: thrust = throttle * (38.0 if throttle > 0 else 14.0) * clampf(1 - pow(maxf(vf, 0) / maxv, 2), -.5, 1)
+	if prop_wet and not beached: thrust = throttle * (38.0 * (1 + .15 * int(G.S.get("boatEng", 0))) if throttle > 0 else 14.0) * clampf(1 - pow(maxf(vf, 0) / maxv, 2), -.5, 1)
 	var hf := Vector3(fwd.x, 0, fwd.z).normalized()
 	var hr := Vector3(right.x, 0, right.z).normalized()
 	var acc := hf * thrust
@@ -290,8 +333,9 @@ func _process(dt: float) -> void:
 	vel.y += fy * dt
 	vel.y *= exp(-.4 * dt)
 	position += vel * dt
-	position.x = clampf(position.x, -G.HALF + 20, G.HALF - 20)
-	position.z = clampf(position.z, -G.HALF + 20, G.HALF - 20)
+	if driver == null and riders.is_empty(): # (with someone aboard, main.gd carries it across the edge with them)
+		position.x = G.wrap_c(position.x)
+		position.z = G.wrap_c(position.z)
 	# turning: the rudder needs water flowing past it; the hull leans into the turn
 	var rud := steer * clampf(vf / 7, -1, 1) * (1.0 if prop_wet else .2)
 	w_yaw += (rud * 2.6 - w_yaw * 2.2 * (in_water + .2)) * dt
@@ -316,12 +360,52 @@ func _process(dt: float) -> void:
 			if airborne > 1.0 and driver: G.popup("Big air! %.1f s" % airborne)
 		airborne = 0.0
 	_effects(dt, vf, hf, hr)
+	_tanks(dt, hr)
 	_carry_riders()
 	if driver: _place_driver(driver)
 	_save_t -= dt
 	if _save_t <= 0:
 		_save_t = 3
 		G.S.boatPos = [position.x, position.z, yaw]
+
+## the water tanks: the intake fills them from the sea while someone's driving; near the depot they
+## pump themselves out into it (the water was already counted as gone when it was scooped up)
+func _tanks(dt: float, hr: Vector3) -> void:
+	var S: Dictionary = G.S
+	var cap := G.boat_cap()
+	var dp: Vector2 = G.depot.dump_point()
+	var d := Vector2(G.wrap_d(position.x - dp.x), G.wrap_d(position.z - dp.y)).length()
+	# (the intake rests while you're unloading at the depot)
+	if S.get("boatIntake", false) and driver != null and in_water > .4 and cap > 0 and d >= 60:
+		if float(S.boatWater) < cap - 1e-9:
+			var w := G.water_at(position.x, position.z)
+			if w.size():
+				var lk = G.lake_of(int(w[1]))
+				var got := G.take_liters(lk, minf(G.fill_rate() * 3.0 * sc * dt, cap - float(S.boatWater)))
+				S.boatWater = float(S.boatWater) + got
+				if randf() < dt * 20: G.fx.emit(position + hr * 1.3 * sc + Vector3(0, .1, 0), hr * 2 + Vector3(0, 2.5, 0), .5, .14, Fx.WATER, -10, 1)
+		elif not _full_said:
+			_full_said = true
+			G.sfx.play("level")
+			G.say("The boat's tanks are full (%s). Sail within 60 m of the depot to unload." % G.vol(cap), 6)
+	if float(S.boatWater) > 0:
+		if d < 60:
+			var a := minf(float(S.boatWater), maxf(cap / 5.0, G.cap()) * dt)
+			S.boatWater = float(S.boatWater) - a
+			G.credit(a)
+			_unloaded += a
+			_full_said = false
+			_unload_t = .6
+			if randf() < dt * 25:
+				var to := Vector3(dp.x, G.depot.depot_y + 3, dp.y)
+				var from := position + Vector3(0, 1.2 * sc, 0)
+				G.fx.emit(from, (to - from) / 1.2 + Vector3(0, 7, 0), 1.2, .2, Fx.WATER, -11, 1)
+	if _unload_t > 0:
+		_unload_t -= dt
+		if _unload_t <= 0 and _unloaded > 0:
+			G.sfx.play("pour")
+			G.popup("Unloaded the boat's tanks: %s into the depot" % G.vol(_unloaded))
+			_unloaded = 0.0
 
 func _effects(dt: float, vf: float, hf: Vector3, hr: Vector3) -> void:
 	var t := xf()
@@ -353,8 +437,8 @@ func _effects(dt: float, vf: float, hf: Vector3, hr: Vector3) -> void:
 func deck_at(x: float, z: float) -> float:
 	if not placed: return -INF
 	var lp := xf().affine_inverse() * Vector3(x, position.y, z)
-	if absf(lp.x) > DECK_X + .15 or lp.z < DECK_Z0 - .15 or lp.z > DECK_Z1 + .15: return -INF
-	return (xf() * Vector3(lp.x, DECK_Y, lp.z)).y
+	if absf(lp.x) > DECK_X * sc + .15 or lp.z < DECK_Z0 * sc - .15 or lp.z > DECK_Z1 * sc + .15: return -INF
+	return (xf() * Vector3(lp.x, DECK_Y * sc, lp.z)).y
 
 ## keep someone standing on the deck: carried by the boat's motion, and kept inside the rails
 func carry(r, on_deck: bool) -> void:
@@ -370,32 +454,33 @@ func _carry_riders() -> void:
 		if r == driver: continue
 		var p := d * Vector3(r.x, r.y, r.z)
 		var lp := now.affine_inverse() * p
-		lp.x = clampf(lp.x, -DECK_X, DECK_X)
-		lp.z = clampf(lp.z, DECK_Z0, DECK_Z1)
-		if lp.y < DECK_Y + .7: # inside the rails (jumping clear of them lets you off)
+		lp.x = clampf(lp.x, -DECK_X * sc, DECK_X * sc)
+		lp.z = clampf(lp.z, DECK_Z0 * sc, DECK_Z1 * sc)
+		if lp.y < DECK_Y * sc + .7: # inside the rails (jumping clear of them lets you off)
 			p = now * lp
 		r.x = p.x; r.z = p.z
 		r.y = maxf(r.y, p.y)
 		r.face += dyaw
 
-func seat_pos() -> Vector3: return xf() * Vector3(0, DECK_Y + .42, -.55)
+func seat_pos() -> Vector3: return xf() * (Vector3(0, DECK_Y + .42, -.55) * sc)
 
 func near_boat(x: float, z: float, y: float) -> bool:
 	if not placed: return false
 	var lp := xf().affine_inverse() * Vector3(x, y, z)
-	return absf(lp.x) < 2.4 and lp.z > -3.6 and lp.z < 3.4 and lp.y > -2.5 and lp.y < 3
+	return absf(lp.x) < 2.4 * sc and lp.z > -3.6 * sc and lp.z < 3.4 * sc and lp.y > -2.5 and lp.y < 3 * sc
 
 func take_wheel(r) -> void:
 	driver = r
+	G.S.boatDriven = true
 	carry(r, true)
 	r.ride = self
 	G.sfx.play("grab")
-	G.say("You're driving! W/S throttle · A/D steer · Shift full throttle · E to leave the wheel · Space to jump off", 7)
+	G.say("You're driving! W/S throttle · A/D steer · Shift full throttle · E to leave the wheel · Space to jump off" + (" · F: water intake" if int(G.S.get("boatTank", 0)) > 0 else ""), 7)
 
 func leave_wheel(r, jump: bool) -> void:
 	if driver == r: driver = null
 	r.ride = null
-	var p := xf() * Vector3(.6, DECK_Y + .05, -1.4)
+	var p := xf() * (Vector3(.6, DECK_Y + .05, -1.4) * sc)
 	r.x = p.x; r.z = p.z; r.y = p.y + .05
 	if jump:
 		r.vx = vel.x; r.vz = vel.z; r.vy = vel.y + 10
@@ -411,7 +496,7 @@ func _place_driver(r) -> void:
 	r.x = p.x; r.y = p.y; r.z = p.z
 	r.face = yaw
 	r.vx = vel.x; r.vz = vel.z; r.vy = vel.y
-	G.cam_extra = 3.5 + clampf(vel.length() / MAX_V, 0, 1) * 2.5
+	G.cam_extra = 3.5 * sc + clampf(vel.length() / max_v(), 0, 1) * 2.5
 	G.ride_fov = clampf((vel.length() - 10) / 30, 0, 1) * 9
 
 ## called from the player's update while driving

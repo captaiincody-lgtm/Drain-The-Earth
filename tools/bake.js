@@ -11,36 +11,62 @@ const OUT=path.join(__dirname,'..','data');
 const clamp=(v,a,b)=>v<a?a:v>b?b:v,lerp=(a,b,t)=>a+(b-a)*t,smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
 let seed=1;const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
 const GN=256,CELL=24,NV=GN*GN,HALF=(GN-1)*CELL/2,WIDE=(GN-1)*CELL,A=CELL*CELL,MAXD_M=10935;
-const EZ=d=>HALF-d,vX=v=>(v%GN)*CELL-HALF,vZ=v=>Math.floor(v/GN)*CELL-HALF;
+const SHORE_Z=60;// the island's south beach: EZ(d) is d metres in from it (EZ(44) is the waterline)
+const EZ=d=>SHORE_Z-d,vX=v=>(v%GN)*CELL-HALF,vZ=v=>Math.floor(v/GN)*CELL-HALF;
+const WRAP=(a,p)=>a-p*Math.round(a/p);// shortest signed difference on a loop of length p
 function hash(x,y){let n=(Math.imul(x,374761393)+Math.imul(y,668265263)+1013)|0;n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967295}
+// tileable value noise: lattice coordinates wrap at period P (so u,v in [0,1] tile when the frequency is a whole number)
+function vnoiseT(x,y,P){const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);const m=a=>((a%P)+P)%P;
+  return lerp(lerp(hash(m(xi),m(yi)),hash(m(xi+1),m(yi)),u),lerp(hash(m(xi),m(yi+1)),hash(m(xi+1),m(yi+1)),u),v)*2-1}
 function vnoise(x,y){const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);return lerp(lerp(hash(xi,yi),hash(xi+1,yi),u),lerp(hash(xi,yi+1),hash(xi+1,yi+1),u),v)*2-1}
+// fbm over u,v in [0,1] that tiles: base frequency F must be a whole number (offsets are whole numbers too)
+function fbmT(u,v,F,ox=0,oy=0){let s=0,a=1,f=1;for(let o=0;o<4;o++){s+=vnoiseT(u*F*f+ox*f,v*F*f+oy*f,F*f)*a;a*=.5;f*=2;}return s/1.875}
 function fbm(x,y){let s=0,a=1,f=1;for(let o=0;o<4;o++){s+=vnoise(x*f,y*f)*a;a*=.5;f*=2;}return s/1.875}
 const h=new Float32Array(NV),depM=new Float32Array(NV);let TRENCH=0;
-// ---- terrain (same as the web version) ----
+// ---- the island: a rounded rectangle whose flat south side is the old beach (the shack, the depot,
+// the deck and the biggest depot all sit on it), with a wobbly north coast and a low hill inland
+const ISL={x:25,z:150,bx:300,bz:134,rr:120};
+function islandSD(x,z){// signed distance (m) outside the island's coast, on the looping world
+  const dx=Math.abs(WRAP(x-ISL.x,WIDE)),dz=Math.abs(WRAP(z-ISL.z,WIDE));
+  const qx=dx-ISL.bx+ISL.rr,qz=dz-ISL.bz+ISL.rr;
+  let sd=Math.hypot(Math.max(qx,0),Math.max(qz,0))+Math.min(Math.max(qx,qz),0)-ISL.rr;
+  // the coast wobbles everywhere except along the beach in front of the shack
+  const south=WRAP(z-ISL.z,WIDE)<0&&dx<210;
+  if(!south&&sd>-120&&sd<300)sd+=(fbmT((x+HALF)/WIDE,(z+HALF)/WIDE,96)*38)*smooth(1-Math.abs(sd)/300);
+  return sd;
+}
+// ---- terrain: depth by distance from the island's coast (shelf, slope, terraces, abyssal plain),
+// then mountains, a mid-ocean ridge and trenches; everything tiles, so the world loops at its edges
 (function gen(){
   seed=1335;
   const mounts=[];for(let k=0;k<44;k++)mounts.push({u:.07+rnd()*.86,v:.07+rnd()*.6,a:700+rnd()*2600,r:.028+rnd()*.03});
-  const tr=(u,v,cu,cv,ang,len,wid,amp)=>{const dx=u-cu,dy=v-cv,c=Math.cos(ang),s=Math.sin(ang),al=dx*c+dy*s,ac=-dx*s+dy*c;return amp*Math.exp(-al*al/(2*len*len)-ac*ac/(2*wid*wid))};
+  const tr=(u,v,cu,cv,ang,len,wid,amp)=>{const dx=WRAP(u-cu,1),dy=WRAP(v-cv,1),c=Math.cos(ang),s=Math.sin(ang),al=dx*c+dy*s,ac=-dx*s+dy*c;return amp*Math.exp(-al*al/(2*len*len)-ac*ac/(2*wid*wid))};
   for(let j=0;j<GN;j++)for(let i=0;i<GN;i++){
-    const u=i/(GN-1),v=j/(GN-1),s=(1-v)*WIDE;let d;
-    if(s<40)d=lerp(-3.5,-.5,s/40);
+    const u=i/(GN-1),v=j/(GN-1),x=u*WIDE-HALF,z=v*WIDE-HALF;
+    const sd=islandSD(x,z),s=44+sd;let d;
+    if(s<0){// inland: dunes rising to a low grassy hill
+      const inl=-s;d=-3.5-16*smooth(inl/160)-fbmT(u,v,180,3,5)*2.2*smooth(inl/40);}
+    else if(s<40)d=lerp(-3.5,-.5,s/40);
     else if(s<60)d=lerp(-.5,2,(s-40)/20);
     else if(s<650)d=lerp(2,200,smooth((s-60)/590));
-    else if(s<2400){const base=lerp(200,4200,smooth((s-650)/1750)),q=(base+fbm(u*22,v*22)*110)/300,fl=Math.floor(q);d=lerp(base,300*(fl+smooth((q-fl-.5)/.5)),smooth((s-700)/120));}
+    else if(s<2400){const base=lerp(200,4200,smooth((s-650)/1750)),q=(base+fbmT(u,v,22)*110)/300,fl=Math.floor(q);d=lerp(base,300*(fl+smooth((q-fl-.5)/.5)),smooth((s-700)/120));}
     else d=4200;
     const deep=smooth((s-2000)/700);
-    d+=deep*(fbm(u*7,v*7)*320+fbm(u*24+7,v*24+3)*90)+fbm(u*40,v*40)*lerp(.4,8,smooth(s/900));
-    for(const m of mounts){const q=((u-m.u)**2+(v-m.v)**2)/(2*m.r*m.r);if(q<9)d-=deep*m.a*Math.exp(-q);}
-    const rd=u-(.52+.07*Math.sin(v*9));d-=deep*1800*Math.exp(-rd*rd/.005);d+=deep*650*Math.exp(-rd*rd/(2*.01*.01));
-    const ad=Math.hypot(u-.33,v-.62);d=lerp(d,2300,smooth((.04-ad)/.013)*deep);
-    d+=tr(u,v,.22,.36,.6,.13,.016,3300)+tr(u,v,.8,.26,-.4,.16,.02,6600)+tr(u,v,.62,.18,1.1,.08,.014,2600);
-    if(d<140){const x=(140-d)/160;d=lerp(d,140-160*(1-Math.exp(-x)),deep);}
-    const e=Math.min(u,1-u,v);d=lerp(d,-25,smooth((.055-e)/.045));
+    d+=deep*(fbmT(u,v,7)*320+fbmT(u,v,24,7,3)*90)+fbmT(u,v,40)*lerp(.4,8,smooth(Math.max(s,0)/900));
+    for(const m of mounts){const q=(WRAP(u-m.u,1)**2+WRAP(v-m.v,1)**2)/(2*m.r*m.r);if(q<9)d-=deep*m.a*Math.exp(-q);}
+    const rd=WRAP(u-(.52+.07*Math.sin(v*Math.PI*2*2)),1);d-=deep*1800*Math.exp(-rd*rd/.005);d+=deep*650*Math.exp(-rd*rd/(2*.01*.01));
+    const ad=Math.hypot(WRAP(u-.33,1),WRAP(v-.62,1));d=lerp(d,2300,smooth((.04-ad)/.013)*deep);
+    d+=(tr(u,v,.22,.36,.6,.13,.016,3300)+tr(u,v,.8,.26,-.4,.16,.02,6600)+tr(u,v,.62,.18,1.1,.08,.014,2600))*smooth((s-500)/700);// (the trenches' far tails would sink the island)
+    if(d<140){const xx=(140-d)/160;d=lerp(d,140-160*(1-Math.exp(-xx)),deep);}
     depM[j*GN+i]=d;
   }
   let mx=-1e9;for(let k=0;k<NV;k++)if(depM[k]>mx){mx=depM[k];TRENCH=k;}
   for(let k=0;k<NV;k++){if(depM[k]>6000)depM[k]=6000+(depM[k]-6000)*(MAXD_M-6000)/(mx-6000);h[k]=-depM[k];}
-  for(let k=0;k<NV;k++){if(h[k]<0)continue;const x=vX(k),z=vZ(k);const b=smooth((z-EZ(36))/6)*smooth((40-Math.abs(x-4))/8);if(b>0){h[k]=lerp(h[k],2.2,b);depM[k]=-h[k];}}
+  // the pad the shack, deck and depot stand on (big enough for the largest depot)
+  for(let k=0;k<NV;k++){if(h[k]<0)continue;const x=vX(k),z=vZ(k);const b=smooth((z-EZ(36))/6)*smooth((EZ(-40)-z)/10)*smooth((x+48)/8)*smooth((80-x)/8);if(b>0){h[k]=lerp(h[k],2.2,b);depM[k]=-h[k];}}
+  // the far edges are the same place (the world loops): make the last row and column match the first
+  for(let j=0;j<GN;j++){h[j*GN+GN-1]=h[j*GN];depM[j*GN+GN-1]=depM[j*GN];}
+  for(let i=0;i<GN;i++){h[(GN-1)*GN+i]=h[i];depM[(GN-1)*GN+i]=depM[i];}
 })();
 // ---- colours: depth tint, rock on steep ground, a little noise (as in the web version) ----
 const CSTOPS=[[-300,[.5,.68,.36]],[-35,[.62,.72,.4]],[-8,[.93,.85,.63]],[0,[.95,.87,.66]],[200,[.88,.74,.5]],[1000,[.78,.6,.42]],[2500,[.64,.48,.38]],[4000,[.5,.4,.38]],[5000,[.42,.36,.42]],[6500,[.32,.28,.42]],[11000,[.16,.13,.28]]];
@@ -51,9 +77,9 @@ const nrmY=new Float32Array(NV);{const nx=new Float64Array(NV),ny=new Float64Arr
   for(let k=0;k<NV;k++){const l=Math.hypot(nx[k],ny[k],nz[k])||1;nrmY[k]=Math.abs(ny[k]/l);}}
 const col=Buffer.alloc(NV*4);
 for(let j=0;j<GN;j++)for(let i=0;i<GN;i++){const k=j*GN+i,d=depM[k],steep=1-nrmY[k];let c=depthColor(d);
-  const band=.5+.5*Math.sin(d*.045+fbm(vX(k)*.01,vZ(k)*.01)*3),rock=[lerp(.5,.36,band)*(d>4000?.75:1),lerp(.42,.3,band)*(d>4000?.72:1),lerp(.36,.3,band)*(d>4000?.9:1)];
+  const band=.5+.5*Math.sin(d*.045+fbmT(i/(GN-1),j/(GN-1),61)*3),rock=[lerp(.5,.36,band)*(d>4000?.75:1),lerp(.42,.3,band)*(d>4000?.72:1),lerp(.36,.3,band)*(d>4000?.9:1)];
   const w=smooth((steep-.25)/.35);c=c.map((v,q)=>lerp(v,rock[q],w));
-  const n=1+(hash(k,7)-.5)*.1+fbm(vX(k)*.05,vZ(k)*.05)*.06;
+  const n=1+(hash(k,7)-.5)*.1+fbmT(i/(GN-1),j/(GN-1),306)*.06;
   const dx=(h[j*GN+Math.min(GN-1,i+1)]-h[j*GN+Math.max(0,i-1)])/(2*CELL),dz=(h[Math.min(GN-1,j+1)*GN+i]-h[Math.max(0,j-1)*GN+i])/(2*CELL),rk=smooth((Math.hypot(dx,dz)-.3)/.6);
   for(let q=0;q<3;q++)col[4*k+q]=Math.round(clamp(c[q]*n,0,1)*255);col[4*k+3]=Math.round(rk*255);}
 // ---- tileable lattice for the fine relief ----
@@ -72,7 +98,8 @@ const snapshot=()=>{for(let k=0;k<NV;k++)if(done[k])initialTops.add(top[find(k)]
 for(const c of order){
   if(!passedZero&&h[c]>=0){passedZero=true;snapshot();}
   const i=c%GN,roots=new Set();
-  for(const nb of[i>0?c-1:-1,i<GN-1?c+1:-1,c>=GN?c-GN:-1,c<NV-GN?c+GN:-1])if(nb>=0&&done[nb])roots.add(find(nb));
+  const jj=Math.floor(c/GN);// neighbours wrap round the edges (column/row GN-1 is the same place as 0)
+  for(const nb of[i>0?c-1:c+GN-2,i<GN-1?c+1:c-GN+2,jj>0?c-GN:c+(GN-2)*GN,jj<GN-1?c+GN:c-(GN-2)*GN])if(nb>=0&&nb<NV&&done[nb])roots.add(find(nb));
   uf[c]=c;done[c]=1;
   if(roots.size===0){const id=nodes.length;nodes.push({parent:-1,mergeH:h[c],children:[],own:[c]});top[c]=id;cellNode[c]=id;}
   else if(roots.size===1){const r=[...roots][0];uf[c]=r;const id=top[r];nodes[id].own.push(c);cellNode[c]=id;}

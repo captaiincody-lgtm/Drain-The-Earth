@@ -6,14 +6,14 @@ extends Node
 ##   godot --headless --path . res://tools/opening.tscn -- [manual|explorer|machine] [minutes] [profile=classic]
 ## Prints a timeline and the brief's exit checks, and writes user://opening_<route>.json.
 
-const DEPOT := Vector2(6, 3042.5)
+const DEPOT := Vector2(6, 42.5)
 const SHORE_WALK := 28.0          # depot to the water's edge and back is twice this
 const RUN := 9.0                  # sprinting
 const SWIM := 4.3
 const TURN := 2.0                 # turning round, lining up at the depot, the pour itself
-const STARTER_CHEST := [Vector2(-34, 2990), 2.2]
-const WRECK_CHEST := [Vector2(78, 2924), 11.0]
-const LOOKOUT := Vector2(-110, 2972)
+const STARTER_CHEST := [Vector2(-34, -12), 2.2]
+const WRECK_CHEST := [Vector2(78, -78), 11.0]
+const LOOKOUT := Vector2(-110, -32)
 
 var G
 var route := "manual"

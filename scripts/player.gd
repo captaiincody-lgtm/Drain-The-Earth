@@ -519,8 +519,8 @@ func update(dt: float) -> void:
 	var px := x
 	var pz := z
 	var blocked := false
-	var nx := clampf(x + vx * dt, -G.HALF + 2, G.HALF - 2)
-	var nz := clampf(z + vz * dt, -G.HALF + 2, G.HALF - 2)
+	var nx := x + vx * dt # (no edges: the world loops, main.gd moves you across)
+	var nz := z + vz * dt
 	if not fits(nx, nz):
 		blocked = true
 		if fits(nx, z):

@@ -182,6 +182,7 @@ func _terrain() -> void:
 	t.material_override = terrain_mat
 	t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(t)
+	_loop_copies(t)
 	# the detailed patch: a flat grid; the shader lifts it onto the ground wherever it is
 	var pv := PackedVector3Array()
 	var st := 2 * PH / PN
@@ -200,6 +201,21 @@ func _terrain() -> void:
 	patch.material_override = patch_mat
 	patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(patch)
+
+## the world loops, so the basin is drawn again on all eight sides (same mesh, same material): looking
+## past an edge you see the other side, and crossing it is seamless. Off-screen copies are culled.
+var copies: Array = []
+func _loop_copies(src: MeshInstance3D) -> void:
+	for dz in [-1, 0, 1]:
+		for dx in [-1, 0, 1]:
+			if dx == 0 and dz == 0: continue
+			var c := MeshInstance3D.new()
+			c.mesh = src.mesh
+			c.material_override = src.material_override
+			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			c.position = Vector3(dx * G.WIDE, 0, dz * G.WIDE)
+			add_child(c)
+			copies.append(c)
 
 func update_patch(px: float, pz: float) -> void:
 	# the wave patch moves in whole 8 m steps (a multiple of its 1 m grid, so the waves don't swim)
@@ -269,6 +285,7 @@ func _water() -> void:
 	water.material_override = water_mat
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(water)
+	_loop_copies(water)
 	# the wave patch around the player
 	wpatch_mat = water_mat.duplicate()
 	wpatch_mat.set_shader_parameter("is_patch", 1.0)

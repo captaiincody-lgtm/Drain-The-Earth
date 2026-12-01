@@ -25,7 +25,7 @@ The project uses the **Compatibility** renderer (OpenGL 3), so it runs on almost
 | F | Place or pick up a field pump |
 | E at a zip line tower / G | Zip down / winch back up (Space lets go mid-ride, A/D swing) |
 | E at a cliff slide | Ride the chute (A/D lean into the turns, Space jumps out) |
-| E at the boat / B | Drive the Speed Boat (W/S throttle, A/D steer, Shift full throttle, Space jumps off) / call it over |
+| E at the boat / B | Drive the Speed Boat (W/S throttle, A/D steer, Shift full throttle, F water intake, Space jumps off) / call it over |
 | N | Pin the next Field Notebook entry (its marker stays on screen) |
 | E near the Robot Squad | Join them: they haul three times as much and your pump gets a boost |
 | Q | Pocket Portal (send your tank home, at least half full) |
@@ -52,7 +52,7 @@ Walk into a cliff to climb it.
 - **Back to the shack**: a button in the Workshop header teleports you home.
 - **Lucky Bubbles**: about every minute a coloured bubble floats up near you and waits up to 90 s. Popping it gives a short boost: Double Cash, Double Pump, Turbo Legs, Moon Jump, Big Gulp (double tank) or Treasure Magnet. Rainbow bubbles give them all. The same boost twice adds its time; with Compound Interest, cash, pump and tank boosts also double again (up to 8×). Active boosts are listed on the left. Upgrades in Workshop › Fun.
 - **Pump arm parts**: every pump has four parts: Impeller (speed), Lucky Gulp (a chance of ten seconds of water at once; overflow arcs straight to the depot), Wide Mouth (bigger tank, thicker stream) and Mineral Filter (more Robo-Dollars). A Lucky Gulp's overflow pays double.
-- **Supply drops**: every few minutes (at random; about every six on average) a flying pirate ship ("You can do it!") parachutes a crate onto the beach or into the water near it. Crates wait until you collect them.
+- **Supply drops**: every few minutes (at random; about every six on average) a flying pirate ship ("You can do it!") parachutes a crate onto the island near the shack (or, when you're far out, into the water near you). Crates wait until you collect them.
 - **Events and visitors**, scheduled by an encounter director (`scripts/director.gd`): a visitor every 4–8 minutes of active play and weather every 8–15, one at a time, never while you're in the Workshop or a beach chair, and a missed visitor comes back. Join the Robot Squad (E) and they haul three times as much; ride the tsunami in if you're in the water when it hits; Postbot drops your parcel somewhere nearby. The events: Rainstorm, Waterspout, Tsunami, Robot Squad, Meteor Shower, Bottles Ashore, Uncle Bolt (your rich robot uncle buys you one of two pricey upgrades), Fallen Star (carry an alien water bottle to the depot), Granny Gears, Professor Sprocket, DJ Woofer and Postbot.
 - **Cannonball Scoop** (Workshop › Robot › Tricks): land in the water hard enough and the splash fills your tank.
 - **Hats and trails** (Workshop › Customize): party hat, flower crown, captain's hat, propeller beanie, royal crown; sparkle, bubble and rainbow trails.
@@ -123,7 +123,14 @@ Six chapters (`scripts/chapters.gd`): The Salt Shack, The Shallows, Continental 
 
 Trapped lakes are grouped into regions (`scripts/regions.gd`). Each basin cut off from the ocean is a region; small ones (shelf terraces, rock pools) are grouped by area and depth. Getting close to a region (or a sonar ping) surveys it: puddles under 20 grid cells' worth finish on their own and the real lakes go on the map. Clearing a region pays coins and gems. From the Continental Shelf on, field pumps are networked: when a lake runs dry the pump walks on to the next lake in its region.
 
-Getting around: zip lines run from a tower next to the shack down to the bottom of the Mariana Trench (14 towers, planned at load so every cable clears the ground; some legs are motorised winches up a ridge). A line opens once its start is above water. Cliff slides are chutes down the steepest slopes near the towers. The Speed Boat (Depot tab, from The Shallows on) floats on the same waves the water shader draws.
+The world: you start on an island about 600 × 270 m, with the shack, deck, chairs, radio, torches and a
+lot flattened for the depot (big enough for the final "Every Ocean on Earth" silo). There's no beach
+ringing the sea: past the island it's open ocean. The map loops: swim or sail off any edge and you come
+back on the opposite one (terrain and water are drawn with wrapped copies, so there's no visible seam).
+Saves from the old beach world (version 2) move to the island: your drained total is kept and the new
+sea is lowered to match; field pumps, the boat's spot, lake regions and waiting crates are reset.
+
+Getting around: zip lines run from a tower next to the shack down to the bottom of the Mariana Trench (planned once and cached, so every cable clears the ground; two legs are motorised winches over the mid-ocean ridge). A line opens once its start is above water. Cliff slides are chutes down the steepest slopes near the towers. The Speed Boat is free and moored by the depot from the start; it floats on the same waves the water shader draws. Depot-tab upgrades: Bigger Hull (3 levels: more deck, steadier, room for more tanks), Engine (5 levels, +22% speed each) and Water Tanks (5 levels, 4× to 150× your tank). With the intake on (F while driving) the boat fills its tanks from the water under it, and unloads them automatically within 60 m of the depot.
 
 ## Money, saves and co-op readiness
 

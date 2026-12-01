@@ -252,11 +252,21 @@ var TRENCH := 0
 var V0 := 1.0
 var hypF := PackedFloat32Array()
 
-func EZ(d: float) -> float: return HALF - d
+## The world loops: walk, swim or sail off one edge and you're at the other (the grid's last row and
+## column are the same place as its first). Everything that looks at the ground or water wraps.
+const WIDE := HALF * 2.0
+## the island's south beach, where the shack is: EZ(d) is d metres inland from it (EZ(44) is the
+## waterline, the depot pad is EZ(36) to EZ(-40))
+const SHORE_Z := 60.0
+func EZ(d: float) -> float: return SHORE_Z - d
+func wrap_c(v: float) -> float: return fposmod(v + HALF, WIDE) - HALF
+## the shortest way from a to b along one axis, on the loop
+func wrap_d(d: float) -> float: return d - WIDE * roundf(d / WIDE)
 func vX(v: int) -> float: return (v % GN) * CELL - HALF
 func vZ(v: int) -> float: return floor(v / GN) * CELL - HALF
+func _gf(v: float) -> float: return fposmod((v + HALF) / CELL, GN - 1.0) # grid coordinate, wrapped
 func vAt(x: float, z: float) -> int:
-	return clampi(roundi((z + HALF) / CELL), 0, GN - 1) * GN + clampi(roundi((x + HALF) / CELL), 0, GN - 1)
+	return clampi(roundi(_gf(z)), 0, GN - 1) * GN + clampi(roundi(_gf(x)), 0, GN - 1)
 
 func load_world() -> void:
 	h = FileAccess.get_file_as_bytes("res://data/h.f32").to_float32_array()
@@ -278,8 +288,8 @@ func load_world() -> void:
 
 ## the 24 m grid, interpolated over the same triangles the terrain mesh uses
 func base_at(x: float, z: float) -> float:
-	var fx := clampf((x + HALF) / CELL, 0, GN - 1.001)
-	var fz := clampf((z + HALF) / CELL, 0, GN - 1.001)
+	var fx := _gf(x)
+	var fz := _gf(z)
 	var i := int(fx)
 	var j := int(fz)
 	var tx := fx - i
@@ -304,8 +314,8 @@ func vn(x: float, z: float) -> float:
 	return lerpf(lerpf(noise[j0 + i0], noise[j0 + i1], u), lerpf(noise[j1 + i0], noise[j1 + i1], u), v) * 2.0 - 1.0
 
 func rock_at(x: float, z: float) -> float:
-	var fx := clampf((x + HALF) / CELL, 0, GN - 1.001)
-	var fz := clampf((z + HALF) / CELL, 0, GN - 1.001)
+	var fx := _gf(x)
+	var fz := _gf(z)
 	var i := int(fx)
 	var j := int(fz)
 	var k := j * GN + i
@@ -314,7 +324,7 @@ func rock_at(x: float, z: float) -> float:
 ## small-scale relief: sand ripples on gentle ground, broken rock on slopes (the shader draws the same thing)
 func detail_at(x: float, z: float) -> float:
 	var m := 1.0
-	if z > EZ(74): m = 1.0 - smooth((z - EZ(74)) / 12.0) * smooth((x + 80) / 12.0) * smooth((112 - x) / 12.0)
+	if z > EZ(74) and z < EZ(-60): m = 1.0 - smooth((z - EZ(74)) / 12.0) * smooth((EZ(-60) - z) / 12.0) * smooth((x + 80) / 12.0) * smooth((112 - x) / 12.0)
 	if m <= 0: return 0.0
 	var r := rock_at(x, z)
 	var b := base_at(x, z)
@@ -705,7 +715,7 @@ var S := {}
 func fresh() -> Dictionary:
 	var own := []
 	for _i in AUTO.size(): own.append(0)
-	return {"ver": 2, "profile": profile, "D": 0.0, "R": 0.0, "oceanGone": false, "order": 0, "bubblePopped": false, "chDone": 0, "chSeen": -1, "taskPaid": [], "regions": {}, "regionsCleared": 0, "boat": 0, "boatPos": [], "pin": 0, "zipRides": 0, "slideRides": 0, "fpCleared": 0, "pumpNet": false, "firstWreck": false, "coins": 0.0, "carry": 0.0, "arm": 0, "armMax": 0, "tank": 0, "tankMax": 0, "armUp": [], "tankUp": [],
+	return {"ver": WORLD_VER, "profile": profile, "D": 0.0, "R": 0.0, "oceanGone": false, "order": 0, "bubblePopped": false, "chDone": 0, "chSeen": -1, "taskPaid": [], "regions": {}, "regionsCleared": 0, "boat": 1, "boatPos": [], "boatHull": 0, "boatEng": 0, "boatTank": 0, "boatWater": 0.0, "boatIntake": false, "boatDriven": false, "pin": 0, "zipRides": 0, "slideRides": 0, "fpCleared": 0, "pumpNet": false, "firstWreck": false, "coins": 0.0, "carry": 0.0, "arm": 0, "armMax": 0, "tank": 0, "tankMax": 0, "armUp": [], "tankUp": [],
 		"jet": 0, "jThrust": 0, "jVec": 0, "jFuel": 0, "jRech": 0, "claws": 0, "reach": 0, "spout": 0,
 		"subTab": "arm:0", "toolCat": "arm", "robCat": "move", "funCat": "luck", "song": 0, "maxDepth": 0.0, "tapes": [], "own": own,
 		"servo": 0, "spring": 0, "dbl": 0, "turbo": 0, "jets": 0, "slick": 0, "prop": 0, "skim": 0, "magnet": 0, "ballast": 0, "floaty": 0, "cannon": 0, "luck": 0, "compound": 0, "bubbleVal": 0, "rainbow": 0, "duck": 0, "petCrab": 0, "petSlug": 0, "pet": "", "duckPaddle": 0, "duckNose": 0, "hats": [""], "hat": "", "trails": [""], "trail": "", "drops": [], "nextDrop": 0.0, "nextEvent": 0.0, "tod": .32, "gems": 0, "fins": 0, "aqjet": 0, "lamp": 0, "sonar": 0, "relics": [], "chests": [], "pearls": [], "pinged": [], "knits": [], "wear": {"ant": false, "scarf": false, "charm": "", "warmers": false}, "bottles": 0,
@@ -720,7 +730,7 @@ func fresh() -> Dictionary:
 ## tools, upgrades, look and settings). Every key in a save must be in exactly one of these lists:
 ## tools/savetest.gd fails if a new key turns up unclassified.
 const SHARED_KEYS := ["ver", "profile", "D", "R", "oceanGone", "order", "orderAt", "bubblePopped", "firstBubble", "chDone", "chSeen", "taskPaid",
-	"regions", "regionsCleared", "boat", "boatPos", "zipRides", "slideRides", "fpCleared", "pumpNet", "firstWreck", "coins", "gems", "own",
+	"regions", "regionsCleared", "boat", "boatPos", "boatHull", "boatEng", "boatTank", "boatWater", "boatIntake", "boatDriven", "zipRides", "slideRides", "fpCleared", "pumpNet", "firstWreck", "coins", "gems", "own",
 	"drops", "nextDrop", "dropWin", "firstDropPaid", "nextEvent", "encT", "nextVisit", "nextWeather", "evLast", "missed", "firstVisit", "welcome", "quietUntil",
 	"tod", "day", "relics", "chests", "pearls", "pinged", "found", "drain", "ref", "fp", "pumps", "news", "played", "started", "won", "dry", "saved", "maxTrap",
 	"claimed", "books"]
@@ -729,7 +739,7 @@ const PERSONAL_KEYS := ["carry", "arm", "armMax", "tank", "tankMax", "armUp", "t
 	"ballast", "floaty", "cannon", "luck", "compound", "bubbleVal", "rainbow", "duck", "petCrab", "petSlug", "pet", "duckPaddle", "duckNose", "hats", "hat",
 	"trails", "trail", "fins", "aqjet", "lamp", "sonar", "knits", "wear", "bottles", "portal", "x", "z", "music", "sfx", "vol", "autoCam", "shadows",
 	"look", "tab", "pin", "pinBuy", "showProject", "reduceMotion"]
-const TRANSIENT_KEYS := ["migrated"]
+const TRANSIENT_KEYS := ["migrated", "migratedIsland"]
 
 ## the save, split the way a host and its crew would hold it
 func state_split() -> Dictionary:
@@ -774,6 +784,10 @@ func load_game() -> bool:
 	f.look = lk
 	for k in ["armMax", "arm", "tank", "tankMax", "jet", "jThrust", "jVec", "jFuel", "jRech", "claws", "reach", "spout", "song", "servo", "spring", "dbl", "turbo", "jets", "slick", "prop", "skim", "magnet", "ballast", "floaty", "cannon", "luck", "bubbleVal", "rainbow", "duck", "compound", "petCrab", "petSlug", "duckPaddle", "duckNose", "gems", "fins", "aqjet", "lamp", "sonar", "drain", "ref", "portal", "fp", "news", "maxTrap"]:
 		f[k] = int(f[k])
+	for k in ["boatHull", "boatEng", "boatTank"]: f[k] = int(f[k])
+	if not o.S.has("boatHull"): # the boat used to cost money: everyone has one now
+		f.boatDriven = int(o.S.get("boat", 0)) > 0
+		f.boat = 1
 	if f.duck > 0 and f.petCrab == 0 and f.petSlug == 0: # Quackers retired; he's been replaced by a crab
 		f.petCrab = 1
 		f.pet = "crab"
@@ -781,15 +795,49 @@ func load_game() -> bool:
 	apply_profile(String(S.get("profile", "expedition")))
 	if not o.S.has("order") and float(S.D) >= 150: S.order = Orders.LIST.size() # past the starter orders already
 	Chapters.migrate(S, o.S.has("chDone"))
-	lakes_from_save(o.get("lakes", []))
-	# saves from before the water ledger: work out R from what's physically left, and make sure the
-	# depot has at least that much banked (old saves could be physically far ahead of their liters)
-	if int(o.S.get("ver", 1)) < 2:
-		S.R = R_from_world()
+	var ver := int(o.S.get("ver", 1))
+	if ver >= WORLD_VER: lakes_from_save(o.get("lakes", []))
+	else: reset_lakes() # (an older world's lakes don't fit this one: migrate_island rebuilds them)
+	# saves from before the water ledger: count everything banked or carried as gone
+	if ver < 2:
+		S.R = clampf(float(S.D) + float(S.carry), 0, TOTAL)
 		S.D = clampf(maxf(float(S.D), S.R - float(S.carry)), 0, TOTAL)
 		S.ver = 2
 		S.migrated = true
+	# version 3 is the island world: the old basin's lakes and places don't exist any more. Keep
+	# everything you've earned; rebuild the water from your ledger (the same liters gone, from the new
+	# sea), and put you, the boat and your field pumps back at the shack
+	if int(S.get("ver", 2)) < 3: migrate_island()
 	return true
+
+const WORLD_VER := 3
+
+## the Speed Boat is free; these make it bigger, faster, and give it tanks to haul water in
+var BOAT_UP := [
+	{"k": "boatHull", "n": "Bigger Hull", "d": "A longer, wider hull: more deck to walk on, steadier in big swells, and room for more tanks.", "max": 3, "cost": func(n): return 250 * pow(14, n), "eff": func(n): return "%d%% size" % roundi(BOAT_SCALE[n] * 100)},
+	{"k": "boatEng", "n": "Bigger Outboard", "d": "More horsepower: a higher top speed and harder acceleration.", "max": 5, "cost": func(n): return 120 * pow(9, n), "eff": func(n): return "top speed %d m/s" % roundi(30 * (1 + .22 * n))},
+	{"k": "boatTank", "n": "Water Tanks", "d": "Drums on deck you can fill straight from the sea (F while you're driving turns the intake on), then unload at the depot: sail within 60 m of it and they empty themselves.", "max": 5, "cost": func(n): return 150 * pow(10, n), "eff": func(n): return ("holds %s× your own tank" % str(BOAT_TANK_X[n])) if n > 0 else "no tanks"},
+]
+const BOAT_SCALE := [1.0, 1.2, 1.42, 1.7]
+const BOAT_TANK_X := [0, 4, 10, 25, 60, 150]
+func boat_cap() -> float: return cap() * BOAT_TANK_X[clampi(int(S.get("boatTank", 0)), 0, 5)]
+func migrate_island() -> void:
+	var R: float = S.R
+	S.R = 0.0
+	reset_lakes()
+	for _i in 2000:
+		if S.R >= R * .999999 or sea == null: break
+		take_liters(sea, R - S.R)
+		refresh_sea()
+	S.R = R
+	S.pumps = []
+	S.boatPos = []
+	S.regions = {}
+	S.x = 6.0
+	S.z = EZ(30)
+	S.drops = []
+	S.ver = WORLD_VER
+	S.migratedIsland = true
 
 func delete_save() -> void:
 	if FileAccess.file_exists(save_path): DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
@@ -1056,8 +1104,8 @@ func floor_at(x: float, z: float, y: float) -> float:
 # =====================================================================
 ## the water surface as it's drawn: the highest wet corner of the grid cell you're in. Returns [level, vertex] or [].
 func water_at(x: float, z: float) -> Array:
-	var fx := clampf((x + HALF) / CELL, 0, GN - 1.001)
-	var fz := clampf((z + HALF) / CELL, 0, GN - 1.001)
+	var fx := _gf(x)
+	var fz := _gf(z)
 	var k := int(fz) * GN + int(fx)
 	var L := -1e9
 	var kk := -1

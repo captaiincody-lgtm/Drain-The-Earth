@@ -28,7 +28,7 @@ void vertex() {
 		VERTEX.y = w.y - MODEL_MATRIX[3].y;
 	}
 	wp = w;
-	vec2 f = clamp((w.xz + HALF) / CELL, vec2(0.0), vec2(float(GN) - 1.001));
+	vec2 f = gridf(w.xz);
 	ivec2 i = ivec2(floor(f)); vec2 t = f - vec2(i);
 	vcol = mix(mix(shade(i), shade(i + ivec2(1, 0)), t.x), mix(shade(i + ivec2(0, 1)), shade(i + ivec2(1, 1)), t.x), t.y);
 }

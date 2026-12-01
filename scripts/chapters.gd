@@ -14,7 +14,7 @@ const LIST := [
 		"reward": "Pump Station and Pipeline to the Desert commissioned",
 		"tasks": [{"k": "wreck", "t": "Survey the shallow wreck"},
 			{"k": "chests", "n": 3, "t": "Open 3 treasure chests"},
-			{"k": "boat", "t": "Get the Speed Boat (Tab → Depot)"}]},
+			{"k": "boat", "t": "Take the Speed Boat for a spin (it's moored by the depot: E to drive)"}]},
 	{"id": "shelf", "n": "Continental Shelf", "sea": 100.0, "tiers": [5, 6],
 		"blurb": "The shelf is breaking the surface. The first lakes are getting cut off.",
 		"reward": "Tanker Fleet and River Reverser commissioned · field pumps are networked",
@@ -63,7 +63,7 @@ static func progress(t: Dictionary) -> Array: # [have, need]
 		"orders": return [mini(Orders.idx(), Orders.LIST.size()), Orders.LIST.size()]
 		"wreck": return [1 if S.get("firstWreck", false) else 0, 1]
 		"chests": return [S.chests.size(), n]
-		"boat": return [mini(int(S.get("boat", 0)), 1), 1]
+		"boat": return [1 if S.get("boatDriven", false) else 0, 1]
 		"zip": return [mini(int(S.get("zipRides", 0)), 1), 1]
 		"slide": return [mini(int(S.get("slideRides", 0)), 1), 1]
 		"surveyed":

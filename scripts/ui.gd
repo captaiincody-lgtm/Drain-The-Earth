@@ -461,6 +461,7 @@ func hud_update(P: Player, cam: Camera3D) -> void:
 	_update_project()
 	_update_boost_list()
 	ctext.text = "%s: %s / %s L\n%s: %s L/s" % [G.TANKS[S.tank].n, G.big(S.carry), G.big(G.cap()), G.ARMS[S.arm].n, G.big(G.fill_rate())]
+	if int(S.get("boatTank", 0)) > 0: ctext.text += "\nBoat tanks: %s / %s L%s" % [G.big(S.boatWater), G.big(G.boat_cap()), " · intake on" if S.get("boatIntake", false) else ""]
 	jrow.visible = S.jet > 0
 	if S.jet:
 		set_bar(fbar, P.fuel / G.j_fuel_max())
@@ -489,7 +490,7 @@ func hud_update(P: Player, cam: Camera3D) -> void:
 	var sea_hint: String = G.sea_extras.hint(P) if G.sea_extras else ""
 	var ride_hint: String = G.rides.hint(P) if G.rides else ""
 	var boat_hint: String = G.boat.hint(P) if G.boat else ""
-	if P.ride is Boat: msg = "W/S throttle · A/D steer · Shift full throttle · E leave the wheel · Space jump off"
+	if P.ride is Boat: msg = "W/S throttle · A/D steer · Shift full throttle · E leave the wheel · Space jump off" + (" · F intake " + ("off" if G.S.get("boatIntake", false) else "on") if int(G.S.get("boatTank", 0)) > 0 else "")
 	elif P.ride != null or ride_hint != "": msg = ride_hint
 	elif boat_hint != "": msg = boat_hint
 	elif P.relax != null: msg = "Relaxing… E or move to get up"
@@ -671,13 +672,13 @@ func _update_boost_list() -> void:
 func _dep_mark(P: Player, cam: Camera3D) -> void:
 	var dp: Vector2 = G.depot.dump_point()
 	var dy: float = G.depot.depot_y
-	var d := Vector3(P.x - dp.x, (P.y - dy) * .5, P.z - dp.y).length()
+	var d := Vector3(G.wrap_d(P.x - dp.x), (P.y - dy) * .5, G.wrap_d(P.z - dp.y)).length()
 	_place_mark(depmark, depdist, Vector3(dp.x, dy + 4, dp.y), d, "Depot", d >= 60)
 	var c = G.drops.nearest(P) if G.drops else null
 	if c == null:
 		cratemark.visible = false
 	else:
-		var dc := Vector3(P.x - c.x, (P.y - c.y) * .5, P.z - c.z).length()
+		var dc := Vector3(G.wrap_d(P.x - c.x), (P.y - c.y) * .5, G.wrap_d(P.z - c.z)).length()
 		_place_mark(cratemark, cratedist, Vector3(c.x, c.y + 2.5, c.z), dc, "Supply drop", dc >= 6)
 	var em = G.finale.marker(P) if G.finale else null
 	if em == null and G.events: em = G.events.marker(P)
@@ -687,7 +688,7 @@ func _dep_mark(P: Player, cam: Camera3D) -> void:
 		if s != null: em = [Vector3(s.x, s.y + 1.5, s.z), "Sonar: " + ("relic" if s.kind == "relic" else "treasure")]
 	if em == null: extmark.visible = false
 	else:
-		var de := Vector3(P.x - em[0].x, (P.y - em[0].y) * .5, P.z - em[0].z).length()
+		var de := Vector3(G.wrap_d(P.x - em[0].x), (P.y - em[0].y) * .5, G.wrap_d(P.z - em[0].z)).length()
 		_place_mark(extmark, extdist, em[0], de, em[1], de >= 5)
 
 func _place_mark(mark: Control, lab: Label, wp: Vector3, d: float, what: String, show: bool) -> void:
@@ -695,6 +696,10 @@ func _place_mark(mark: Control, lab: Label, wp: Vector3, d: float, what: String,
 		mark.visible = false
 		return
 	var cam: Camera3D = G.main.cam
+	# (the world loops: point at whichever copy of the place is nearest)
+	var pp: Vector3 = cam.global_position
+	wp.x = pp.x + G.wrap_d(wp.x - pp.x)
+	wp.z = pp.z + G.wrap_d(wp.z - pp.z)
 	var vp := root.get_viewport_rect().size
 	var behind := cam.is_position_behind(wp)
 	var sp := cam.unproject_position(wp)
@@ -1261,10 +1266,9 @@ func _tab_depot(body: VBoxContainer) -> void:
 	var cards := upg_cards(G.DEPOT_UP)
 	var fc := G.fp_cost(S.fp)
 	cards.append(card("Field Pump" + (" ×%d" % S.fp if S.fp else ""), "Machines can't reach lakes that get cut off from the ocean. Press F at a trapped lake to drop one; it empties the lake in a minute or two and comes back to you (F beside it picks it up early)." + (" Networked: when its lake runs dry, it walks on to the next lake in the same region." if S.get("pumpNet", false) else ""), {"lv": S.fp, "max": G.FP_MAX, "btn": "Maxed" if S.fp >= G.FP_MAX else buy_btn(fc, func(): _buy_fp(fc))}))
-	# the Speed Boat: from the Shallows on
-	if Chapters.done() >= 1 or S.get("boat", 0):
-		var bc := BOAT_COST
-		cards.append(card("Speed Boat", "A little planing hull with an outboard. It rides the real waves: get air off the swells. Press E beside it to drive, B to call it over to you. There's room on deck to walk around.", {"btn": "Owned · B to call it" if S.get("boat", 0) else buy_btn(bc, func(): _buy_boat(bc))}))
+	# the Speed Boat (free) and its upgrades
+	cards.append(card("Speed Boat", "Moored by the depot from the start. E beside it to drive, B to call it over to you. It rides the real waves: get air off the swells." + (" Tanks: %s / %s. F while driving turns the intake on; sail within 60 m of the depot to unload." % [G.vol(S.boatWater), G.vol(G.boat_cap())] if S.boatTank > 0 else ""), {}))
+	cards.append_array(upg_cards(G.BOAT_UP))
 	body.add_child(grid(cards))
 	body.add_child(h3("Depot ladder"))
 	var lad: Array = []
@@ -1717,14 +1721,6 @@ func _buy_auto_n(k: int, n: int) -> void:
 	G.depot.update_machines()
 	_done_buy()
 
-const BOAT_COST := 120.0
-func _buy_boat(cost: float) -> void:
-	if not _pay(cost): return
-	G.S.boat = 1
-	var dp: Vector2 = G.depot.dump_point()
-	G.boat.launch_near(dp.x, dp.y)
-	G.say("Your Speed Boat is in the water near the depot. Walk up to it and press E to drive.", 7)
-	_done_buy()
 
 func _buy_fp(cost: float) -> void:
 	if not _pay(cost): return
@@ -1732,12 +1728,13 @@ func _buy_fp(cost: float) -> void:
 	_done_buy()
 
 func _buy_up(k: String, cost: float) -> void:
-	for u in G.ROBOT_UP + G.DEPOT_UP + G.JET_UP + G.RANGE_UP + G.FUN_UP:
+	for u in G.ROBOT_UP + G.DEPOT_UP + G.JET_UP + G.RANGE_UP + G.FUN_UP + G.BOAT_UP:
 		if u.k == k and G.S[k] < u.max:
 			if not _pay(cost): return
 			G.S[k] += 1
 			if k == "petCrab": G.S.pet = "crab"
 			if k == "petSlug": G.S.pet = "slug"
+			if k.begins_with("boat") and G.boat: G.boat.refit()
 	_done_buy()
 
 # ---------------------------------------------------------------- intro + ending

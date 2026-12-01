@@ -28,7 +28,7 @@ bool wet(ivec2 c) { return c.x >= 0 && c.y >= 0 && c.x < GN && c.y < GN && lake_
 
 // the water level at p: the highest wet corner of its grid cell, or failing that, of the cells around it
 float level_near(vec2 p, out float slot) {
-	vec2 f = clamp((p + HALF) / CELL, vec2(0.0), vec2(float(GN) - 1.001));
+	vec2 f = gridf(p);
 	ivec2 i = ivec2(floor(f));
 	float best = -1e9;
 	slot = -1.0;
@@ -108,7 +108,7 @@ void vertex() {
 }
 
 float hAt(vec2 xz) {
-	vec2 f = clamp((xz + HALF) / CELL, vec2(0.0), vec2(float(GN) - 1.001));
+	vec2 f = gridf(xz);
 	ivec2 i = ivec2(floor(f)); vec2 t = f - vec2(i);
 	return mix(mix(H(i), H(i + ivec2(1, 0)), t.x), mix(H(i + ivec2(0, 1)), H(i + ivec2(1, 1)), t.x), t.y);
 }

@@ -47,7 +47,7 @@ func _ready() -> void:
 
 ## the plan only depends on the baked world, so it's worked out once and kept (it took half a second
 ## at every start); bump PLAN_VER when the planning code changes
-const PLAN_VER := 3
+const PLAN_VER := 6
 const PLAN_PATH := "user://rides_plan.json"
 func _save_plan() -> void:
 	var o := {"ver": PLAN_VER, "towers": towers.map(func(v): return [v.x, v.y, v.z]), "h": tower_h,
@@ -148,11 +148,11 @@ func _anchors(p: Vector3, q: Vector3, up: bool) -> Array:
 func _plan_zips() -> void:
 	var tv := G.TRENCH
 	var goal := Vector2(G.vX(tv), G.vZ(tv))
-	var p := Vector3(52, 0, G.HALF - 26)
+	var p := Vector3(52, 0, G.EZ(26))
 	p.y = G.ground_at(p.x, p.z)
 	towers = [p]
 	tower_h = [TOWER_H]
-	for _n in 40:
+	for _n in 60:
 		var best := Vector3.INF
 		var best_s := -INF
 		var best_h: Array = []
@@ -161,18 +161,19 @@ func _plan_zips() -> void:
 		for pass_i in 2: # first try going down; only if that's impossible, a winch line going up
 			for a in 28:
 				var ang := a / 28.0 * TAU
-				for dist in [180.0, 300.0, 450.0, 650.0, 900.0, 1200.0]:
+				# (a winch line up the face of a ridge can be short and steep)
+				for dist in ([60.0, 100.0, 140.0, 180.0, 300.0, 450.0] if pass_i == 1 else [180.0, 300.0, 450.0, 650.0, 900.0, 1200.0]):
 					var q := Vector3(p.x + cos(ang) * dist, 0, p.z + sin(ang) * dist)
 					if absf(q.x) > G.HALF - 60 or absf(q.z) > G.HALF - 60: continue
 					q.y = G.ground_at(q.x, q.z)
 					var prog := here - Vector2(q.x, q.z).distance_to(goal)
-					if prog < dist * .25: continue
+					if prog < dist * (.1 if pass_i == 1 else .25): continue
 					var down := p.y - q.y
-					if pass_i == 0 and down < 25: continue
-					if pass_i == 1 and (down > -10 or down < -900): continue
+					if pass_i == 0 and down < 8: continue # (across the flat abyssal plain, lines can be gentle)
+					if pass_i == 1 and (down >= 8 or down < -900): continue
 					var hh := _anchors(p, q, pass_i == 1)
 					if hh.is_empty(): continue
-					var sc := (down if pass_i == 0 else 0.0) * 1.0 + prog * .7 - (float(hh[0]) + float(hh[1])) * 1.5
+					var sc := (down if pass_i == 0 else -down * .5) * 1.0 + prog * .7 - (float(hh[0]) + float(hh[1])) * 1.5
 					if sc > best_s:
 						best_s = sc
 						best = q
