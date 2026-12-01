@@ -414,7 +414,7 @@ func hud_update(P: Player, cam: Camera3D) -> void:
 	cbar.material.set_shader_parameter("level", tank_shown)
 	cbar.material.set_shader_parameter("flow", tank_flow)
 	cbar.material.set_shader_parameter("aspect", back.size.x / maxf(back.size.y, 1))
-	ctext.text = "%s: %s / %s L · %s %s L/s" % [G.TANKS[S.tank].n, G.big(S.carry), G.big(G.cap()), G.ARMS[S.arm].n, G.big(G.fill_rate())]
+	ctext.text = "%s: %s / %s L\n%s: %s L/s" % [G.TANKS[S.tank].n, G.big(S.carry), G.big(G.cap()), G.ARMS[S.arm].n, G.big(G.fill_rate())]
 	jrow.visible = S.jet > 0
 	if S.jet:
 		set_bar(fbar, P.fuel / G.j_fuel_max())
