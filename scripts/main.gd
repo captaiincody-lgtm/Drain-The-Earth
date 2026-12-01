@@ -231,7 +231,7 @@ func _boot() -> void:
 		if G.S.won: ui.show_ending()
 		elif gain > 1 and G.sea:
 			var c := G.take_liters(G.sea, gain)
-			G.credit(c)
+			G.credit(c, "machine")
 			get_tree().create_timer(.4).timeout.connect(func(): G.say("While you were away, your machines drained %s." % G.vol(c), 8))
 		if G.S.get("migrated", false):
 			G.S.erase("migrated")
@@ -430,9 +430,11 @@ func _process(delta: float) -> void:
 	var dt := minf(.05, delta)
 	var tp := Time.get_ticks_usec()
 	if _prof_on: prof["frame"] = maxf(prof.get("frame", 0.0), delta * 1e6)
+	# a true pause: no play time, no machines, no events, no sun moving (the waves still lap)
+	var sim := not ui.paused
 	G.time += dt
 	world.set_time(G.time)
-	if G.state == "play":
+	if G.state == "play" and sim:
 		P.yaw = yaw
 		P.update(dt)
 		tp = _pt("player", tp)
@@ -478,7 +480,7 @@ func _process(delta: float) -> void:
 		depot.sync_pumps()
 	tp = _pt("machines", tp)
 	tp = _pt("lakes+tex", tp)
-	depot.update_depot(dt)
+	depot.update_depot(dt if sim else 0.0)
 	robot.animate(dt, P)
 	G.beach.pose(dt, P)
 	tp = _pt("robot", tp)
@@ -490,7 +492,7 @@ func _process(delta: float) -> void:
 	world.update_patch(P.x, P.z)
 	tp = _pt("props", tp)
 	depot.animate(dt)
-	if G.state == "play":
+	if G.state == "play" and sim:
 		fun.update(dt, P)
 		drops.update(dt, P)
 		events.update(dt, P)
@@ -501,7 +503,7 @@ func _process(delta: float) -> void:
 	var ck := G.vAt(cp.x, cp.z)
 	var uw := G.is_wet(ck) and cp.y < G.level_at(ck)
 	var depth_below := G.level_at(ck) - cp.y if uw else 0.0
-	world.update_sky(dt)
+	world.update_sky(dt if sim else 0.0)
 	world.set_view(uw, depth_below, cp.y)
 	# the music muffles when the robot's ears are under, not the camera
 	var ears: Vector3 = robot.part("head").global_position + Vector3(0, .28, 0)

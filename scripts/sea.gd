@@ -285,7 +285,9 @@ func update(dt: float, P: Player) -> void:
 func chest_value(c: Dictionary) -> float:
 	var d := maxf(1.0, -float(c.y))
 	var secs := clampf(25 + pow(d, .75) * 1.6, 25, 400) * (3.0 if c.big else 1.0)
-	return maxf(40 * (1 + d / 50) * (3.0 if c.big else 1.0), G.income() * secs)
+	# a fixed floor by how deep it sits (the first shallow chest is a handful of coins), or the
+	# reference value of that much play time once the depot has grown
+	return roundf(maxf(6 * (1 + d / 20) * (3.0 if c.big else 1.0), G.ref_income() * secs))
 
 func _open_chest(c: Dictionary, P: Player) -> void:
 	G.S.chests.append(int(c.id))
@@ -293,6 +295,7 @@ func _open_chest(c: Dictionary, P: Player) -> void:
 	G.S.coins += v
 	var gems := 0
 	if c.big or randf() < .25: gems = 2 if c.big else 1
+	if G.S.chests.size() == 1: gems = maxi(gems, 1) # the first chest always has a gem in it
 	G.S.gems = int(G.S.gems) + gems
 	G.sfx.play("secret")
 	G.robot.AN.happy = 2

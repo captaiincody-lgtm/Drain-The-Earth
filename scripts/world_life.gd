@@ -313,7 +313,7 @@ func _update_gulls(dt: float, P: Player) -> void:
 					b.pos.y = G.ground_at(b.pos.x, b.pos.z) + absf(sin(G.time * 12)) * .08
 					b.vel = to.normalized()
 				else:
-					var amt := minf(G.S.coins * .02, maxf(1.0, G.income() * 20))
+					var amt := minf(G.S.coins * .02, maxf(1.0, G.ref_income() * 20))
 					amt = maxf(1.0, floorf(amt))
 					G.S.coins = maxf(0, G.S.coins - amt)
 					b.loot = amt

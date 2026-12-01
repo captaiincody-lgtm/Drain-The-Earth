@@ -401,7 +401,9 @@ func hud_update(P: Player, cam: Camera3D) -> void:
 	var seaM = -G.sea.L if G.sea else null
 	sub.text = (G.sig4(pct) + "% drained · " if pct >= .01 else "") + ("the sea is gone" if seaM == null else ("sea level 0 m" if seaM < .5 else "sea level −" + G.fmt_int(seaM) + " m"))
 	coins.text = G.RD + G.money(S.coins) + ("   · %d gem%s" % [S.gems, "" if S.gems == 1 else "s"] if S.gems > 0 else "")
-	rate.text = "+" + G.RD + G.money(G.auto_rate() * G.coin_mult()) + "/s from machines" + _boost_text()
+	rate.text = "+" + G.RD + G.money(G.auto_rate() * G.machine_mult()) + "/s from machines" + _boost_text()
+	Orders.update()
+	_update_project()
 	_update_boost_list()
 	# the shown level eases toward the real one, so pumped water flows in smoothly instead of in steps
 	var target := clampf(S.carry / G.cap(), 0, 1)
@@ -474,6 +476,34 @@ func _boost_text() -> String:
 	if ev != "": ev = "\n" + ev
 	return ev
 
+## the project card: the current work order, or what's worth buying next
+var proj_panel: PanelContainer
+var proj_lbls: Array = []
+var _proj_t := 0.0
+func _update_project() -> void:
+	if proj_panel == null:
+		proj_panel = PanelContainer.new()
+		proj_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		proj_panel.add_theme_stylebox_override("panel", sbox(Color(.04, .1, .17, .82), 12, Color("ffd23c"), 2, Vector4(12, 8, 12, 9)))
+		proj_panel.position = Vector2(14, 196)
+		proj_panel.custom_minimum_size.x = 300
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 3)
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		proj_panel.add_child(v)
+		proj_lbls = [lbl("", 14, Color("ffd23c"), F.baloo800, true), lbl("", 13, Color("e8f4ff"), F.inter600, true), lbl("", 12, C_LBL, F.inter600, true)]
+		for l in proj_lbls:
+			l.custom_minimum_size.x = 276
+			v.add_child(l)
+		hud.add_child(proj_panel)
+	_proj_t -= get_process_delta_time()
+	if _proj_t > 0: return
+	_proj_t = .5
+	var tx: Array = Orders.card_text() if G.S.get("showProject", true) else []
+	proj_panel.visible = not tx.is_empty() and G.state == "play"
+	for i in 3: proj_lbls[i].text = tx[i] if i < tx.size() else ""
+	proj_panel.reset_size()
+
 ## the active boosts, listed down the left side: name, what it does, and how long it has left
 var boost_box: VBoxContainer
 var boost_rows := {}
@@ -484,6 +514,7 @@ func _update_boost_list() -> void:
 		boost_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		boost_box.position = Vector2(14, 150)
 		hud.add_child(boost_box)
+	boost_box.position.y = 196 + (proj_panel.size.y + 10 if proj_panel and proj_panel.visible else 0)
 	for k in boost_rows.keys():
 		if not G.boosts.has(k):
 			boost_rows[k].panel.queue_free()
@@ -535,6 +566,7 @@ func _dep_mark(P: Player, cam: Camera3D) -> void:
 		_place_mark(cratemark, cratedist, Vector3(c.x, c.y + 2.5, c.z), dc, "Supply drop", dc >= 6)
 	var em = G.finale.marker(P) if G.finale else null
 	if em == null and G.events: em = G.events.marker(P)
+	if em == null: em = Orders.marker(P)
 	if em == null and G.sea_extras:
 		var s = G.sea_extras.sonar_target(P)
 		if s != null: em = [Vector3(s.x, s.y + 1.5, s.z), "Sonar: " + ("relic" if s.kind == "relic" else "treasure")]
@@ -1297,6 +1329,7 @@ func _tab_settings(body: VBoxContainer) -> void:
 			left.add_child(b)
 	left.add_child(h3("Camera & graphics"))
 	left.add_child(_check("Camera turns to follow you", S.autoCam, func(on): S.autoCam = on; G.main.save()))
+	left.add_child(_check("Show the project card (work orders, what to buy next)", S.get("showProject", true), func(on): S.showProject = on; G.main.save()))
 	left.add_child(_check("Shadows (turn off if it stutters)", S.shadows, func(on): S.shadows = on; G.world.set_shadows(on); G.main.save()))
 	left.add_child(h3("Save"))
 	left.add_child(lbl("Progress saves automatically. Machines keep working for up to 2 hours while you're away.", 13, Color("bcd6ea"), F.inter400, true))

@@ -101,9 +101,9 @@ func _mk(rows: Array, keys: Array) -> Array:
 	return out
 
 ## pump arms: how fast you pull water in (liters per second)
-var ARMS := _mk([["Cupped Hand", .05, 0, "A hand, cupped. Honest work."], ["Squeeze Bulb", .25, 10, "A rubber bulb. Squish, slurp."], ["Crank Pump", 1.5, 25, "Turn the handle. Feel the burn."], ["Bilge Pump", 12, 400, "Proper marine hardware."], ["Fire Nozzle", 120, 6000, "A fire hose, running backwards."], ["Turbine Intake", 3000, 2e5, "A jet-engine fan pointed at the sea."], ["Vortex Nozzle", 1e5, 1e7, "Makes a little whirlpool, then drinks it."], ["Hydro-Vac", 1e7, 2e9, "Industrial vacuum. Very loud."], ["Gravity Gauntlet", 1e11, 1e13, "Bends the water toward you."]], ["n", "r", "c", "d"])
+var ARMS := _mk([["Cupped Hand", .2, 0, "A hand, cupped. Honest work."], ["Squeeze Bulb", .6, 6, "A rubber bulb. Squish, slurp."], ["Crank Pump", 1.5, 25, "Turn the handle. Feel the burn."], ["Bilge Pump", 12, 400, "Proper marine hardware."], ["Fire Nozzle", 120, 6000, "A fire hose, running backwards."], ["Turbine Intake", 3000, 2e5, "A jet-engine fan pointed at the sea."], ["Vortex Nozzle", 1e5, 1e7, "Makes a little whirlpool, then drinks it."], ["Hydro-Vac", 1e7, 2e9, "Industrial vacuum. Very loud."], ["Gravity Gauntlet", 1e11, 1e13, "Bends the water toward you."]], ["n", "r", "c", "d"])
 ## back tanks: how much you carry (liters)
-var TANKS := _mk([["Water Bottle", .5, 0, "Half a liter. A start."], ["Canteen", 2, 3, "Army surplus."], ["Jerry Can", 20, 60, "Sturdy, red, slightly dented."], ["Scuba Tank", 100, 600, "Twin cylinders. Now holding water instead of air."], ["Keg", 500, 8000, "Do not ask what it held before."], ["Barrel Pack", 5000, 2e5, "A whole drum, strapped on."], ["Tanker Pack", 1e6, 1e8, "A backpack the size of a decision."], ["Pocket Dimension Tank", 1e13, 1e15, "Small on the outside. Very not on the inside."]], ["n", "cap", "c", "d"])
+var TANKS := _mk([["Water Bottle", 1, 0, "One liter. A start."], ["Canteen", 3, 4, "Army surplus."], ["Jerry Can", 20, 60, "Sturdy, red, slightly dented."], ["Scuba Tank", 100, 600, "Twin cylinders. Now holding water instead of air."], ["Keg", 500, 8000, "Do not ask what it held before."], ["Barrel Pack", 5000, 2e5, "A whole drum, strapped on."], ["Tanker Pack", 1e6, 1e8, "A backpack the size of a decision."], ["Pocket Dimension Tank", 1e13, 1e15, "Small on the outside. Very not on the inside."]], ["n", "cap", "c", "d"])
 ## each pump arm has its own four parts, and each part does something different
 var ARM_PARTS := [["imp", "Impeller", "Spins faster, pumps more.", 5, [.1, .18, .3, .45, .65]],
 	["crit", "Lucky Gulp", "Now and then the pump takes a huge gulp: ten seconds of water at once. If it overfills your tank, the extra shoots straight to the depot.", 4, [.15, .25, .4, .6]],
@@ -196,6 +196,7 @@ func _init() -> void:
 	var autos := [["Intern Bot", "Unpaid. Very enthusiastic. Carries a cup."], ["Garden Hose", "Gravity does the rest. Somehow."], ["Fire Engine", "Running in reverse."], ["Pump Station", "Industrial suction."], ["Pipeline to the Desert", "Nevada has questions."], ["Tanker Fleet", "Fill up, sail off, don't come back."], ["River Reverser", "Rivers now flow out of the sea."], ["Cloud Factory", "Mass-produced evaporation."], ["Orbital Straw", "A very long straw. From orbit."], ["Comet Cannon", "Fires frozen water into deep space."], ["Black Hole Drain", "Tiny, tame, terrifyingly thirsty."], ["Siphon to Mars", "Mars wanted oceans anyway."]]
 	for k in autos.size():
 		AUTO.append({"n": autos[k][0], "d": autos[k][1], "r": nice(AUTO_R0 * pow(AUTO_RX, k)), "c": nice(AUTO_C0 * pow(AUTO_CX, k))})
+	AUTO[0].r = .04 # the intern is a helper, not a replacement for you: a fifth of a cupped hand
 
 ## machine tuning (see tools/sim.gd): each tier pumps AUTO_RX× more and costs AUTO_CX× more;
 ## each unit costs AUTO_GROWTH× the last; owning 10/25/50/100/200 of one multiplies its output
@@ -663,7 +664,7 @@ var S := {}
 func fresh() -> Dictionary:
 	var own := []
 	for _i in AUTO.size(): own.append(0)
-	return {"ver": 2, "D": 0.0, "R": 0.0, "oceanGone": false, "coins": 0.0, "carry": 0.0, "arm": 0, "armMax": 0, "tank": 0, "tankMax": 0, "armUp": [], "tankUp": [],
+	return {"ver": 2, "D": 0.0, "R": 0.0, "oceanGone": false, "order": 0, "bubblePopped": false, "coins": 0.0, "carry": 0.0, "arm": 0, "armMax": 0, "tank": 0, "tankMax": 0, "armUp": [], "tankUp": [],
 		"jet": 0, "jThrust": 0, "jVec": 0, "jFuel": 0, "jRech": 0, "claws": 0, "reach": 0, "spout": 0,
 		"subTab": "arm:0", "toolCat": "arm", "robCat": "move", "funCat": "luck", "song": 0, "maxDepth": 0.0, "tapes": [], "own": own,
 		"servo": 0, "spring": 0, "dbl": 0, "turbo": 0, "jets": 0, "slick": 0, "prop": 0, "skim": 0, "magnet": 0, "ballast": 0, "floaty": 0, "cannon": 0, "luck": 0, "compound": 0, "bubbleVal": 0, "rainbow": 0, "duck": 0, "petCrab": 0, "petSlug": 0, "pet": "", "duckPaddle": 0, "duckNose": 0, "hats": [""], "hat": "", "trails": [""], "trail": "", "drops": [], "nextDrop": 0.0, "nextEvent": 0.0, "tod": .32, "gems": 0, "fins": 0, "aqjet": 0, "lamp": 0, "sonar": 0, "relics": [], "chests": [], "pearls": [], "pinged": [], "knits": [], "wear": {"ant": false, "scarf": false, "charm": "", "warmers": false}, "bottles": 0,
@@ -700,6 +701,7 @@ func load_game() -> bool:
 		f.petCrab = 1
 		f.pet = "crab"
 	S = f
+	if not o.S.has("order") and float(S.D) >= 150: S.order = Orders.LIST.size() # past the starter orders already
 	lakes_from_save(o.get("lakes", []))
 	# saves from before the water ledger: work out R from what's physically left, and make sure the
 	# depot has at least that much banked (old saves could be physically far ahead of their liters)
@@ -763,7 +765,8 @@ func part_cost(line: String, i: int, k: String, n: int) -> float:
 			if n >= d[4].size(): return INF # already maxed: nothing left to buy
 			fr = d[4][n]
 	var cheap := line == "arm" and i == 0
-	return maxf(.3 if cheap else 1.0, part_base(line, i) * fr * (.3 if cheap else 1.0))
+	if cheap: return maxf(1.0, roundf(part_base(line, i) * fr * 1.6))
+	return maxf(1.0, part_base(line, i) * fr)
 
 func base_speed() -> float: return relic("move") * 7.0 * pow(1.2, S.servo) * (2.0 if boost("speed") else 1.0)
 func jump_v() -> float: return sqrt(relic("jump")) * 9.5 * sqrt(1 + .15 * S.spring) * (1.45 if boost("jump") else 1.0) # jump height grows 15% per level
@@ -786,12 +789,27 @@ func stage_idx() -> int:
 		if S.D < STAGES[i][0]: return i
 	return STAGES.size() - 1
 
-func credit(c: float) -> void:
+## where liters came from matters for pay: water you carry gets your pump's Mineral Filter and any
+## cash boost; machine water only gets the depot-wide bonuses (relics, the refinery)
+func credit(c: float, src := "hand") -> void:
 	if c <= 0: return
 	S.D = minf(TOTAL, S.D + c)
-	S.coins += c * coin_mult()
+	S.coins += c * (machine_mult() if src == "machine" else coin_mult())
+func machine_mult() -> float: return relic("cash") * (1.0 + .25 * S.ref)
 
-func income() -> float: return maxf(auto_rate(), .2) * coin_mult()
+func income() -> float: return maxf(auto_rate(), .2) * machine_mult()
+
+## what a find (a chest, a bottle, a drop) is worth: a fixed reference for how far along the depot
+## is, not your own income, so buying machines never makes treasure worth more or less
+const REF_INCOME := [.05, .06, .1, .2, 3.0, 250.0, 1e4, 3e6, 1.5e10, 3e11, 2.5e13, 8e15, 3e16, 1e17, 1.5e17]
+func ref_income() -> float:
+	var i := stage_idx()
+	var lo: float = STAGES[i - 1][0] if i > 0 else 0.0
+	var hi: float = STAGES[i][0]
+	var f := clampf(log(maxf(S.D, 1.0) / maxf(lo, 1.0)) / maxf(log(hi / maxf(lo, 1.0)), 1e-6), 0, 1) if i > 0 else 0.0
+	var a: float = REF_INCOME[i]
+	var b: float = REF_INCOME[mini(i + 1, REF_INCOME.size() - 1)]
+	return a * pow(b / a, f)
 
 ## the tank got smaller (a different tank, a boost ran out): what no longer fits goes to the depot
 func spill_excess() -> void:

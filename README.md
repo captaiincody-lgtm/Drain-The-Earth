@@ -75,7 +75,9 @@ contrast and bloom. The beach sand has wind ripples, grains, shells and a wet ba
 | `scripts/depot.gd` | Depot stages, machines, radio, secrets, field pumps |
 | `scripts/fun.gd` | Quackers, lucky bubbles and boosts, trails |
 | `scripts/drops.gd` | The pirate supply ship and crates |
-| `scripts/events.gd` | The twelve-minute events |
+| `scripts/events.gd` | Events (one every 4–8 minutes of play, never the same kind twice in a row) and visitors |
+| `scripts/orders.gd` | The project card: starter work orders, then the suggested next purchase |
+| `tools/sim.gd` | Headless economy runner (see below) |
 | `scripts/fx.gd` | Particles, ripples, streams, whirlpool, footprints, underwater effects |
 | `scripts/audio.gd` | Procedural music (9 songs) and sound effects, synthesized at runtime |
 | `scripts/ui.gd` | HUD, Workshop, intro and ending screens |
@@ -93,7 +95,25 @@ You only need these if you change the world generation or the models in the web 
 
 ## Saves
 
-Progress saves to `user://drain_the_earth.json` every 8 seconds and when you quit. Machines keep working for up to 2 hours while you're away.
+Progress saves to `user://drain_the_earth.json` every 8 seconds and when you quit. Machines keep working for up to an hour while you're away. Esc pauses for real: no play time, no machines, no events.
+
+Saves carry a version number (`ver`). Version 2 introduced the water ledger: loading an older save works out how many liters are physically gone from the world and sets the depot total to match.
+
+## The water ledger
+
+Every cubic metre of water in the basin is worth a fixed number of liters, set by how deep it sits (`G._build_ledger`, from the hypsometry and the depth curve). Shallow water is cheap and trench water is worth a great deal, so the total over all the water is exactly 1.335 sextillion L however it's drained. `S.R` is every liter physically taken out; `S.D` is what's banked in the depot.
+
+The ocean keeps its identity as it drops: when it splits at a ridge, the part leading down to the Mariana Trench stays the ocean and the rest become trapped lakes. Machines only pump the ocean. Trapped lakes are cleared by hand or with field pumps (each empties its lake in a minute or two).
+
+Machine water pays the depot-wide bonuses only (relics, refinery); the Mineral Filter and cash boosts apply to water you carry. Treasure, drops and visitors pay from a fixed reference for how far the depot has grown (`G.ref_income`), not from your own income.
+
+## Balance simulator
+
+```
+godot --headless --path . --script res://tools/sim.gd -- machine 900 50
+```
+
+Runs the economy with no rendering: `machine` buys the best-value machine as it goes, `naive` only the cheapest; then the number of minutes and the starting coins. It prints when each machine tier and depot stage arrives and how much water is left in trapped lakes. Tuning overrides: `cx=32 growth=1.15 ms=1.5,1.5,1.5,1.5,2`.
 
 ## Fonts
 

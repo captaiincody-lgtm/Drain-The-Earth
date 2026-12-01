@@ -202,7 +202,10 @@ func _save() -> void:
 
 func _reward() -> float:
 	var S: Dictionary = G.S
-	return (25 + S.D * G.coin_mult() * randf_range(.04, .09) + G.income() * randf_range(60, 120)) * randf_range(.8, 1.25)
+	if not S.get("firstDropPaid", false):
+		S.firstDropPaid = true
+		return 15.0 # the first drop is always the same small care package
+	return roundf((4 + G.ref_income() * randf_range(70, 110)) * randf_range(.8, 1.25))
 
 # ---------------------------------------------------------------- each frame
 func update(dt: float, P) -> void:
@@ -210,7 +213,7 @@ func update(dt: float, P) -> void:
 	# supply drops come in windows: each window has an even chance of one drop, at a random moment
 	if not S.has("dropWin") or S.dropWin <= 0:
 		S.dropWin = S.played + EVERY
-		S.nextDrop = S.played + 60.0 + randf() * 90 # the first one comes early
+		S.nextDrop = S.played + 120.0 # the first one always comes two minutes in
 	if S.played >= S.dropWin:
 		S.dropWin = S.played + EVERY
 		S.nextDrop = S.played + randf() * EVERY if randf() < .5 else -1.0

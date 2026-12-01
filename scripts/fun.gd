@@ -353,6 +353,9 @@ func on_splash() -> void:
 # ---------------------------------------------------------------- lucky bubbles
 func _update_bubbles(dt: float, P: Player) -> void:
 	var S: Dictionary = G.S
+	# the very first bubble is a sure thing: a minute in, just offshore near you, and it waits
+	if G.sea and not S.get("firstBubble", false) and not S.get("bubblePopped", false) and S.played > 50 and randf() < dt * 3:
+		if _spawn_bubble(P, 14.0, "pump", true): S.firstBubble = true
 	if G.sea:
 		# one bubble at a random moment in each window, and never more than three waiting at once
 		bubble_t -= dt
@@ -369,14 +372,14 @@ func _update_bubbles(dt: float, P: Player) -> void:
 		var b: Dictionary = bubbles[i]
 		b.t += dt
 		var w := G.surface_at(b.x, b.z)
-		if w.is_empty() or b.t > 90:
+		if w.is_empty() or b.t > b.get("life", 90.0):
 			_pop(b, false)
 			bubbles.remove_at(i)
 			i -= 1
 			continue
 		b.y = G.damp(b.y, w[0] + .55 + sin(G.time * 2 + b.x) * .15, 3, dt)
 		b.node.position = Vector3(b.x, b.y, b.z)
-		var s := minf(1, b.t * 2) * (1 + .06 * sin(G.time * 5 + b.z)) * (minf(1, (90 - b.t) / 3))
+		var s := minf(1, b.t * 2) * (1 + .06 * sin(G.time * 5 + b.z)) * (minf(1, (b.get("life", 90.0) - b.t) / 3))
 		b.node.scale = Vector3.ONE * s
 		var col: Array = Fx.CONF[randi() % 5] if b.rainbow else _boost_col(b.kind)
 		if randf() < dt * 6: G.fx.emit(b.node.position + Vector3((randf() - .5) * .8, (randf() - .5) * .8, (randf() - .5) * .8), Vector3(0, .5, 0), .7, .1, col, 0, 1, 2)
@@ -396,10 +399,11 @@ func _update_bubbles(dt: float, P: Player) -> void:
 				G.overflow(extra)
 
 ## a boost you already have adds its time; with Compound Interest, cash/pump/tank also double again
+const BOOST_MAX_SECS := 90.0
 static func add_boost(k: String, secs: float) -> void:
 	var had: bool = G.boost(k)
-	G.boosts[k] = G.boosts.get(k, 0.0) + secs
-	var cap := pow(2, 1 + G.S.get("compound", 0))
+	G.boosts[k] = minf(BOOST_MAX_SECS, G.boosts.get(k, 0.0) + secs)
+	var cap := minf(8.0, pow(2, 1 + G.S.get("compound", 0)))
 	if not had: G.boost_x[k] = 2.0
 	elif k in ["cash", "pump", "tank"] and G.S.get("compound", 0) > 0:
 		G.boost_x[k] = minf(G.boost_x.get(k, 2.0) * 2, cap)
@@ -417,31 +421,44 @@ static func boost_name(k: String) -> String:
 		if b[0] == k: return b[1]
 	return k
 
-func _spawn_bubble(P: Player) -> void:
+func _spawn_bubble(P: Player, rmax := 38.0, force_kind := "", first := false) -> bool:
 	var S: Dictionary = G.S
-	for tries in 30:
+	var cx: float = P.x
+	var cz: float = P.z
+	if first: # just offshore from the depot, where everyone starts
+		var sc: int = G.depot.nearest_sea_cell()
+		if sc >= 0:
+			cx = G.vX(sc)
+			cz = G.vZ(sc)
+	for tries in 40:
 		var a := randf() * TAU
-		var r := 8 + randf() * 30
-		var x := P.x + sin(a) * r
-		var z := P.z + cos(a) * r
+		var r := 6 + randf() * (rmax - 6)
+		var x := cx + sin(a) * r
+		var z := cz + cos(a) * r
 		var w := G.surface_at(x, z)
 		if w.is_empty() or G.lake_of(int(w[1])) != G.sea: continue
 		var rb = randf() * 100 < [0, 6, 10, 15][S.rainbow]
-		var kind: String = G.BOOSTS[randi() % G.BOOSTS.size()][0]
+		if first:
+			rb = false
+			if absf(w[0] - G.ground_at(x, z)) > 3.0: continue # shallow enough to wade to
+		var kind: String = force_kind if force_kind != "" else G.BOOSTS[randi() % G.BOOSTS.size()][0]
 		var m := MeshInstance3D.new()
 		m.mesh = bubble_mesh
 		m.material_override = rainbow_mat if rb else boost_mats[kind]
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(m)
-		bubbles.append({"node": m, "x": x, "z": z, "y": w[0] - 2.0, "t": 0.0, "rainbow": rb, "kind": kind})
+		bubbles.append({"node": m, "x": x, "z": z, "y": w[0] - 2.0, "t": 0.0, "rainbow": rb, "kind": kind, "first": first, "life": 400.0 if first else 90.0})
 		for q in 10: G.fx.emit(Vector3(x, w[0], z), Vector3((randf() - .5) * .6, 1 + randf(), (randf() - .5) * .6), 1, .12, Fx.BUBBLE, 1.5, .5)
-		return
+		return true
+	return false
 
 func _pop(b: Dictionary, got: bool) -> void:
 	var p: Vector3 = b.node.position
 	b.node.queue_free()
+	if b.get("first", false) and not got: G.S.firstBubble = false # it drifted off unpopped: send another
 	if not got: return
 	var S: Dictionary = G.S
+	S.bubblePopped = true
 	var secs: float = G.BOOST_SECS[S.bubbleVal]
 	G.sfx.play("bubble")
 	G.robot.AN.happy = 1.5

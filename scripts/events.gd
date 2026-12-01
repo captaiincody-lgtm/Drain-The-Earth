@@ -4,6 +4,9 @@ extends Node3D
 ## that carries water in, a squad of helper robots, a meteor shower, or bottles washing up on the beach.
 
 const EVERY := 720.0
+const EVERY_MIN := 240.0 # something happens every 4–8 minutes of play
+const EVERY_MAX := 480.0
+var recent: Array = []
 const KINDS := ["rain", "spout", "tsunami", "squad", "meteors", "bottles", "uncle", "starfall", "grandma", "prof", "dj", "mail"]
 const NAMES := {"rain": "Rainstorm", "spout": "Waterspout", "tsunami": "Tsunami", "squad": "Robot Squad", "meteors": "Meteor Shower", "bottles": "Bottles Ashore", "uncle": "Uncle Bolt", "starfall": "Fallen Star", "grandma": "Granny Gears", "prof": "Professor Sprocket", "dj": "DJ Woofer", "mail": "Postbot"}
 ## robot visitors who walk up to you and want a word (Uncle Bolt has his own, fancier arrival)
@@ -73,13 +76,16 @@ func _take(liters: float) -> float:
 
 func start(k := "") -> void:
 	if k == "":
-		var opts: Array = KINDS.filter(func(x): return x != last)
+		var opts: Array = KINDS.filter(func(x): return x != last and not recent.has(x))
+		if opts.is_empty(): opts = KINDS.filter(func(x): return x != last)
 		k = opts[randi() % opts.size()]
 		if G.night > .5 and last != "starfall" and randf() < .35: k = "starfall" # stars fall at night
 	if G.sea == null and k in ["rain", "spout", "tsunami", "squad"]: k = "meteors"
 	end()
 	kind = k
 	last = k
+	recent.append(k)
+	if recent.size() > 3: recent.pop_front()
 	t = 0.0
 	data = {}
 	G.sfx.play("trapped" if k == "tsunami" else "level")
@@ -188,9 +194,9 @@ func end() -> void:
 
 func update(dt: float, P) -> void:
 	var S: Dictionary = G.S
-	if not S.has("nextEvent") or S.nextEvent <= 0: S.nextEvent = S.played + EVERY
+	if not S.has("nextEvent") or S.nextEvent <= 0: S.nextEvent = S.played + randf_range(EVERY_MIN, EVERY_MAX)
 	if kind == "" and S.played >= S.nextEvent:
-		S.nextEvent = S.played + EVERY
+		S.nextEvent = S.played + randf_range(EVERY_MIN, EVERY_MAX)
 		start()
 	storm = G.damp(storm, 1.0 if kind == "rain" and t < length - 4 else 0.0, .8, dt)
 	rain.visible = storm > .01
@@ -824,7 +830,7 @@ func _visitor_talk() -> void:
 			if G.world_life: G.world_life.fireworks(r.g.global_position + Vector3(0, 4, 0), 4)
 			return
 		"mail":
-			var v := maxf(50.0, G.income() * 90)
+			var v := maxf(50.0, G.ref_income() * 90)
 			S.coins += v
 			var from: String = ["Uncle Bolt", "Granny Gears", "the Robot Squad", "Professor Sprocket"][randi() % 4]
 			data.speech.text = "Have a great day!"
@@ -861,7 +867,7 @@ func _uncle_offer() -> void:
 			if k == "petSlug": S.pet = "slug"})
 	# nothing game-breaking: no Pocket Portal or Heli-brella, and nothing far beyond what you could
 	# save up for yourself soon (a few times your money, or about fifteen minutes of income)
-	var limit := maxf(maxf(S.coins * 4, G.income() * 900), 600.0)
+	var limit := maxf(maxf(S.coins * 4, G.ref_income() * 900), 600.0)
 	c = c.filter(func(o): return o.cost < INF and o.cost <= limit and not o.get("op", false))
 	c.sort_custom(func(a, b): return a.cost > b.cost)
 	var top := c.slice(0, 5)
@@ -1044,7 +1050,7 @@ func _meteors(dt: float, P) -> void:
 				var a := randf() * TAU
 				G.fx.emit(to + Vector3(0, .3, 0), Vector3(cos(a) * 5, 2 + randf() * 5, sin(a) * 5), .8, .25, [1, .8, .35], -8, .8)
 			G.sfx.play("land_3")
-			_pickup(to, "star", 10 + G.income() * 15)
+			_pickup(to, "star", 10 + G.ref_income() * 15)
 		i -= 1
 
 func _wash_up_bottles() -> void:
@@ -1062,10 +1068,10 @@ func _wash_up_bottles() -> void:
 		for d in [Vector2(2, 0), Vector2(-2, 0), Vector2(0, 2), Vector2(0, -2)]:
 			if G.surface_at(x + d.x, z + d.y).size(): near = true
 		if not near: continue
-		_pickup(Vector3(x, G.ground_at(x, z), z), "bottle", 5 + G.income() * 10)
+		_pickup(Vector3(x, G.ground_at(x, z), z), "bottle", 5 + G.ref_income() * 10)
 		placed += 1
 	if placed == 0: # no beach nearby: they bob up right next to you
-		for i in 5: _pickup(Vector3(P.x + (randf() - .5) * 16, G.ground_at(P.x, P.z), P.z + (randf() - .5) * 16), "bottle", 5 + G.income() * 10)
+		for i in 5: _pickup(Vector3(P.x + (randf() - .5) * 16, G.ground_at(P.x, P.z), P.z + (randf() - .5) * 16), "bottle", 5 + G.ref_income() * 10)
 
 func _pickup(at: Vector3, what: String, value: float) -> void:
 	var n := Node3D.new()

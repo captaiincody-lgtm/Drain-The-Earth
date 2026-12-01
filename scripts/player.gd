@@ -244,7 +244,7 @@ func update(dt: float) -> void:
 	var AN := AN()
 	S.played += dt
 	var ar := G.auto_rate()
-	if ar > 0 and G.sea: G.credit(G.take_liters(G.sea, ar * dt))
+	if ar > 0 and G.sea: G.credit(G.take_liters(G.sea, ar * dt), "machine")
 	var q = S.pumps.size() - 1
 	while q >= 0:
 		var lk = G.depot.pump_lake(S.pumps[q])
