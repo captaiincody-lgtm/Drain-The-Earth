@@ -379,7 +379,7 @@ func chest_value(c: Dictionary) -> float:
 	var secs := clampf(25 + pow(d, .75) * 1.6, 25, 400) * (3.0 if c.big else 1.0)
 	# a fixed floor by how deep it sits (the first shallow chest is a handful of coins), or the
 	# reference value of that much play time once the depot has grown
-	return roundf(maxf(6 * (1 + d / 20) * (3.0 if c.big else 1.0), G.ref_income() * secs))
+	return roundf(maxf(G.prof("chest_floor") * (1 + d / 20) * (3.0 if c.big else 1.0), G.ref_income() * secs))
 
 func _open_chest(c: Dictionary, P: Player) -> void:
 	G.S.chests.append(int(c.id))

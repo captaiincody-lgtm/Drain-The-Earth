@@ -196,7 +196,26 @@ func _init() -> void:
 	var autos := [["Intern Bot", "Unpaid. Very enthusiastic. Carries a cup."], ["Garden Hose", "Gravity does the rest. Somehow."], ["Fire Engine", "Running in reverse."], ["Pump Station", "Industrial suction."], ["Pipeline to the Desert", "Nevada has questions."], ["Tanker Fleet", "Fill up, sail off, don't come back."], ["River Reverser", "Rivers now flow out of the sea."], ["Cloud Factory", "Mass-produced evaporation."], ["Orbital Straw", "A very long straw. From orbit."], ["Comet Cannon", "Fires frozen water into deep space."], ["Black Hole Drain", "Tiny, tame, terrifyingly thirsty."], ["Siphon to Mars", "Mars wanted oceans anyway."]]
 	for k in autos.size():
 		AUTO.append({"n": autos[k][0], "d": autos[k][1], "r": nice(AUTO_R0 * pow(AUTO_RX, k)), "c": nice(AUTO_C0 * pow(AUTO_CX, k))})
-	AUTO[0].r = .04 # the intern is a helper, not a replacement for you: a fifth of a cupped hand
+	apply_profile("expedition")
+
+## opening balance profiles: the first few tools and helpers, switchable per save (Settings) and in
+## the simulator (profile=classic). "expedition" is the director's brief; "classic" is how the game
+## opened before it (a slower, grindier start).
+const PROFILES := {
+	"expedition": {"hand": .2, "bulb": .6, "bulb_c": 6.0, "bottle": 1.0, "canteen": 3.0, "canteen_c": 4.0, "intern": .04, "imp_cheap": 1.6, "first_drop": 15.0, "chest_floor": 6.0},
+	"classic": {"hand": .05, "bulb": .25, "bulb_c": 10.0, "bottle": .5, "canteen": 2.0, "canteen_c": 3.0, "intern": .1, "imp_cheap": .3, "first_drop": 40.0, "chest_floor": 40.0},
+}
+var profile := "expedition"
+func prof(k: String) -> float: return float(PROFILES[profile][k])
+func apply_profile(name: String) -> void:
+	profile = name if PROFILES.has(name) else "expedition"
+	ARMS[0].r = prof("hand")
+	ARMS[1].r = prof("bulb")
+	ARMS[1].c = prof("bulb_c")
+	TANKS[0].cap = prof("bottle")
+	TANKS[1].cap = prof("canteen")
+	TANKS[1].c = prof("canteen_c")
+	if AUTO.size(): AUTO[0].r = prof("intern")
 
 ## machine tuning (see tools/sim.gd): each tier pumps AUTO_RX× more and costs AUTO_CX× more;
 ## each unit costs AUTO_GROWTH× the last; owning 10/25/50/100/200 of one multiplies its output
@@ -664,7 +683,7 @@ var S := {}
 func fresh() -> Dictionary:
 	var own := []
 	for _i in AUTO.size(): own.append(0)
-	return {"ver": 2, "D": 0.0, "R": 0.0, "oceanGone": false, "order": 0, "bubblePopped": false, "chDone": 0, "chSeen": -1, "taskPaid": [], "regions": {}, "regionsCleared": 0, "boat": 0, "boatPos": [], "pin": 0, "zipRides": 0, "slideRides": 0, "fpCleared": 0, "pumpNet": false, "firstWreck": false, "coins": 0.0, "carry": 0.0, "arm": 0, "armMax": 0, "tank": 0, "tankMax": 0, "armUp": [], "tankUp": [],
+	return {"ver": 2, "profile": profile, "D": 0.0, "R": 0.0, "oceanGone": false, "order": 0, "bubblePopped": false, "chDone": 0, "chSeen": -1, "taskPaid": [], "regions": {}, "regionsCleared": 0, "boat": 0, "boatPos": [], "pin": 0, "zipRides": 0, "slideRides": 0, "fpCleared": 0, "pumpNet": false, "firstWreck": false, "coins": 0.0, "carry": 0.0, "arm": 0, "armMax": 0, "tank": 0, "tankMax": 0, "armUp": [], "tankUp": [],
 		"jet": 0, "jThrust": 0, "jVec": 0, "jFuel": 0, "jRech": 0, "claws": 0, "reach": 0, "spout": 0,
 		"subTab": "arm:0", "toolCat": "arm", "robCat": "move", "funCat": "luck", "song": 0, "maxDepth": 0.0, "tapes": [], "own": own,
 		"servo": 0, "spring": 0, "dbl": 0, "turbo": 0, "jets": 0, "slick": 0, "prop": 0, "skim": 0, "magnet": 0, "ballast": 0, "floaty": 0, "cannon": 0, "luck": 0, "compound": 0, "bubbleVal": 0, "rainbow": 0, "duck": 0, "petCrab": 0, "petSlug": 0, "pet": "", "duckPaddle": 0, "duckNose": 0, "hats": [""], "hat": "", "trails": [""], "trail": "", "drops": [], "nextDrop": 0.0, "nextEvent": 0.0, "tod": .32, "gems": 0, "fins": 0, "aqjet": 0, "lamp": 0, "sonar": 0, "relics": [], "chests": [], "pearls": [], "pinged": [], "knits": [], "wear": {"ant": false, "scarf": false, "charm": "", "warmers": false}, "bottles": 0,
@@ -701,6 +720,7 @@ func load_game() -> bool:
 		f.petCrab = 1
 		f.pet = "crab"
 	S = f
+	apply_profile(String(S.get("profile", "expedition")))
 	if not o.S.has("order") and float(S.D) >= 150: S.order = Orders.LIST.size() # past the starter orders already
 	Chapters.migrate(S, o.S.has("chDone"))
 	lakes_from_save(o.get("lakes", []))
@@ -766,7 +786,7 @@ func part_cost(line: String, i: int, k: String, n: int) -> float:
 			if n >= d[4].size(): return INF # already maxed: nothing left to buy
 			fr = d[4][n]
 	var cheap := line == "arm" and i == 0
-	if cheap: return maxf(1.0, roundf(part_base(line, i) * fr * 1.6))
+	if cheap: return maxf(1.0, roundf(part_base(line, i) * fr * prof("imp_cheap")))
 	return maxf(1.0, part_base(line, i) * fr)
 
 func base_speed() -> float: return relic("move") * 7.0 * pow(1.2, S.servo) * (2.0 if boost("speed") else 1.0)

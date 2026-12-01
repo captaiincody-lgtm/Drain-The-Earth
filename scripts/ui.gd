@@ -1575,6 +1575,12 @@ func _tab_settings(body: VBoxContainer) -> void:
 	left.add_child(h3("Camera & graphics"))
 	left.add_child(_check("Camera turns to follow you", S.autoCam, func(on): S.autoCam = on; G.main.save()))
 	left.add_child(_check("Show the project card (work orders, what to buy next)", S.get("showProject", true), func(on): S.showProject = on; G.main.save()))
+	left.add_child(_check("Classic opening balance (the slower start from before the expedition update)", S.get("profile", "expedition") == "classic", func(on):
+		S.profile = "classic" if on else "expedition"
+		G.apply_profile(S.profile)
+		G.spill_excess()
+		G.robot.build_tools()
+		G.main.save()))
 	left.add_child(_check("Reduced motion (no camera shake, swoops or speed zoom)", S.get("reduceMotion", false), func(on): S.reduceMotion = on; G.main.save()))
 	left.add_child(_check("Shadows (turn off if it stutters)", S.shadows, func(on): S.shadows = on; G.world.set_shadows(on); G.main.save()))
 	left.add_child(h3("Save"))

@@ -6,12 +6,14 @@ const LIST := [
 	{"id": "pour", "t": "Fill your bottle at the water's edge, then pour it into the depot", "pay": 3.0},
 	{"id": "imp", "t": "Fit an Impeller to your Cupped Hand (Tab → Tools)", "pay": 2.0},
 	{"id": "canteen", "t": "Buy the Canteen: three times the water per trip", "pay": 3.0},
-	{"id": "bubble", "t": "Pop the bubble floating offshore", "pay": 3.0},
 	{"id": "intern", "t": "Hire an Intern Bot to pump while you're out (Tab → Machines)", "pay": 5.0},
 	{"id": "bulb", "t": "Buy the Squeeze Bulb", "pay": 8.0},
+	{"id": "bubble", "t": "Pop a bubble offshore (one floats up near the depot)", "pay": 3.0},
 	{"id": "bathtub", "t": "Fill the depot up to a Bathtub (150 L)", "pay": 25.0},
 ]
 
+## the bubble order never holds you up: if no bubble has reached you after this long, it lets itself go
+const BUBBLE_WAIT := 60.0
 static func idx() -> int: return int(G.S.get("order", 0))
 static func active() -> Dictionary: return LIST[idx()] if idx() < LIST.size() else {}
 
@@ -21,7 +23,7 @@ static func is_done(o: Dictionary) -> bool:
 		"pour": return S.D >= .5
 		"imp": return int(G.parts_of("arm", 0).imp) >= 1 or S.armMax >= 1
 		"canteen": return S.tankMax >= 1
-		"bubble": return bool(S.get("bubblePopped", false))
+		"bubble": return bool(S.get("bubblePopped", false)) or float(S.played) - float(S.get("orderAt", S.played)) > BUBBLE_WAIT
 		"intern": return S.own[0] >= 1
 		"bulb": return S.armMax >= 1
 		"bathtub": return S.D >= 150
@@ -34,6 +36,7 @@ static func update() -> void:
 		var o := active()
 		S.coins += float(o.pay)
 		S.order = idx() + 1
+		S.orderAt = float(S.played)
 		G.sfx.play("level")
 		if idx() >= LIST.size():
 			G.say("The shack is running! The Field Notebook on the left will point you at what to do next (N pins a different entry).", 8)

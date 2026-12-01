@@ -17,15 +17,18 @@ func _ready() -> void:
 	var minutes: float = float(args[1]) if args.size() > 1 else 480.0
 	var seed_coins: float = float(args[2]) if args.size() > 2 else 50.0
 	var G = get_node("/root/G")
+	var prof_name := "expedition"
 	# optional tuning overrides: rx= cx= growth= ms=a,b,c,d,e
 	for a in args:
 		if a.begins_with("cx="): G.AUTO_CX = float(a.substr(3))
 		if a.begins_with("rx="): G.AUTO_RX = float(a.substr(3))
 		if a.begins_with("growth="): G.AUTO_GROWTH = float(a.substr(7))
+		if a.begins_with("profile="): prof_name = a.substr(8)
 		if a.begins_with("ms="): G.MILESTONE_X = Array(a.substr(3).split(",")).map(func(v): return float(v))
 	G.AUTO.clear()
 	G._init()
 	G.load_world()
+	G.apply_profile(prof_name)
 	G.S = G.fresh()
 	G.S.started = true
 	G.reset_lakes()

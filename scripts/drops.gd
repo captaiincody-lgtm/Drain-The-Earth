@@ -204,7 +204,7 @@ func _reward() -> float:
 	var S: Dictionary = G.S
 	if not S.get("firstDropPaid", false):
 		S.firstDropPaid = true
-		return 15.0 # the first drop is always the same small care package
+		return G.prof("first_drop") # the first drop is always the same small care package
 	return roundf((4 + G.ref_income() * randf_range(70, 110)) * randf_range(.8, 1.25))
 
 # ---------------------------------------------------------------- each frame
