@@ -185,3 +185,9 @@ riveted reservoir tank with a window, and glass silos with stone plinths, chunky
 lighthouse dome, a lantern and a flag. The rising water is still each stage's own mesh; glass shows it.
 `depot.gd` hides the old pieces (`STAGE_KEEP` lists the ones that stay). Rebuild one stage with
 `python3 tools/blender/build_stages.py 7`.
+
+The props come from `tools/blender/build_props.py`: the robot's torso, head, caps, boots, soles and mitten
+hands (swapped in by geometry index through `SWAP` in `models.gd`, keeping the robot's own colours and
+pivots), the beach loungers and parasols (`beach.gd` recolours each one's stripes), the old beach set's
+umbrella and chair, the supply crate and its parachute, the Relay Funnel's cart and wheels, and the Speed
+Boat's hull (same hull sections as the old procedural one) and its water drums.

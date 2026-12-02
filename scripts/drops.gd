@@ -199,31 +199,12 @@ func _landing_spot(P) -> Vector3:
 func _make_crate(at: Vector3, value: float, landed: bool) -> void:
 	var n := Node3D.new()
 	add_child(n)
-	_mi(_box(1.0, .9, 1.0), wood, Vector3(0, .45, 0), n)
-	var band := _mat(Color("8a8f96"), .4, .7)
-	for y in [.12, .78]: _mi(_box(1.04, .1, 1.04), band, Vector3(0, y, 0), n)
-	var tag := _mi(_box(.5, .5, .02), _mat(Color("ffd23c"), .5), Vector3(0, .45, .51), n)
-	tag.rotation.z = PI / 4
+	n.add_child(Assets.instance("supply_crate"))
 	var chute := Node3D.new()
 	n.add_child(chute)
-	var canopy := SphereMesh.new()
-	canopy.radius = 1.8; canopy.height = 1.8; canopy.is_hemisphere = true; canopy.radial_segments = 16; canopy.rings = 6
-	var cm := ShaderMaterial.new()
-	var sh := Shader.new()
-	sh.code = """shader_type spatial;
-render_mode cull_disabled;
-void fragment() { float s = step(0.5, fract(UV.x * 8.0)); ALBEDO = mix(vec3(0.91, 0.27, 0.24), vec3(0.96, 0.95, 0.92), s); ROUGHNESS = 0.8; }"""
-	cm.shader = sh
-	var c := _mi(canopy, cm, Vector3(0, 4.2, 0), chute)
-	c.scale = Vector3(1, .7, 1)
-	var rope := _mat(Color("d8d2c4"), .9)
-	for i in 6:
-		var a := i / 6.0 * TAU
-		var top := Vector3(cos(a) * 1.75, 4.2, sin(a) * 1.75)
-		var bot := Vector3(cos(a) * .4, .9, sin(a) * .4)
-		var r := _mi(_cyl(.015, .015, top.distance_to(bot), 3), rope, (top + bot) / 2, chute)
-		r.look_at_from_position(r.position, top, Vector3.UP if absf((top - bot).normalized().y) < .99 else Vector3.RIGHT)
-		r.rotate_object_local(Vector3.RIGHT, PI / 2)
+	var pc := Assets.instance("parachute")
+	pc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	chute.add_child(pc)
 	chute.visible = not landed
 	var gy := G.ground_at(at.x, at.z)
 	var y := gy if landed else gy + 60

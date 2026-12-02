@@ -70,23 +70,17 @@ func _cyl(rt: float, rb: float, h: float, seg := 20) -> CylinderMesh:
 func _build() -> void:
 	cart = Node3D.new()
 	add_child(cart)
-	var red := _m(Color("e8463c"), .45)
-	var steel := _m(Color("aeb8c2"), .3, .8)
-	var dark := _m(Color("2b3038"), .8)
-	var white := _m(Color("f5f4ef"), .5)
-	# chassis and wheels
-	var bm := BoxMesh.new(); bm.size = Vector3(1.5, .14, 2.0)
-	_part(bm, dark, Vector3(0, .55, 0), cart)
+	# the cart (a Blender model: tools/blender/build_props.py) with its two wheels, which spin
+	var body := Assets.instance("relay_cart")
+	cart.add_child(body)
 	for s in [-1, 1]:
-		var w := _part(_cyl(.42, .42, .16), dark, Vector3(s * .86, .42, 0), cart, Vector3(0, 0, PI / 2))
-		_part(_cyl(.18, .18, .18), steel, Vector3(s * .87, .42, 0), cart, Vector3(0, 0, PI / 2))
+		var w := Assets.instance("cart_wheel")
+		w.position = Vector3(s * .86, .42, 0)
+		cart.add_child(w)
 		wheels.append(w)
-	# the hopper tank (see-through window shows how full it is) and its huge funnel
-	_part(_cyl(.62, .62, 1.1), red, Vector3(0, 1.18, 0), cart)
+	# the water in the hopper (seen over the rim, under the funnel)
 	hopper_water = _part(_cyl(.6, .6, 1.0), _m(Color(.2, .6, .95, .9), .1), Vector3(0, .7, 0), cart)
 	(hopper_water.material_override as StandardMaterial3D).transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_part(_cyl(1.15, .3, .9, 24), steel, Vector3(0, 2.15, 0), cart) # the funnel: wide and obvious
-	_part(_cyl(1.18, 1.18, .08, 24), red, Vector3(0, 2.6, 0), cart)
 	# a sign on the funnel: POUR HERE ↓
 	var l := Label3D.new()
 	l.text = "POUR HERE ↓"
@@ -99,14 +93,6 @@ func _build() -> void:
 	l.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	l.position = Vector3(0, 3.15, 0)
 	cart.add_child(l)
-	# the hose reel on the back, and the handle at the front
-	_part(_cyl(.4, .4, .5), _m(Color("ffb21e"), .6), Vector3(0, 1.0, -.95), cart, Vector3(0, 0, PI / 2))
-	_part(_cyl(.18, .18, .56), dark, Vector3(0, 1.0, -.95), cart, Vector3(0, 0, PI / 2))
-	for s in [-1, 1]:
-		var hb := BoxMesh.new(); hb.size = Vector3(.06, .06, .8)
-		_part(hb, steel, Vector3(s * .45, .95, 1.25), cart, Vector3(-.5, 0, 0))
-	var grip := BoxMesh.new(); grip.size = Vector3(1.0, .08, .08)
-	_part(grip, white, Vector3(0, 1.16, 1.6), cart)
 	hose = MeshInstance3D.new()
 	hose.material_override = hose_mat
 	hose.extra_cull_margin = 16384

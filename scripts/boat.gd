@@ -59,23 +59,10 @@ func refit() -> void:
 	drums = Node3D.new()
 	hull.add_child(drums)
 	var n := int(G.S.get("boatTank", 0))
-	var m := _m(Color("2f7fd8"), .45)
-	var band := _m(Color("f5f4ef"), .5)
 	for i in n:
-		var d := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = .26; cm.bottom_radius = .26; cm.height = .62
-		d.mesh = cm
-		d.material_override = m
+		var d := Assets.instance("boat_drum")
 		d.position = Vector3((i % 3 - 1) * .58, DECK_Y + .31 + (i / 3) * .62, -2.05)
 		drums.add_child(d)
-		var b := MeshInstance3D.new()
-		var bm := CylinderMesh.new()
-		bm.top_radius = .27; bm.bottom_radius = .27; bm.height = .06
-		b.mesh = bm
-		b.material_override = band
-		b.position = d.position + Vector3(0, .18, 0)
-		drums.add_child(b)
 func max_v() -> float: return MAX_V * (1 + .22 * int(G.S.get("boatEng", 0)))
 func boost_v() -> float: return BOOST_V * (1 + .22 * int(G.S.get("boatEng", 0)))
 func toggle_intake() -> void:
@@ -98,45 +85,9 @@ func _m(c: Color, rough := .7, metal := 0.0) -> StandardMaterial3D:
 func _build() -> void:
 	hull = Node3D.new()
 	add_child(hull)
-	# a V hull from cross-sections: [z, half width, chine y, keel y, gunwale y]
-	var st := [[-2.8, 1.12, -.12, -.42, .72], [-1.5, 1.22, -.16, -.55, .74], [0.0, 1.24, -.14, -.6, .78], [1.3, 1.1, -.06, -.52, .86], [2.3, .72, .12, -.3, .96], [3.05, .06, .5, .3, 1.05]]
-	var s := SurfaceTool.new()
-	s.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rings: Array = []
-	for r in st:
-		rings.append([Vector3(-r[1], r[4], r[0]), Vector3(-r[1] * .96, r[2], r[0]), Vector3(0, r[3], r[0]), Vector3(r[1] * .96, r[2], r[0]), Vector3(r[1], r[4], r[0])])
-	var white := Color("f5f4ef")
-	var stripe := Color("ff6a3d")
-	var bottom := Color("2a6fb8")
-	for i in rings.size() - 1:
-		var a: Array = rings[i]
-		var b: Array = rings[i + 1]
-		for k in 4:
-			var col := white if k == 0 or k == 3 else bottom
-			_quad(s, a[k], a[k + 1], b[k + 1], b[k], col)
-	# the transom (the flat back)
-	var t0: Array = rings[0]
-	_quad(s, t0[0], t0[4], t0[3], t0[1], white)
-	_tri(s, t0[1], t0[3], t0[2], bottom)
-	s.generate_normals()
-	var hm := MeshInstance3D.new()
-	hm.mesh = s.commit()
-	var mm := _m(Color.WHITE, .55)
-	mm.vertex_color_use_as_albedo = true
-	mm.cull_mode = BaseMaterial3D.CULL_DISABLED
-	hm.material_override = mm
-	hull.add_child(hm)
-	# deck, stripe, seats, console, windshield, motor, rails
-	var deck := _m(Color("d9b98a"), .9)
-	_box(Vector3(2.2, .1, 4.9), Vector3(0, DECK_Y - .05, -.2), deck)
-	for sd in [-1.0, 1.0]:
-		_box(Vector3(.06, .18, 5.0), Vector3(sd * 1.2, .5, -.25), _m(stripe), Vector3(0, sd * .03, 0))
-	_box(Vector3(.9, .45, .7), Vector3(0, DECK_Y + .22, -.55), _m(Color("3a3f4a"), .8)) # driver's seat
-	_box(Vector3(.9, .5, .12), Vector3(0, DECK_Y + .65, -.88), _m(Color("3a3f4a"), .8))
-	_box(Vector3(1.2, .8, .6), Vector3(0, DECK_Y + .4, .55), _m(white)) # console
-	var ws := _m(Color(.6, .85, 1, .45), .1)
-	ws.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_box(Vector3(1.4, .55, .06), Vector3(0, DECK_Y + 1.05, .82), ws, Vector3(-.45, 0, 0))
+	# the hull, deck, seat, console, windshield, outboard and rails: one Blender model
+	# (tools/blender/build_props.py, from the same hull sections the old procedural one used)
+	hull.add_child(Assets.instance("boat_hull"))
 	wheel = Node3D.new()
 	wheel.position = Vector3(0, DECK_Y + .95, .3)
 	wheel.rotation.x = -1.0
@@ -153,9 +104,6 @@ func _build() -> void:
 	spoke.mesh = sm
 	spoke.material_override = tor.material_override
 	wheel.add_child(spoke)
-	var motor := _m(Color("ff6a3d"), .6)
-	_box(Vector3(.5, .7, .55), Vector3(0, .65, -3.05), motor)
-	_box(Vector3(.16, 1.0, .16), Vector3(0, -.05, -3.12), _m(Color("3a3f4a")))
 	prop = Node3D.new()
 	prop.position = Vector3(0, -.5, -3.2)
 	hull.add_child(prop)
@@ -168,24 +116,6 @@ func _build() -> void:
 		bl.rotation.z = k * TAU / 3
 		bl.position = Vector3(0, .17, 0).rotated(Vector3(0, 0, 1), k * TAU / 3)
 		prop.add_child(bl)
-	var rail := _m(Color("c8ccd4"), .3, .7)
-	for sd in [-1.0, 1.0]:
-		var r := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = .035; cm.bottom_radius = .035; cm.height = 3.2
-		r.mesh = cm
-		r.material_override = rail
-		r.position = Vector3(sd * 1.08, 1.12, .2)
-		r.rotation.x = PI / 2
-		hull.add_child(r)
-		for zz in [-1.2, .2, 1.6]:
-			var post := MeshInstance3D.new()
-			var pm := CylinderMesh.new()
-			pm.top_radius = .03; pm.bottom_radius = .03; pm.height = .4
-			post.mesh = pm
-			post.material_override = rail
-			post.position = Vector3(sd * 1.08, .93, zz)
-			hull.add_child(post)
 	var name_l := Label3D.new()
 	name_l.text = "SPLASH 1"
 	name_l.font_size = 36

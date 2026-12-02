@@ -179,6 +179,14 @@ func material(mi: int, inst_col := false) -> Material:
 	return out
 
 # ---------------------------------------------------------------- node trees
+## exported geometries swapped for Blender models: geo -> [model, painted from its own palette slots]
+## (unpainted ones keep the exported material, so the robot's custom colours still apply)
+const SWAP := {
+	8: ["rb_torso", false], 9: ["rb_torso_cap", false], 45: ["rb_head", false], 46: ["rb_head_cap", false],
+	2: ["rb_foot", false], 6: ["rb_foot", false], 3: ["rb_sole", false], 7: ["rb_sole", false], 56: ["rb_hand", false], 62: ["rb_hand", false],
+	594: ["beach_umbrella", true], 595: ["beach_seat", true], 596: ["beach_back", true],
+}
+
 ## Builds a node tree. Named parts end up in `keys` (e.g. "R.torso", "TK.fill").
 func build(n: Dictionary, keys: Dictionary) -> Node3D:
 	var o: Node3D
@@ -186,9 +194,17 @@ func build(n: Dictionary, keys: Dictionary) -> Node3D:
 	match n.t:
 		"m":
 			var mi := MeshInstance3D.new()
-			mi.mesh = mesh(int(n.g), is_flat(mt))
-			var mm := material(mt)
-			if mm: mi.material_override = mm
+			var sw: Array = SWAP.get(int(n.g), [])
+			if sw.size() and ResourceLoader.exists("res://models/%s.glb" % sw[0]):
+				# a Blender remodel (tools/blender/build_props.py) of the same size and pivot
+				mi.mesh = Assets.mesh(sw[0], sw[1])
+				if not sw[1]:
+					var mm0 := material(mt)
+					if mm0: mi.material_override = mm0
+			else:
+				mi.mesh = mesh(int(n.g), is_flat(mt))
+				var mm := material(mt)
+				if mm: mi.material_override = mm
 			o = mi
 		"im":
 			var mmi := MultiMeshInstance3D.new()

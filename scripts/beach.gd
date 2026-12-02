@@ -228,43 +228,28 @@ func _chair(c: Dictionary, fab: Array) -> void:
 	g.position = Vector3(c.x, c.y, c.z)
 	g.rotation.y = c.face + PI # local +z points toward the backrest
 	add_child(g)
-	var wood := Color("c08a55")
-	for sx in [-.32, .32]:
-		_box(g, Vector3(.05, .05, 1.3), Vector3(sx, .3, -.1), wood)
-		for sz in [-.65, .35]: _box(g, Vector3(.05, .3, .05), Vector3(sx, .15, sz), wood)
-	# the seat: striped fabric slats
-	for i in 7:
-		_box(g, Vector3(.62, .03, .17), Vector3(0, .33, -.7 + i * .18), fab[i % 2])
-	# the backrest, tilted back
-	var back := Node3D.new()
-	back.position = Vector3(0, .34, .5)
-	back.rotation.x = -1.0
-	g.add_child(back)
-	for i in 5: _box(back, Vector3(.62, .03, .17), Vector3(0, 0, .09 + i * .18), fab[i % 2])
-	for sx in [-.32, .32]: _box(back, Vector3(.05, .05, .9), Vector3(sx, -.02, .45), wood)
+	# a Blender model (tools/blender/build_props.py), with this chair's own stripes
+	var mi := Assets.instance("lounger")
+	_recolour(mi, {"fab_a": fab[0], "fab_b": fab[1]})
+	g.add_child(mi)
+
+## swap a model's palette colours for others on this one instance
+func _recolour(mi: MeshInstance3D, cols: Dictionary) -> void:
+	for i in mi.mesh.get_surface_count():
+		for nm in cols:
+			if mi.mesh.surface_get_material(i) == Assets.material(nm):
+				var m := Assets.material(nm).duplicate() as StandardMaterial3D
+				m.albedo_color = cols[nm]
+				mi.set_surface_override_material(i, m)
 
 func _umbrella(p: Vector3, col: Color) -> void:
 	p.y = G.ground_at(p.x, p.z)
 	var g := Node3D.new()
 	g.position = p
 	add_child(g)
-	var pole := MeshInstance3D.new()
-	var pm := CylinderMesh.new()
-	pm.top_radius = .035; pm.bottom_radius = .035; pm.height = 2.4
-	pole.mesh = pm
-	pole.position.y = 1.2
-	g.add_child(pole)
-	var top := MeshInstance3D.new()
-	var tm := CylinderMesh.new()
-	tm.top_radius = .05; tm.bottom_radius = 1.6; tm.height = .5; tm.radial_segments = 12
-	top.mesh = tm
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = col
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	top.material_override = mat
-	top.position.y = 2.35
-	top.rotation.z = .12
-	g.add_child(top)
+	var mi := Assets.instance("parasol")
+	_recolour(mi, {"umb_a": col})
+	g.add_child(mi)
 	G.add_col({"x": p.x, "z": p.z, "r": .1, "y0": p.y, "top": p.y + 2.4}, G.col_static)
 
 ## the drink: a glass with a straw, a coloured drink and a tiny umbrella, held in his right hand

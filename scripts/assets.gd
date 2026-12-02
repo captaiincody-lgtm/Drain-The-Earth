@@ -19,6 +19,11 @@ const PALETTE := {
 	"tank": Color("e9e1cf"), "tank_band": Color("3f8f8a"), "rivet": Color("2c5f5c"),
 	"stone": Color("b9ad9b"), "stone_dark": Color("8f8473"), "roof_a": Color("e2493a"), "roof_b": Color("fbf3e4"),
 	"flag": Color("ffd23c"), "copper": Color("d68545"),
+	# the props (build_props.py)
+	"part": Color("ffffff"), "umb_a": Color("ef4a3c"), "umb_b": Color("fbf3e4"), "umb_tip": Color("ffd23c"),
+	"fab_a": Color("2fa8d8"), "fab_b": Color("fbf3e4"),
+	"hull_white": Color("f7f5ee"), "hull_stripe": Color("ff6a3d"), "hull_bottom": Color("2a6fb8"), "hull_trim": Color("1d3557"),
+	"deck": Color("d9a86a"), "seat": Color("3a6f8f"), "motor": Color("ff6a3d"),
 }
 
 static var _meshes := {}
@@ -53,7 +58,7 @@ static func material(nm: String, vcol := false) -> StandardMaterial3D:
 	if vcol:
 		s.vertex_color_use_as_albedo = true
 		s.vertex_color_is_srgb = false
-	if nm.begins_with("thatch") or nm == "flag": s.cull_mode = BaseMaterial3D.CULL_DISABLED # (seen from both sides)
+	if nm.begins_with("thatch") or nm.begins_with("umb_") or nm in ["flag", "roof_a", "roof_b", "hull_white", "hull_stripe", "hull_bottom"]: s.cull_mode = BaseMaterial3D.CULL_DISABLED # (seen from both sides)
 	if nm == "glass": # see-through, so you watch the water rise inside
 		s.albedo_color = Color(.78, .93, 1.0, .22)
 		s.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
