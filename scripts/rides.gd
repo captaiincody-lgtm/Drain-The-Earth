@@ -80,36 +80,7 @@ func _load_plan() -> bool:
 func _build_trolley() -> void:
 	trolley = Node3D.new()
 	add_child(trolley)
-	var body := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(.3, .32, .7)
-	body.mesh = bm
-	body.material_override = mat.paint
-	trolley.add_child(body)
-	for zz in [-.22, .22]:
-		var wm := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = .14; cm.bottom_radius = .14; cm.height = .1
-		wm.mesh = cm
-		wm.material_override = mat.dark
-		wm.rotation.z = PI / 2
-		wm.position = Vector3(0, .2, zz)
-		trolley.add_child(wm)
-	var bar := MeshInstance3D.new()
-	var barm := BoxMesh.new()
-	barm.size = Vector3(.9, .07, .07)
-	bar.mesh = barm
-	bar.material_override = mat.dark
-	bar.position.y = -.5
-	trolley.add_child(bar)
-	for sd in [-.4, .4]:
-		var st := MeshInstance3D.new()
-		var sm := BoxMesh.new()
-		sm.size = Vector3(.05, .45, .05)
-		st.mesh = sm
-		st.material_override = mat.dark
-		st.position = Vector3(sd, -.28, 0)
-		trolley.add_child(st)
+	trolley.add_child(Assets.instance("zip_trolley")) # housing, grooved wheels, hand bar (build_misc.py)
 	trolley.visible = false
 
 func _m(c: Color, rough := .8, metal := 0.0) -> StandardMaterial3D:
@@ -344,18 +315,11 @@ func _build_tower(i: int) -> void:
 			br.position = Vector3(0, h, 0) + Vector3(0, 0, .82).rotated(Vector3.UP, k * PI / 2)
 			br.rotation.y = k * PI / 2
 			g.add_child(br)
-	var deck := MeshInstance3D.new()
-	var dm := BoxMesh.new()
-	dm.size = Vector3(2.8, .25, 2.8)
-	deck.mesh = dm
-	deck.material_override = mat.paint
+	# the deck (boards, rails, a pennant) and the pulley: Blender models (build_misc.py)
+	var deck := Assets.instance("zip_deck")
 	deck.position.y = H - .6
 	g.add_child(deck)
-	var wheel := MeshInstance3D.new()
-	var wm := CylinderMesh.new()
-	wm.top_radius = .55; wm.bottom_radius = .55; wm.height = .25
-	wheel.mesh = wm
-	wheel.material_override = mat.dark
+	var wheel := Assets.instance("zip_pulley")
 	wheel.position.y = H + .2
 	wheel.rotation.x = PI / 2
 	g.add_child(wheel)
@@ -480,14 +444,13 @@ func _build_slide(s: Dictionary) -> void:
 	g.add_child(sign)
 	# an arch at the top, so the entrance is easy to spot
 	var fr0 := _frame(s, 0)
-	for sd in [-1.0, 1.0]:
-		var post := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = .16; cm.bottom_radius = .16; cm.height = 3.4
-		post.mesh = cm
-		post.material_override = mat.chute_out
-		post.position = pts[0] + fr0[1] * sd * 2.1 + Vector3(0, 1.4, 0)
-		g.add_child(post)
+	var arch := Assets.instance("slide_arch") # (build_misc.py)
+	var side: Vector3 = fr0[1]
+	side.y = 0
+	side = side.normalized() if side.length() > .1 else Vector3.RIGHT
+	arch.basis = Basis(side, Vector3.UP, side.cross(Vector3.UP))
+	arch.position = pts[0]
+	g.add_child(arch)
 
 ## tangent, side and up at a chute point
 func _frame(s: Dictionary, i: int) -> Array:

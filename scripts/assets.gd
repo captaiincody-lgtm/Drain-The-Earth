@@ -39,6 +39,20 @@ const PALETTE := {
 	"kelp": Color("4f8a3a"), "bone": Color("ece4cf"), "stack_rock": Color("9a8e80"), "stack_dark": Color("7a6f63"),
 	"shell": Color("6a7a3a"), "shell_rim": Color("d9cf9a"), "scute": Color("4f5c2a"), "belly": Color("e3d8a2"),
 	"skin": Color("9ab878"), "skin_dark": Color("6d8a52"), "eye": Color("15181e"),
+	# the last props (build_misc.py)
+	"crab_shell": Color("e8603a"), "crab_belly": Color("f6b48a"), "crab_claw": Color("f2784a"),
+	"gull_white": Color("f4f4f0"), "gull_grey": Color("9aa3ad"), "gull_tip": Color("2a2d33"), "beak": Color("f2b233"),
+	"pet_red": Color("e2522f"), "pet_belly": Color("ffc59a"), "pet_tip": Color("f2a07a"),
+	"slug_foot": Color("dfe58a"), "slug_skin": Color("c9d65a"), "slug_spot": Color("8fa23a"), "cheek": Color("ff9aa8"), "slug_mouth": Color("4b5520"),
+	"hair_silver": Color("dcdce4"), "shawl": Color("e86aa2"), "shawl_dark": Color("c04a82"), "yarn": Color("ff9ab8"), "yarn_dark": Color("e87098"),
+	"coat": Color("f7f7f4"), "coat_shade": Color("dfe3e8"), "tie_blue": Color("3d8bd8"), "amber": Color("ffb43c"),
+	"dj_pink": Color("ff4fa0"), "mail_blue": Color("2a6fdb"), "leather": Color("8a5a2b"), "leather_dark": Color("5e3c1c"),
+	"tie_red": Color("d4243a"), "brella_gold": Color("f2c14e"), "brella_black": Color("1b1c22"),
+	"alien_metal": Color("3a4048"), "alien_panel": Color("4c5560"), "alien_glyph": Color("7dffb0"),
+	"ufo_silver": Color("c9d3de"), "ufo_band": Color("7f8a99"), "iron": Color("2b2b30"), "soil": Color("5a3f28"),
+	"palm_trunk": Color("a0784e"), "party_pink": Color("ff5b7a"), "party_blue": Color("4f6bff"), "party_purple": Color("c86bff"),
+	"knit_red": Color("e8465a"), "knit_cream": Color("f4efe6"), "knit_blue": Color("3d8bd8"), "navy": Color("1d2533"),
+	"vent_rock": Color("4a4440"), "vent_glow": Color("d9772e"), "radio_teal": Color("2f9e96"),
 }
 
 static var _meshes := {}

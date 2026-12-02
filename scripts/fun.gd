@@ -103,15 +103,11 @@ func _build_pets() -> void:
 	var cb := Node3D.new()
 	c.add_child(cb)
 	var red := Color("e2522f")
-	var shell := _mi(_sphere(.26), red, Vector3(0, .24, 0), .35)
-	shell.scale = Vector3(1.25, .55, 1)
-	cb.add_child(shell)
+	cb.add_child(Assets.instance("pet_crab_shell")) # shell, freckles, smile, eye stalks (build_misc.py)
 	for s in [-1, 1]:
-		var stalk := _mi(_cyl(.018, .14), red, Vector3(s * .07, .38, .14), .4)
-		cb.add_child(stalk)
 		_eye(cb, Vector3(s * .07, .46, .15), .045)
 		for l in 3: # legs
-			var leg := _mi(_cyl(.022, .26), Color("c9431f"), Vector3(s * .3, .15, -.08 + l * .1), .4)
+			var leg := _mi(Assets.mesh("pet_leg", false), Color("c9431f"), Vector3(s * .3, .15, -.08 + l * .1), .4)
 			leg.rotation.z = s * 1.0
 			cb.add_child(leg)
 			crab["leg%d%d" % [s, l]] = leg
@@ -124,12 +120,9 @@ func _build_pets() -> void:
 		var claw := Node3D.new()
 		claw.position = Vector3(0, .2, .1)
 		arm.add_child(claw)
-		var pinch := _mi(_sphere(.085), red, Vector3.ZERO, .3)
-		pinch.scale = Vector3(.9, 1.2, .8)
-		claw.add_child(pinch)
-		var tip := _mi(_sphere(.04), Color("f2a07a"), Vector3(0, .1, .02), .3)
-		tip.scale = Vector3(.8, 1.4, .8)
-		claw.add_child(tip)
+		var pincer := Assets.instance("pet_claw")
+		pincer.scale.x = s
+		claw.add_child(pincer)
 		crab["arm" + str(s)] = arm
 	crab.node = c
 	crab.body = cb
@@ -143,18 +136,11 @@ func _build_pets() -> void:
 	var gb := Node3D.new()
 	g.add_child(gb)
 	var skin := Color("c9d65a")
-	var foot := _mi(_sphere(.18), Color("dfe58a"), Vector3(0, .1, -.05), .2)
-	foot.scale = Vector3(1, .5, 2.6)
-	gb.add_child(foot)
-	var back := _mi(_sphere(.16), skin, Vector3(0, .17, -.12), .15)
-	back.scale = Vector3(1, .9, 2.0)
-	gb.add_child(back)
-	var spots := Color("8fa23a")
-	for i in 5: gb.add_child(_mi(_sphere(.035), spots, Vector3((i % 2 - .5) * .14, .3, -.4 + i * .12), .3))
+	gb.add_child(Assets.instance("pet_slug_body")) # foot, frills, humped back, spots (build_misc.py)
 	var head := Node3D.new()
 	head.position = Vector3(0, .2, .32)
 	gb.add_child(head)
-	head.add_child(_mi(_sphere(.14), skin, Vector3.ZERO, .15))
+	head.add_child(Assets.instance("pet_slug_head")) # cheeks, smile, feelers
 	for s in [-1, 1]:
 		var st := Node3D.new()
 		st.position = Vector3(s * .06, .1, .04)
@@ -163,12 +149,6 @@ func _build_pets() -> void:
 		st.add_child(_mi(_cyl(.017, .22), skin, Vector3(0, .11, 0), .2))
 		_eye(st, Vector3(0, .24, .01), .04)
 		slug["stalk" + str(s)] = st
-		var feeler := _mi(_cyl(.012, .07), skin, Vector3(s * .07, -.06, .12), .2)
-		feeler.rotation.x = 1.1
-		head.add_child(feeler)
-	var smile := _mi(_cyl(.008, .07), Color("4b5520"), Vector3(0, -.02, .135), .4)
-	smile.rotation.z = PI / 2
-	head.add_child(smile)
 	slug.node = g
 	slug.body = gb
 	slug.head = head

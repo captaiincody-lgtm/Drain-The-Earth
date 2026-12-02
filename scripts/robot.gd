@@ -113,6 +113,9 @@ func _build_lamps() -> void:
 		b.position = Vector3(s * .25, .49, .33)
 		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		part("head").add_child(b)
+		var housing := Assets.instance("rb_lamp") # a chrome cup round the bulb (build_misc.py)
+		housing.position = b.position
+		part("head").add_child(housing)
 		var L := SpotLight3D.new()
 		L.light_color = Color("fff1d6")
 		L.spot_angle = 30
@@ -328,71 +331,17 @@ func build_hat() -> void:
 	g.position = Vector3(-.08, .66, 0)
 	part("head").add_child(g)
 	hat_node = g
-	match h:
-		"party":
-			var cone := Node3D.new()
-			cone.rotation.z = .12 # tipped away from the antenna
-			g.add_child(cone)
-			cone.add_child(_m(_cyl(.004, .16, .4), Color("ff5b7a"), Vector3(0, .2, 0), .6))
-			cone.add_child(_m(_cyl(.163, .165, .04), Color("ffd23c"), Vector3(0, .02, 0), .5))
-			for i in 5:
-				var a := i / 5.0 * TAU
-				var y := .1 + (i % 2) * .1
-				var r := .16 * (1 - y / .4) + .004
-				cone.add_child(_m(_sph(.025), [Color("4f6bff"), Color("3fbf7f"), Color("ffd23c")][i % 3], Vector3(cos(a) * r, y, sin(a) * r), .6))
-			cone.add_child(_m(_sph(.05), Color("ffd23c"), Vector3(0, .41, 0), .8))
-		"flower":
-			var cols := [Color("ff6fb5"), Color("ffffff"), Color("ffd23c"), Color("c86bff"), Color("ff8a3d"), Color("7aa8ff"), Color("ff5b7a")]
-			for i in 7:
-				var a := i / 7.0 * TAU
-				var c := Vector3(cos(a) * .17, .03, sin(a) * .17)
-				g.add_child(_m(_sph(.03), Color("3fbf7f"), c + Vector3(0, -.01, 0), .7))
-				for k in 5:
-					var b := k / 5.0 * TAU + a
-					g.add_child(_m(_sph(.028), cols[i], c + Vector3(cos(b) * .035, .02, sin(b) * .035), .7))
-				g.add_child(_m(_sph(.02), Color("ffd23c"), c + Vector3(0, .035, 0), .7))
-		"knit": # Granny's beanie: stripes and a pompom
-			var cols := [Color("e8465a"), Color("f4efe6"), Color("3d8bd8")]
-			for i in 4:
-				var y := .02 + i * .06
-				var rr := .2 - i * i * .012
-				g.add_child(_m(_cyl(rr - .01, rr, .065, 16), cols[i % 3], Vector3(0, y, 0), .95))
-			g.add_child(_m(_cyl(.205, .205, .05, 16), Color("f4efe6"), Vector3(0, .0, 0), .95)) # the turned-up brim
-			var pom := _m(_sph(.075), Color("f4efe6"), Vector3(0, .3, 0), 1.0)
-			g.add_child(pom)
-		"captain":
-			g.add_child(_m(_cyl(.2, .2, .025), Color("1d2533"), Vector3(0, .013, .02), .5))
-			g.add_child(_m(_cyl(.17, .16, .07), Color("1d2533"), Vector3(0, .06, 0), .5))
-			g.add_child(_m(_cyl(.19, .17, .1), Color("f4f1ea"), Vector3(0, .14, 0), .55))
-			g.add_child(_m(_cyl(.19, .19, .02), Color("f4f1ea"), Vector3(0, .2, 0), .55))
-			g.add_child(_m(_sph(.035), Color("ffc93c"), Vector3(0, .09, .165), .25, .9))
-			g.add_child(_m(_box(.12, .015, .02), Color("ffc93c"), Vector3(0, .045, .17), .25, .9))
-		"beanie":
-			var segs := [Color("e8463c"), Color("ffd23c"), Color("2aa3e6"), Color("3fbf7f")]
-			var dome := _m(_sph(.19, true), segs[0], Vector3(0, .0, 0), .7)
-			g.add_child(dome)
-			for i in 4: # coloured panels
-				var a := i / 4.0 * TAU + PI / 4
-				var pnl := _m(_sph(.03), segs[i], Vector3(cos(a) * .13, .1, sin(a) * .13), .7)
-				pnl.scale = Vector3(1.6, .6, 1.6)
-				g.add_child(pnl)
-			g.add_child(_m(_cyl(.192, .192, .03), Color("f4f1ea"), Vector3(0, .015, 0), .6))
-			g.add_child(_m(_cyl(.012, .012, .08), Color("d8dde3"), Vector3(0, .22, 0), .3, .7))
-			hat_spin = Node3D.new()
-			hat_spin.position = Vector3(0, .265, 0)
-			g.add_child(hat_spin)
-			hat_spin.add_child(_m(_sph(.022), Color("ffd23c"), Vector3.ZERO, .4))
-			for s2 in [-1, 1]:
-				var bl := _m(_box(.17, .006, .045), Color("e8463c") if s2 > 0 else Color("2aa3e6"), Vector3(s2 * .095, 0, 0), .5)
-				bl.rotation.x = .25 * s2
-				hat_spin.add_child(bl)
-		"crown":
-			g.add_child(_m(_cyl(.17, .16, .1, 24), Color("ffc93c"), Vector3(0, .05, 0), .2, .95))
-			for i in 6:
-				var a := i / 6.0 * TAU
-				g.add_child(_m(_cyl(.002, .035, .1, 8), Color("ffc93c"), Vector3(cos(a) * .15, .15, sin(a) * .15), .2, .95))
-				g.add_child(_m(_sph(.018), Color("ffe680"), Vector3(cos(a) * .15, .2, sin(a) * .15), .2, .8))
-				g.add_child(_m(_sph(.022), [Color("e8463c"), Color("2aa3e6"), Color("3fbf7f")][i % 3], Vector3(cos(a + .5) * .168, .05, sin(a + .5) * .168), .1, .3, true))
+	# the hats are Blender models (build_misc.py); the propeller on the beanie spins on its own
+	if ResourceLoader.exists("res://models/hat_%s.glb" % h): g.add_child(Assets.instance("hat_" + h))
+	if h == "beanie":
+		hat_spin = Node3D.new()
+		hat_spin.position = Vector3(0, .265, 0)
+		g.add_child(hat_spin)
+		hat_spin.add_child(_m(_sph(.022), Color("ffd23c"), Vector3.ZERO, .4))
+		for s2 in [-1, 1]:
+			var bl := _m(_box(.17, .006, .045), Color("e8463c") if s2 > 0 else Color("2aa3e6"), Vector3(s2 * .095, 0, 0), .5)
+			bl.rotation.x = .25 * s2
+			hat_spin.add_child(bl)
 	for c in g.find_children("*", "MeshInstance3D", true, false):
 		(c as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 

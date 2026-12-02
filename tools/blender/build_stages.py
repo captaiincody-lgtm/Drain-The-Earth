@@ -295,7 +295,7 @@ def stage5():
 
 # ------------------------------------------------------------------ 6: Reservoir Tank (riveted, with a big window)
 def stage6():
-    M = ["tank", "tank_band", "rivet", "glass", "stone", "roof_a"]
+    M = ["tank", "tank_band", "rivet", "glass", "stone", "roof_a", "roof_b", "wood_dark", "wood", "stone_dark", "drop_blue"]
     bm = bmesh.new()
     (pmn, pmx) = gbounds(308)
     box(bm, pmn, pmx, 4, 0.12)
@@ -321,10 +321,44 @@ def stage6():
             t = z0 + (k + 0.5) * (z1 - z0) / 12
             sphere(bm, x1 + 0.18, y + 0.15, t, 0.09, 2, 6)
             if abs(t) > 4.5: sphere(bm, x0 - 0.18, y + 0.15, t, 0.09, 2, 6)
+    # dressing: board cladding seams, chunky corner posts, a ladder to a railed roof walk, a pipe in, a gauge
+    for k in range(1, 12):
+        z = z0 + k * (z1 - z0) / 12
+        box(bm, (x1 - 0.02, y0 + 0.3, z - 0.05), (x1 + 0.08, y1 - 0.3, z + 0.05), 7)
+        if abs(z) > 4.6:
+            box(bm, (x0 - 0.08, y0 + 0.3, z - 0.05), (x0 + 0.02, y1 - 0.3, z + 0.05), 7)
+    for k in range(1, 12):
+        x = x0 + k * (x1 - x0) / 12
+        for zz in (z0, z1):
+            box(bm, (x - 0.05, y0 + 0.3, zz - 0.08), (x + 0.05, y1 - 0.3, zz + 0.08), 7)
+    for (cx, cz) in ((x0, z0), (x0, z1), (x1, z0), (x1, z1)):
+        box(bm, (cx - 0.35, y0 - 0.1, cz - 0.35), (cx + 0.35, y1 + 0.4, cz + 0.35), 8, 0.1)
+    for k in range(8):  # stone footing blocks
+        z = z0 + (k + 0.5) * (z1 - z0) / 8
+        box(bm, (x1 - 0.2, y0 - 0.2, z - 1.0), (x1 + 0.4, y0 + 0.6, z + 1.0), 4 if k % 2 else 9, 0.08)
+    for side in (-1, 1):  # the ladder up the back wall
+        box(bm, (x1 + 0.3, y0, 2.0 + side * 0.4 - 0.06), (x1 + 0.42, y1 + 1.2, 2.0 + side * 0.4 + 0.06), 2)
+    for k in range(int((y1 - y0) / 0.5)):
+        box(bm, (x1 + 0.3, y0 + 0.4 + k * 0.5 - 0.04, 1.6), (x1 + 0.42, y0 + 0.4 + k * 0.5 + 0.04, 2.4), 2)
+    for (a, b2) in (((x0 + 0.3, z0 + 0.3), (x1 - 0.3, z0 + 0.3)), ((x0 + 0.3, z1 - 0.3), (x1 - 0.3, z1 - 0.3)), ((x1 - 0.3, z0 + 0.3), (x1 - 0.3, z1 - 0.3))):
+        box(bm, (min(a[0], b2[0]) - 0.05, y1 + 1.0, min(a[1], b2[1]) - 0.05), (max(a[0], b2[0]) + 0.05, y1 + 1.1, max(a[1], b2[1]) + 0.05), 2)
+        n = 8
+        for k in range(n + 1):
+            px = a[0] + (b2[0] - a[0]) * k / n
+            pz = a[1] + (b2[1] - a[1]) * k / n
+            box(bm, (px - 0.05, y1, pz - 0.05), (px + 0.05, y1 + 1.05, pz + 0.05), 2)
+    cyl(bm, x1 + 0.9, 0.0, -5.0, 0.45, 0.45, y1 - 1.5, 7, 16)  # the inflow pipe, up the back and in
+    cyl(bm, x1 + 0.9, y1 - 1.5, -5.0, 0.55, 0.55, 0.4, 2, 16)
+    box(bm, (x1 - 0.1, y1 - 1.75, -5.45), (x1 + 0.95, y1 - 1.25, -4.55), 7)
     b = bmesh.new()
     bmesh.ops.create_cone(b, cap_ends=True, segments=4, radius1=13.4, radius2=1.0, depth=4.0)
     place(b, Matrix.Translation(g2b((x0 + x1) / 2, y1 + 2.0, 0)) @ Matrix.Rotation(math.pi / 4, 4, "Z"))
     merge_bm(bm, b, 5)
+    b = bmesh.new()  # a second, lighter roof layer for a two-tone hip
+    bmesh.ops.create_cone(b, cap_ends=False, segments=4, radius1=13.9, radius2=9.0, depth=1.2)
+    place(b, Matrix.Translation(g2b((x0 + x1) / 2, y1 + 0.55, 0)) @ Matrix.Rotation(math.pi / 4, 4, "Z"))
+    merge_bm(bm, b, 6)
+    sphere(bm, (x0 + x1) / 2, y1 + 4.3, 0, 0.6, 10, 12)  # a water-drop finial
     finish(bm, 6, M, 30)
 
 

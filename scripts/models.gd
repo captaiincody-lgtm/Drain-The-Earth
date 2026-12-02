@@ -185,6 +185,14 @@ const SWAP := {
 	8: ["rb_torso", false], 9: ["rb_torso_cap", false], 45: ["rb_head", false], 46: ["rb_head_cap", false],
 	2: ["rb_foot", false], 6: ["rb_foot", false], 3: ["rb_sole", false], 7: ["rb_sole", false], 56: ["rb_hand", false], 62: ["rb_hand", false],
 	594: ["beach_umbrella", true], 595: ["beach_seat", true], 596: ["beach_back", true],
+	# the interns and visitors: the robot's rounded parts, and their own arms and legs (build_misc.py)
+	212: ["rb_torso", false], 213: ["rb_torso_cap", false], 215: ["rb_head", false], 216: ["rb_head_cap", false],
+	208: ["rb_foot", false], 211: ["rb_foot", false], 224: ["rb_hand", false], 229: ["rb_hand", false],
+	223: ["in_arm", false], 228: ["in_arm", false], 206: ["in_leg", false], 209: ["in_leg", false],
+	# the secrets' little chests and gems (gems keep their colours), the shack's radio ("" hides a part)
+	750: ["secret_chest", true], 749: ["secret_gem", false],
+	566: ["radio_body", true], 567: ["", true], 568: ["", true], 569: ["", true], 570: ["", true], 571: ["", true],
+	572: ["", true], 573: ["", true], 575: ["", true],
 }
 
 ## Builds a node tree. Named parts end up in `keys` (e.g. "R.torso", "TK.fill").
@@ -195,7 +203,10 @@ func build(n: Dictionary, keys: Dictionary) -> Node3D:
 		"m":
 			var mi := MeshInstance3D.new()
 			var sw: Array = SWAP.get(int(n.g), [])
-			if sw.size() and ResourceLoader.exists("res://models/%s.glb" % sw[0]):
+			if sw.size() and sw[0] == "" and ResourceLoader.exists("res://models/radio_body.glb"):
+				mi.mesh = mesh(int(n.g), is_flat(mt))
+				mi.visible = false # (folded into a remodel)
+			elif sw.size() and ResourceLoader.exists("res://models/%s.glb" % sw[0]):
 				# a Blender remodel (tools/blender/build_props.py) of the same size and pivot
 				mi.mesh = Assets.mesh(sw[0], sw[1])
 				if not sw[1]:

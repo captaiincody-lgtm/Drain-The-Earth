@@ -100,6 +100,10 @@ func _build_deck(lv: int, announce: bool) -> void:
 				var gy := minf(o.y, G.ground_at(px, o.z))
 				var h := (o.y + 1.05) - gy
 				_box(deck, Vector3(.14, h, .14), Vector3(px, gy + h / 2, o.z), dark)
+				if lv < 2 or posts.size() % 4 != 0: # (a lantern sits on every fourth post instead)
+					var cap := Assets.instance("post_cap") # (build_misc.py)
+					cap.position = Vector3(px, gy + h + .03, o.z)
+					deck.add_child(cap)
 				G.add_col({"x": px, "z": o.z, "r": .12, "y0": gy, "top": o.y + 1.05}, G.col_deck)
 				posts.append([s, Vector3(px, o.y + 1.05, o.z), i])
 		# rope between the posts (and, from level 3, a wooden top rail)
@@ -153,22 +157,16 @@ func _build_deck(lv: int, announce: bool) -> void:
 			for i in range(6, n - 4, 10):
 				var o: Vector3 = planks[i].origin
 				var s := 1 if (i / 10) % 2 == 0 else -1
-				# a planter with a little palm
-				_box(deck, Vector3(.6, .5, .6), o + Vector3(s * 1.7, .35, 0), dark)
+				# a planter with a little palm, and a bench across from it (build_misc.py)
+				var pl := Assets.instance("planter")
+				pl.position = o + Vector3(s * 1.7, .35, 0)
+				deck.add_child(pl)
 				G.add_col({"x": o.x + s * 1.7, "z": o.z, "hx": .3, "hz": .3, "y0": o.y - .5, "top": o.y + .6}, G.col_deck)
-				var leaf := MeshInstance3D.new()
-				var lm := SphereMesh.new()
-				lm.radius = .35; lm.height = .5
-				leaf.mesh = lm
-				var gm := StandardMaterial3D.new()
-				gm.albedo_color = Color("3f9a4a")
-				leaf.material_override = gm
-				leaf.position = o + Vector3(s * 1.7, .9, 0)
-				deck.add_child(leaf)
-				# and a bench across from it
-				_box(deck, Vector3(.45, .08, 1.4), o + Vector3(-s * 1.65, .55, 0), wood)
+				var bn := Assets.instance("bench")
+				bn.position = o + Vector3(-s * 1.65, .55, 0)
+				bn.scale.x = -s # (its back against the rail)
+				deck.add_child(bn)
 				G.add_col({"x": o.x - s * 1.7, "z": o.z, "hx": .25, "hz": .7, "y0": o.y - .5, "top": o.y + .6}, G.col_deck)
-				_box(deck, Vector3(.08, .5, 1.4), o + Vector3(-s * 1.88, .85, 0), wood)
 	if announce: G.say(["", "The boardwalk got rope rails!", "Lanterns along the boardwalk!", "The boardwalk is a proper deck now.", "String lights, planters and benches: the boardwalk is looking fancy."][lv], 5)
 
 func _rope(a: Vector3, b: Vector3) -> void:
@@ -187,9 +185,10 @@ func _lantern(p: Vector3) -> void:
 	var g := Node3D.new()
 	g.position = p
 	deck.add_child(g)
+	g.add_child(Assets.instance("lantern_frame")) # an iron frame, a peaked roof, a hook (build_misc.py)
 	var cage := MeshInstance3D.new()
 	var bm := BoxMesh.new()
-	bm.size = Vector3(.22, .3, .22)
+	bm.size = Vector3(.2, .3, .2)
 	cage.mesh = bm
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color("ffe2a0")
@@ -198,15 +197,6 @@ func _lantern(p: Vector3) -> void:
 	m.emission_energy_multiplier = 1.5
 	cage.material_override = m
 	g.add_child(cage)
-	var cap := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0; cm.bottom_radius = .18; cm.height = .14; cm.radial_segments = 4
-	cap.mesh = cm
-	var dm := StandardMaterial3D.new()
-	dm.albedo_color = Color("2b2b2b")
-	cap.material_override = dm
-	cap.position.y = .22
-	g.add_child(cap)
 
 func _box(parent: Node3D, size: Vector3, pos: Vector3, col: Color, rot := Vector3.ZERO) -> MeshInstance3D:
 	var m := MeshInstance3D.new()

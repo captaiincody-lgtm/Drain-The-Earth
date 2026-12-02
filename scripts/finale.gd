@@ -86,11 +86,8 @@ func _build() -> void:
 		var h := Node3D.new()
 		h.position = pos + Vector3(s * 3.1, .05, 0)
 		add_child(h)
-		var d := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(6.2, .5, 12.4)
-		d.mesh = bm
-		d.material_override = dark
+		var d := Assets.instance("hatch_door") # armour panels, rivets, hazard chevrons, a handle (build_misc.py)
+		d.scale.x = s # (the chevrons along its outer edge)
 		h.add_child(d)
 		var seam := MeshInstance3D.new()
 		var sm := BoxMesh.new()
@@ -112,12 +109,8 @@ func _build() -> void:
 	# the button, on a pedestal beside the hatch
 	btn_pos = pos + Vector3(0, 0, 8.5)
 	btn_pos.y = G.ground_at(btn_pos.x, btn_pos.z)
-	var ped := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = .55; cm.bottom_radius = .8; cm.height = 1.1
-	ped.mesh = cm
-	ped.material_override = dark
-	ped.position = btn_pos + Vector3(0, .55, 0)
+	var ped := Assets.instance("alien_pedestal") # a fluted pillar with glowing glyphs (build_misc.py)
+	ped.position = btn_pos
 	add_child(ped)
 	button = MeshInstance3D.new()
 	var bs := SphereMesh.new()
@@ -142,12 +135,7 @@ func _build() -> void:
 	ufo = Node3D.new()
 	ufo.visible = false
 	add_child(ufo)
-	var disc := MeshInstance3D.new()
-	var ds := SphereMesh.new()
-	ds.radius = 6; ds.height = 3.2; ds.radial_segments = 40; ds.rings = 16
-	disc.mesh = ds
-	disc.material_override = _m(Color("c9d3de"), .85, .2)
-	ufo.add_child(disc)
+	ufo.add_child(Assets.instance("ufo_saucer")) # banded silver saucer with panel ribs (build_misc.py)
 	var under := MeshInstance3D.new()
 	var us := CylinderMesh.new()
 	us.top_radius = 2.4; us.bottom_radius = 1.8; us.height = .6

@@ -120,8 +120,6 @@ func _beach_spot(rng: RandomNumberGenerator, dmin := 5.0, dmax := 30.0):
 func _build_crabs() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 404
-	var shell := _mat(Color("e8603a"), .45)
-	var claw := _mat(Color("f2784a"), .45)
 	var hole := _mat(Color("6b5638"), 1.0)
 	for i in 12:
 		var p = _beach_spot(rng, 4, 26)
@@ -137,19 +135,7 @@ func _build_crabs() -> void:
 		add_child(g)
 		var body := Node3D.new()
 		g.add_child(body)
-		_ball(body, .13, Vector3(0, .1, 0), shell, Vector3(1.3, .55, 1))
-		for s in [-1, 1]:
-			_ball(body, .055, Vector3(s * .15, .1, .12), claw, Vector3(1, 1.2, .9))
-			_ball(body, .02, Vector3(s * .05, .19, .08), _mat(Color("15181e"), .3))
-			for l in 3:
-				var leg := MeshInstance3D.new()
-				var lm := CylinderMesh.new()
-				lm.top_radius = .012; lm.bottom_radius = .012; lm.height = .14; lm.radial_segments = 4
-				leg.mesh = lm
-				leg.material_override = claw
-				leg.position = Vector3(s * .16, .05, -.06 + l * .06)
-				leg.rotation.z = s * 1.1
-				body.add_child(leg)
+		body.add_child(Assets.instance("beach_crab")) # shell, claws, legs, eyes on stalks (build_misc.py)
 		g.scale = Vector3.ONE * (.8 + rng.randf() * .5)
 		crabs.append({"g": g, "body": body, "home": p, "pos": p + Vector3(rng.randf_range(-2, 2), 0, rng.randf_range(-2, 2)), "face": rng.randf() * TAU, "state": "wander", "t": 0.0, "goal": p, "hide": 0.0})
 
@@ -194,10 +180,6 @@ func _crab_move(c: Dictionary, to: Vector3, sp: float, dt: float) -> bool:
 # ---------------------------------------------------------------- gulls
 var gulls: Array = []
 func _build_gulls() -> void:
-	var white := _mat(Color("f4f4f0"), .7)
-	var grey := _mat(Color("9aa3ad"), .7)
-	var tip := _mat(Color("2a2d33"), .7)
-	var beak := _mat(Color("f2b233"), .5)
 	var coin := StandardMaterial3D.new()
 	coin.albedo_color = Color("f2c14e")
 	coin.emission_enabled = true
@@ -206,21 +188,11 @@ func _build_gulls() -> void:
 	for i in 5:
 		var g := Node3D.new()
 		add_child(g)
-		_ball(g, .16, Vector3(0, .25, 0), white, Vector3(1, .85, 1.8))
+		g.add_child(Assets.instance("gull_body")) # body, tail and legs (build_misc.py)
 		var head := Node3D.new()
 		head.position = Vector3(0, .4, .26)
 		g.add_child(head)
-		_ball(head, .09, Vector3.ZERO, white)
-		_ball(head, .018, Vector3(.06, .03, .04), tip)
-		_ball(head, .018, Vector3(-.06, .03, .04), tip)
-		var bk := MeshInstance3D.new()
-		var bm := CylinderMesh.new()
-		bm.top_radius = 0; bm.bottom_radius = .03; bm.height = .14; bm.radial_segments = 6
-		bk.mesh = bm
-		bk.material_override = beak
-		bk.position = Vector3(0, -.01, .13)
-		bk.rotation.x = PI / 2
-		head.add_child(bk)
+		head.add_child(Assets.instance("gull_head"))
 		var cn := MeshInstance3D.new()
 		var cyl := CylinderMesh.new()
 		cyl.top_radius = .05; cyl.bottom_radius = .05; cyl.height = .012
@@ -235,29 +207,10 @@ func _build_gulls() -> void:
 			var w := Node3D.new()
 			w.position = Vector3(s * .1, .32, 0)
 			g.add_child(w)
-			var wm := MeshInstance3D.new()
-			var b := BoxMesh.new()
-			b.size = Vector3(.5, .02, .22)
-			wm.mesh = b
-			wm.material_override = grey
-			wm.position = Vector3(s * .25, 0, 0)
+			var wm := Assets.instance("gull_wing")
+			wm.scale.x = s
 			w.add_child(wm)
-			var wt := MeshInstance3D.new()
-			var bt := BoxMesh.new()
-			bt.size = Vector3(.14, .021, .18)
-			wt.mesh = bt
-			wt.material_override = tip
-			wt.position = Vector3(s * .48, 0, -.01)
-			w.add_child(wt)
 			wings.append([w, s])
-		for s in [-1, 1]:
-			var leg := MeshInstance3D.new()
-			var lm := CylinderMesh.new()
-			lm.top_radius = .012; lm.bottom_radius = .012; lm.height = .14
-			leg.mesh = lm
-			leg.material_override = beak
-			leg.position = Vector3(s * .05, .08, 0)
-			g.add_child(leg)
 		var a := randf() * TAU
 		gulls.append({"g": g, "head": head, "coin": cn, "wings": wings, "state": "fly", "c": Vector3(randf_range(-150, 200), 0, G.EZ(randf_range(20, 80))), "a": a, "r": 20 + randf() * 25, "h": 14 + randf() * 12, "pos": Vector3.ZERO, "vel": Vector3.ZERO, "t": 10 + randf() * 30, "hop": 0.0, "spot": Vector3.ZERO, "loot": 0.0})
 

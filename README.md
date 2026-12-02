@@ -204,3 +204,11 @@ the relic plinth, the shipwreck, the skeleton, Lookout Rock, the clams and glowi
 coloured per instance), the sea turtle and its flippers, and the eleven sea-life kinds (`fish_<kind>`). The
 sea life keeps the web version's swimming shaders: each model carries vertex colours (linear, turned into
 display colours in `life.gd`) and its wiggle weight in UV2, heads toward +z as before.
+
+`tools/blender/build_misc.py` makes the rest: the zip-line deck, pulley and trolley and the slide's entrance
+arch; the beach crabs and gulls; the pets (their moving legs, claws and eye stalks kept); the interns' and
+visitors' limbs (with the robot's rounded parts swapped in by geometry) and every visitor's things; the
+ending's hatch doors, button pedestal and UFO saucer; the alien bottle's frame; the boardwalk's post caps,
+lanterns, planters and benches; the robot's headlamp housings and six hats; the secrets' little chests and
+gems; the vents' chimneys; and the shack's radio. The Reservoir Tank (`build_stages.py 6`) has board
+cladding, corner posts, a ladder to a railed roof walk, an inflow pipe and a two-tone roof.

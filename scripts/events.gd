@@ -471,55 +471,14 @@ func _start_uncle() -> void:
 	r.torso.get_child(0).material_override = suit
 	for a in ["arms.0", "arms.1", "legs.0", "legs.1"]:
 		for c in r[a].find_children("*", "MeshInstance3D", true, false): (c as MeshInstance3D).material_override = suit
-	var white := StandardMaterial3D.new()
-	white.albedo_color = Color("f4f4f0")
-	var shirt := MeshInstance3D.new()
-	var sm := BoxMesh.new()
-	sm.size = Vector3(.26, .34, .02)
-	shirt.mesh = sm
-	shirt.material_override = white
-	r.torso.add_child(shirt)
-	var aabb: AABB = (r.torso.get_child(0) as MeshInstance3D).get_aabb()
-	shirt.position = Vector3(0, aabb.get_center().y + aabb.size.y * .2, aabb.end.z + .005)
-	var tie := MeshInstance3D.new()
-	var tm := BoxMesh.new()
-	tm.size = Vector3(.07, .28, .025)
-	tie.mesh = tm
-	var red := StandardMaterial3D.new()
-	red.albedo_color = Color("d4243a")
-	tie.material_override = red
-	tie.position = shirt.position + Vector3(0, -.02, .01)
-	r.torso.add_child(tie)
+	r.torso.add_child(Assets.instance("acc_shirt_tie")) # shirt front, red tie, gold pocket square (build_misc.py)
 	# sunglasses on his face screen
 	var head: Node3D = r.head
-	var habb := AABB()
-	var first := true
-	for c in head.find_children("*", "MeshInstance3D", true, false):
-		var mi := c as MeshInstance3D
-		var bb: AABB = (head.global_transform.affine_inverse() * mi.global_transform) * mi.get_aabb()
-		habb = bb if first else habb.merge(bb)
-		first = false
+	head.add_child(Assets.instance("acc_shades"))
 	var black := StandardMaterial3D.new()
 	black.albedo_color = Color("0b0b0e")
 	black.roughness = .1
 	black.metallic = .5
-	var fz := habb.end.z + .02
-	var fy := habb.get_center().y - habb.size.y * .02
-	for s in [-1, 1]:
-		var lens := MeshInstance3D.new()
-		var lm := BoxMesh.new()
-		lm.size = Vector3(habb.size.x * .34, habb.size.y * .22, .03)
-		lens.mesh = lm
-		lens.material_override = black
-		lens.position = Vector3(s * habb.size.x * .2, fy, fz)
-		head.add_child(lens)
-	var bridge := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(habb.size.x * .9, .03, .03)
-	bridge.mesh = bm
-	bridge.material_override = black
-	bridge.position = Vector3(0, fy + habb.size.y * .08, fz)
-	head.add_child(bridge)
 	# his own Heli-brella: gold and black, naturally
 	var br := Node3D.new()
 	r["arms.1"].add_child(br)
@@ -535,20 +494,7 @@ func _start_uncle() -> void:
 	var rotor := Node3D.new()
 	rotor.position.y = 1.4
 	br.add_child(rotor)
-	var gold := StandardMaterial3D.new()
-	gold.albedo_color = Color("f2c14e")
-	gold.metallic = .6
-	gold.roughness = .3
-	for k in 8:
-		var seg := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0; cm.bottom_radius = .5; cm.height = .35; cm.radial_segments = 3
-		seg.mesh = cm
-		seg.material_override = gold if k % 2 == 0 else black
-		seg.rotation.y = k * TAU / 8
-		seg.position = Vector3(sin(k * TAU / 8) * .45, 0, cos(k * TAU / 8) * .45)
-		seg.scale = Vector3(1, 1, 1.6)
-		rotor.add_child(seg)
+	rotor.add_child(Assets.instance("acc_brella")) # gold and black panels, scalloped (build_misc.py)
 	r.brella = br
 	r.rotor = rotor
 	# he lands a few steps from you
@@ -679,93 +625,12 @@ func _start_visitor(k: String) -> void:
 	r.torso.get_child(0).material_override = _vmat(V.body)
 	for a in ["arms.0", "arms.1", "legs.0", "legs.1"]:
 		for c in r[a].find_children("*", "MeshInstance3D", true, false): (c as MeshInstance3D).material_override = _vmat(V.limb)
-	var head: Node3D = r.head
-	var hb := AABB()
-	var first := true
-	for c in head.find_children("*", "MeshInstance3D", true, false):
-		var mi := c as MeshInstance3D
-		var bb: AABB = (head.global_transform.affine_inverse() * mi.global_transform) * mi.get_aabb()
-		hb = bb if first else hb.merge(bb)
-		first = false
-	var top := hb.end.y
-	var fz := hb.end.z + .02
-	var cy := hb.get_center().y
-	var torso: Node3D = r.torso
-	var tb: AABB = (r.torso.get_child(0) as MeshInstance3D).get_aabb()
-	match k:
-		"grandma":
-			var hair := _vmat("d9d9df", .9, 0)
-			_vsph(head, .2, Vector3(0, top + .1, -.05), hair, Vector3(1, .8, 1))
-			_vsph(head, .14, Vector3(0, top + .1, -.25), hair) # the bun
-			var rim := _vmat("c9a24a", .3, .7)
-			for s in [-1, 1]:
-				var gl := MeshInstance3D.new()
-				var tm := TorusMesh.new()
-				tm.inner_radius = .07; tm.outer_radius = .09
-				gl.mesh = tm
-				gl.material_override = rim
-				gl.rotation.x = PI / 2
-				gl.position = Vector3(s * hb.size.x * .2, cy + .02, fz)
-				head.add_child(gl)
-			# a shawl over the shoulders, and a ball of yarn with needles in one hand
-			var shawl := MeshInstance3D.new()
-			var cm := CylinderMesh.new()
-			cm.top_radius = tb.size.x * .35; cm.bottom_radius = tb.size.x * .75; cm.height = tb.size.y * .45
-			shawl.mesh = cm
-			shawl.material_override = _vmat("e86aa2", 1, 0)
-			shawl.position = Vector3(0, tb.end.y - tb.size.y * .2, 0)
-			torso.add_child(shawl)
-			var yarn := _vsph(r["arms.0"], .12, Vector3(0, -.62, .05), _vmat("ff9ab8", 1, 0))
-			for s in [-1, 1]:
-				var nd := MeshInstance3D.new()
-				var nm := CylinderMesh.new()
-				nm.top_radius = .01; nm.bottom_radius = .01; nm.height = .35
-				nd.mesh = nm
-				nd.material_override = _vmat("c9a24a", .3, .7)
-				nd.position = Vector3(s * .03, .05, 0)
-				nd.rotation.z = s * .5
-				yarn.add_child(nd)
-			var cane := MeshInstance3D.new()
-			var ccm := CylinderMesh.new()
-			ccm.top_radius = .025; ccm.bottom_radius = .025; ccm.height = .9
-			cane.mesh = ccm
-			cane.material_override = _vmat("7a4a2a", .6, 0)
-			cane.position = Vector3(0, -.95, .05)
-			r["arms.1"].add_child(cane)
-		"prof":
-			_vbox(torso, Vector3(tb.size.x * 1.08, tb.size.y * 1.02, tb.size.z * 1.08), tb.get_center() + Vector3(0, -.02, 0), _vmat("ffffff", .8, 0)) # lab coat
-			_vbox(torso, Vector3(.05, tb.size.y * .9, .02), tb.get_center() + Vector3(0, 0, tb.end.z * 1.09 + .005), _vmat("3d8bd8", .5, 0)) # tie
-			var gog := _vmat("ffb43c", .1, .4)
-			for s in [-1, 1]: _vsph(head, .09, Vector3(s * hb.size.x * .2, cy + .03, fz + .02), gog, Vector3(1, 1, .5))
-			_vbox(head, Vector3(hb.size.x * 1.02, .05, hb.size.z * 1.02), Vector3(0, cy + .03, hb.get_center().z), _vmat("3a3a3a", .7, 0))
-			var hair := _vmat("f4f4f4", .9, 0)
-			for s in [-1, 1]: _vsph(head, .14, Vector3(s * hb.size.x * .5, top - .05, -.05), hair, Vector3(.8, 1.2, 1)) # wild sideburns
-		"dj":
-			var ph := _vmat("1a1a1a", .3, .5)
-			for s in [-1, 1]: _vsph(head, .12, Vector3(s * hb.size.x * .55, cy, 0), ph, Vector3(.6, 1, 1)) # headphones
-			var band := MeshInstance3D.new()
-			var tm2 := TorusMesh.new()
-			tm2.inner_radius = hb.size.x * .52; tm2.outer_radius = hb.size.x * .58
-			band.mesh = tm2
-			band.material_override = ph
-			band.rotation.z = PI / 2
-			band.position.y = cy
-			head.add_child(band)
-			var bx := _vbox(r["arms.1"], Vector3(.5, .3, .18), Vector3(0, -.68, .05), _vmat("ff4fa0", .4, .2)) # the boombox
-			for s in [-1, 1]: _vsph(bx, .09, Vector3(s * .14, 0, .09), _vmat("1a1a1a", .3, .3), Vector3(1, 1, .4))
-			_vbox(head, Vector3(hb.size.x * .9, .08, .04), Vector3(0, cy + .05, fz), _vmat("111111", .1, .5)) # shades
-		"mail":
-			var cap := _vmat("2a6fdb", .5, 0)
-			var hat := MeshInstance3D.new()
-			var hm := CylinderMesh.new()
-			hm.top_radius = hb.size.x * .45; hm.bottom_radius = hb.size.x * .5; hm.height = .16
-			hat.mesh = hm
-			hat.material_override = cap
-			hat.position = Vector3(0, top + .08, 0)
-			head.add_child(hat)
-			_vbox(head, Vector3(hb.size.x * .6, .03, .2), Vector3(0, top + .01, hb.end.z), _vmat("1a1a1a", .3, 0)) # the peak
-			var bag := _vbox(torso, Vector3(.22, .26, .12), Vector3(tb.end.x + .08, tb.get_center().y - .05, .05), _vmat("8a5a2b", .8, 0))
-			_vbox(bag, Vector3(.18, .02, .1), Vector3(0, .1, .02), _vmat("f4f4f0", .8, 0)) # letters poking out
+	# their things: Blender models (build_misc.py), in the head's, torso's or hand's frame
+	var acc := {"grandma": [["head", "acc_grandma_hair"], ["head", "acc_glasses"], ["torso", "acc_shawl"], ["arms.0", "acc_yarn"], ["arms.1", "acc_cane"]],
+		"prof": [["torso", "acc_labcoat"], ["head", "acc_goggles"], ["head", "acc_prof_hair"]],
+		"dj": [["head", "acc_headphones"], ["head", "acc_shades"], ["arms.1", "acc_boombox"]],
+		"mail": [["head", "acc_mailcap"], ["torso", "acc_mailbag"]]}
+	for it in acc.get(k, []): (r[it[0]] as Node3D).add_child(Assets.instance(it[1]))
 	# they walk in from a little way off
 	var a := randf() * TAU
 	r.pos = Vector2(P.x + cos(a) * 22, P.z + sin(a) * 22)
@@ -1039,31 +904,14 @@ func _alien_bottle() -> Node3D:
 	neck.material_override = glass
 	neck.position.y = .38
 	n.add_child(neck)
-	var metal := StandardMaterial3D.new()
-	metal.albedo_color = Color("b7c3d6")
-	metal.metallic = .8
-	metal.roughness = .25
-	var ring := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = .27; tm.outer_radius = .32
-	ring.mesh = tm
-	ring.material_override = metal
-	n.add_child(ring)
-	for s in [-1, 1]: # two little antennae
-		var ant := MeshInstance3D.new()
-		var am := CylinderMesh.new()
-		am.top_radius = .008; am.bottom_radius = .012; am.height = .3
-		ant.mesh = am
-		ant.material_override = metal
-		ant.position = Vector3(s * .06, .6, 0)
-		ant.rotation.z = -s * .4
-		n.add_child(ant)
+	n.add_child(Assets.instance("alien_bottle_frame")) # a chrome cage, a cork, two antennae (build_misc.py)
+	for s in [-1, 1]:
 		var tip := MeshInstance3D.new()
 		var tsm := SphereMesh.new()
 		tsm.radius = .03; tsm.height = .06
 		tip.mesh = tsm
 		tip.material_override = glass
-		tip.position = Vector3(s * .12, .73, 0)
+		tip.position = Vector3(s * .12, .72, 0)
 		n.add_child(tip)
 	var L := OmniLight3D.new()
 	L.light_color = Color(.4, 1, .65)

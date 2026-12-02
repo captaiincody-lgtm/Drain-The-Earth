@@ -65,6 +65,13 @@ func _ready() -> void:
 	for i in 18: birds.append({"r": 20 + randf() * 70, "a": randf() * 6.28, "s": .15 + randf() * .25, "y": 14 + randf() * 16, "cx": (randf() - .5) * 240, "cz": G.EZ(150) + randf() * 90})
 	_make_label()
 	_make_fires()
+	# a hydrothermal chimney at each vent, its mouth where the bubbles and smoke come out (build_misc.py)
+	for v in M.D.vents:
+		var ch := Assets.instance("vent_chimney")
+		ch.position = Vector3(v[0], v[1], v[2])
+		ch.rotation.y = v[0] * .37
+		ch.scale = Vector3(1.3, 1.6, 1.3) # (the vents puff about 4.5 m above the sea floor: reach down into it)
+		add_child(ch)
 
 var fires: Array = []
 var torch_lights: Array = []
