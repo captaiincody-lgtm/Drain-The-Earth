@@ -2,6 +2,7 @@
 // core and cooling to orange and red at the tips.
 shader_type spatial;
 render_mode blend_mix, unshaded, depth_draw_never, cull_disabled, shadows_disabled;
+vec3 _lin(vec3 c) { c = max(c, vec3(0.0)); vec3 lo = min(c, vec3(1.0)); return mix(lo / 12.92, pow((lo + 0.055) / 1.055, vec3(2.4)), step(0.04045, lo)) + (c - lo); } // display colour → linear (Forward+)
 uniform float seed = 0.0;
 uniform float strength = 1.0;
 float hs(vec2 p) { p = fract(p * vec2(127.1, 311.7)); p += dot(p, p + 19.19); return fract(p.x * p.y); }
@@ -33,6 +34,6 @@ void fragment() {
 	// flicker
 	float fl = 0.85 + 0.15 * sin(t * 5.3) * sin(t * 3.1 + seed);
 	// drawn as an opaque-ish colour, not added light: added light washes out to white against a daytime sky
-	ALBEDO = c * (0.9 + 0.2 * fl);
+	ALBEDO = _lin(c * (0.9 + 0.2 * fl));
 	ALPHA = smoothstep(0.02, 0.35, heat) * strength * (0.85 + 0.15 * fl);
 }

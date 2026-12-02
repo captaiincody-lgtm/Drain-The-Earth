@@ -212,7 +212,7 @@ func _update_lamps(dt: float, P: Player) -> void:
 	var rng := (26.0 if deep > 0 else 34.0) * (1 + .4 * lvl)
 	for L in lamps:
 		L.visible = lamp_k > .02
-		L.light_energy = lamp_k * (2.2 + .4 * lvl)
+		L.light_energy = lamp_k * (2.2 + .4 * lvl) * .4 # (Forward+ lights in linear space: much brighter)
 		L.spot_range = rng
 	lamp_bulb.emission_energy_multiplier = lamp_k * 3.0
 

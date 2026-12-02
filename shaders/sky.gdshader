@@ -73,8 +73,8 @@ void sky() {
 
 	// ---- day
 	float sdot = max(dot(v, sd), 0.0);
-	vec3 zen = vec3(0.16, 0.42, 0.82);
-	vec3 hor = vec3(0.70, 0.85, 0.97);
+	vec3 zen = vec3(0.13, 0.45, 0.93); // (Wind Waker blue: deep and saturated overhead, pale at the horizon)
+	vec3 hor = vec3(0.66, 0.88, 1.0);
 	float hy = pow(max(y, 0.0), 0.45);
 	vec3 day = mix(hor, zen, hy);
 	// a bright, hazy glow toward the sun
@@ -181,8 +181,9 @@ void sky() {
 			}
 		}
 		// ---- the sun disc
-		col += vec3(1.0, 0.9, 0.7) * smoothstep(0.99935, 0.99965, sdot) * 3.0 * sunUp;
-		col += vec3(1.0, 0.85, 0.6) * pow(sdot, 220.0) * 1.2 * sunUp;
+		col += vec3(1.0, 0.95, 0.8) * smoothstep(0.9988, 0.99895, sdot) * 3.0 * sunUp; // a big round cartoon sun
+		col += vec3(1.0, 0.92, 0.7) * smoothstep(0.996, 0.9962, sdot) * (1.0 - smoothstep(0.9988, 0.99895, sdot)) * 0.25 * sunUp; // and its halo ring
+		col += vec3(1.0, 0.85, 0.6) * pow(sdot, 120.0) * 0.6 * sunUp;
 
 		// ---- clouds: soft and flat, painted onto a high layer and drifting with the wind
 		if (y > 0.0) {
@@ -192,15 +193,17 @@ void sky() {
 			float big = fbm2(p * 0.45 + wind);
 			float det = fbm2(p * 1.6 + wind * 1.7 + 4.0);
 			float shape = big * 0.75 + det * 0.35;
-			float c = smoothstep(cover, cover + 0.28, shape);
-			float wisp = smoothstep(0.55, 0.85, fbm2(vec2(p.x * 0.25, p.y * 1.6) + wind * 0.6 + 9.0)) * 0.35;
+			float c = smoothstep(cover, cover + 0.035, shape); // crisp-edged cartoon clouds
+			float wisp = smoothstep(0.7, 0.74, fbm2(vec2(p.x * 0.25, p.y * 1.6) + wind * 0.6 + 9.0)) * 0.55;
 			c = max(c, wisp * (1.0 - storm));
 			// thicker clouds are darker underneath, with bright edges toward the sun
+			// two flat tones: bright white tops, a soft blue-grey underside (the shade sits low in each puff)
 			float thick = smoothstep(cover, cover + 0.6, shape);
 			float edge = 1.0 - smoothstep(0.0, 0.5, thick);
-			vec3 lit = mix(vec3(1.0, 0.99, 0.97), vec3(1.0, 0.72, 0.55), dusk);
-			vec3 shade = mix(vec3(0.72, 0.78, 0.88), vec3(0.55, 0.45, 0.6), dusk);
-			vec3 cc = mix(lit, shade, thick * 0.65);
+			float under = step(0.5, fbm2(p * 0.45 + wind + vec2(0.0, 0.18)) * 0.75 + det * 0.35 - (shape - cover) * 0.9 + 0.1);
+			vec3 lit = mix(vec3(1.0, 1.0, 1.0), vec3(1.0, 0.75, 0.58), dusk);
+			vec3 shade = mix(vec3(0.74, 0.82, 0.93), vec3(0.58, 0.48, 0.64), dusk);
+			vec3 cc = mix(lit, shade, under * smoothstep(cover + 0.02, cover + 0.08, shape));
 			cc += vec3(1.0, 0.85, 0.6) * pow(sdot, 8.0) * edge * 0.6 * sunUp;
 			vec3 ncc = mix(vec3(0.16, 0.19, 0.27), vec3(0.07, 0.08, 0.12), thick) + vec3(0.25, 0.3, 0.4) * pow(max(mdot, 0.0), 10.0) * edge;
 			cc = mix(cc, ncc, night);
@@ -227,5 +230,8 @@ void sky() {
 	// below the horizon: hazy
 	col = mix(col, mix(hor * 0.92, nhor, night), smoothstep(0.0, -0.1, y));
 	col = mix(col, vec3(0.0063, 0.0080, 0.0168), dark);
-	COLOR = col;
+	// these colours are display colours: the Forward+ renderer wants them linear (bright extras stay bright)
+	col = max(col, vec3(0.0)); // (never negative: pow() of a negative is NaN, and the glow smears NaNs into big blobs)
+	vec3 lo = min(col, vec3(1.0));
+	COLOR = mix(lo / 12.92, pow((lo + 0.055) / 1.055, vec3(2.4)), step(0.04045, lo)) + max(col - vec3(1.0), vec3(0.0));
 }

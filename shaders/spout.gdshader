@@ -1,6 +1,7 @@
 // The waterspout: a spinning, streaky funnel of water.
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, unshaded, shadows_disabled;
+vec3 _lin(vec3 c) { c = max(c, vec3(0.0)); vec3 lo = min(c, vec3(1.0)); return mix(lo / 12.92, pow((lo + 0.055) / 1.055, vec3(2.4)), step(0.04045, lo)) + (c - lo); } // display colour → linear (Forward+)
 uniform float on = 1.0;
 float hs(vec2 p) { p = fract(p * vec2(127.1, 311.7)); p += dot(p, p + 19.19); return fract(p.x * p.y); }
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hs(i), hs(i + vec2(1.0, 0.0)), f.x), mix(hs(i + vec2(0.0, 1.0)), hs(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -14,6 +15,6 @@ void fragment() {
 	float n = vn(uv) * 0.6 + vn(uv * 2.7) * 0.4;
 	float rim = 1.0 - abs(dot(normalize(NORMAL), normalize(VIEW)));
 	vec3 c = mix(vec3(0.45, 0.62, 0.72), vec3(0.92, 0.96, 1.0), smoothstep(0.4, 0.8, n));
-	ALBEDO = c;
+	ALBEDO = _lin(c);
 	ALPHA = on * (0.35 + rim * 0.35 + n * 0.25) * smoothstep(0.0, 0.08, UV.y) * smoothstep(1.0, 0.85, UV.y);
 }

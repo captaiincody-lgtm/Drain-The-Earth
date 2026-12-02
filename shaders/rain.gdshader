@@ -1,6 +1,7 @@
 // Rain: streaks falling in a box that follows the camera.
 shader_type spatial;
 render_mode blend_mix, unshaded, depth_draw_never, cull_disabled, shadows_disabled;
+vec3 _lin(vec3 c) { c = max(c, vec3(0.0)); vec3 lo = min(c, vec3(1.0)); return mix(lo / 12.92, pow((lo + 0.055) / 1.055, vec3(2.4)), step(0.04045, lo)) + (c - lo); } // display colour → linear (Forward+)
 uniform float t_game;
 uniform vec3 cam;
 uniform float on = 0.0;
@@ -19,6 +20,6 @@ void vertex() {
 	POSITION = PROJECTION_MATRIX * mv;
 }
 void fragment() {
-	ALBEDO = vec3(0.78, 0.86, 0.95);
+	ALBEDO = _lin(vec3(0.78, 0.86, 0.95));
 	ALPHA = va * (1.0 - abs(UV.x - 0.5) * 2.0);
 }

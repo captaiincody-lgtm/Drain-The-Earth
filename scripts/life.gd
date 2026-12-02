@@ -57,7 +57,10 @@ func _ready() -> void:
 		if basic: rm += ", unshaded"
 		if op < 1: rm += ", blend_add, depth_draw_never, shadows_disabled"
 		var sh := Shader.new()
-		sh.code = "shader_type spatial;\nrender_mode %s;\nvarying vec3 tint;\nvoid vertex() {\n\tvec3 P0 = VERTEX;\n\ttint = INSTANCE_CUSTOM.yzw;\n\t%s\n}\nvoid fragment() {\n\tALBEDO = COLOR.rgb * tint%s;\n\tROUGHNESS = 0.45;\n\tMETALLIC = 0.08;\n}\n" % [rm, code, " * %.3f" % op if op < 1 else ""]
+		# (tints are display colours: made linear for the Forward+ renderer; cel-shaded like everything else;
+		# the see-through glowing ones are dimmer, since they add up where they overlap)
+		var lit := "" if basic else "void light() {\n\tfloat lit = smoothstep(0.0, 0.08, dot(NORMAL, LIGHT)) * smoothstep(0.2, 0.75, ATTENUATION);\n\tDIFFUSE_LIGHT += LIGHT_COLOR * lit / PI;\n}\n"
+		sh.code = "shader_type spatial;\nrender_mode %s;\nvarying vec3 tint;\nvoid vertex() {\n\tvec3 P0 = VERTEX;\n\ttint = INSTANCE_CUSTOM.yzw;\n\t%s\n}\nvoid fragment() {\n\tvec3 t = pow(max(tint, vec3(0.0)), vec3(2.2));\n\tALBEDO = COLOR.rgb * t%s;\n\tROUGHNESS = 1.0;\n\tSPECULAR = 0.2;\n\tMETALLIC = 0.0;\n}\n%s" % [rm, code, " * %.3f" % (op * .45) if op < 1 else "", lit]
 		var mat := ShaderMaterial.new()
 		mat.shader = sh
 		var mm := MultiMesh.new()

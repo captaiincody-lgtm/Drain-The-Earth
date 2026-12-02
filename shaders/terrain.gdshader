@@ -1,7 +1,10 @@
 // The basin floor: the coarse 24 m mesh everywhere, and a 1.5 m patch with real relief around the player.
+// Wind Waker-style: flat painted colours (warm sand, bright grass, striped cliffs, pale sea bed), lit in two
+// tones by a cel-shaded light(), with crisp foam lace at the waterline and white caustic squiggles below.
 shader_type spatial;
-render_mode cull_back, diffuse_toon, specular_toon;
+render_mode cull_back;
 #include "res://shaders/common.gdshaderinc"
+#include "res://shaders/toon.gdshaderinc"
 uniform float is_patch = 0.0;
 uniform vec3 patch_c = vec3(0.0, 0.0, -1.0); // centre x, z, half-size
 uniform float sea_level = 0.0;
@@ -38,62 +41,73 @@ void fragment() {
 	vec3 N = normalize(cross(dFdy(wp), dFdx(wp)));
 	if (N.y < 0.0) N = -N;
 	float dist = length(CAMERA_POSITION_WORLD - wp);
-	vec3 c = vcol;
-	{ float g = vnt(wp.xz * 3.7) * 0.5 + vnt(wp.xz * 13.0) * 0.5; c *= 0.9 + g * 0.18; }
-	{ // small bumps: sand ripples on flat ground, rough rock on slopes
-		float rk = smoothstep(0.8, 0.5, N.y), bf = 1.0 - smoothstep(25.0, 90.0, dist);
-		float bh = ((sin(dot(wp.xz, vec2(0.8, 0.6)) * 7.0 + vnt(wp.xz * 0.35) * 5.0) * 0.02 + vnt(wp.xz * 5.0) * 0.012) * (1.0 - rk)
-			+ (vnt(wp.xz * 1.1 + wp.y * 0.6) * 0.14 + sin(wp.y * 3.1 + vnt(wp.xz * 0.25) * 3.0) * 0.05 + vnt(wp.xz * 4.0 + wp.y) * 0.03) * rk) * bf;
-		vec3 dpx = dFdx(wp), dpy = dFdy(wp); float dbx = dFdx(bh), dby = dFdy(bh);
-		vec3 r1 = cross(dpy, N), r2 = cross(N, dpx); float det = dot(dpx, r1);
-		N = normalize(abs(det) * N - sign(det) * (dbx * r1 + dby * r2));
+	vec2 q = wp.xz;
+	float above = wp.y - sea_level;
+	// the baked colour, made linear and a little bolder
+	vec3 base = s2l(vcol);
+	float bl = dot(base, vec3(0.3, 0.55, 0.15));
+	base = max(mix(vec3(bl), base, 1.25), vec3(0.0));
+	// big soft patches of lighter and darker paint (two steps, like a painted texture, not noise)
+	float pn = vnt(q * 0.045) * 0.6 + vnt(q * 0.16) * 0.4;
+	float patchy = mix(0.94, 1.06, smoothstep(0.47, 0.53, pn));
+	float slope = 1.0 - N.y;
+	float rock = smoothstep(0.22, 0.32, slope);
+	vec3 c;
+	// ---- sand / grass on dry land near sea level (the island), silt and mud deeper down
+	vec3 sand = s2l(vec3(0.95, 0.87, 0.68));
+	vec3 grass = mix(s2l(vec3(0.5, 0.74, 0.36)), s2l(vec3(0.43, 0.66, 0.31)), smoothstep(0.47, 0.53, vnt(q * 0.21)));
+	float g_amt = smoothstep(3.75, 3.85, wp.y + (vnt(q * 0.12) - 0.5) * 2.0 + (vnt(q * 0.9) - 0.5) * 0.35) * smoothstep(0.88, 0.9, N.y); // (a crisp, slightly ragged edge)
+	vec3 land = mix(sand, grass, g_amt);
+	// lower down (the drained sea bed), lean on the baked colours: they shade with depth
+	float deep = smoothstep(-2.0, -25.0, wp.y);
+	c = mix(land, base, deep);
+	// grass tufts: darker little brush marks
+	if (g_amt > 0.01 && dist < 60.0) {
+		vec2 tq = q * 2.2;
+		vec2 tc = floor(tq);
+		float th = fract(sin(dot(tc, vec2(12.9898, 78.233))) * 43758.5453);
+		vec2 to = vec2(fract(th * 71.3), fract(th * 23.9)) * 0.6 + 0.2;
+		vec2 dd = fract(tq) - to;
+		float tuft = step(0.72, th) * smoothstep(0.2, 0.12, length(dd * vec2(1.0, 0.45)));
+		c = mix(c, c * 0.72, tuft * g_amt * (1.0 - smoothstep(30.0, 60.0, dist)));
 	}
+	// ---- cliffs: banded rock, stripes along the contour like Wind Waker's cliffs
+	vec3 rk = mix(s2l(vec3(0.66, 0.58, 0.52)), s2l(vec3(0.52, 0.45, 0.42)), step(0.5, fract(wp.y / 2.6 + vnt(q * 0.05) * 0.6)));
+	rk = mix(rk, base * 0.9, deep * 0.5);
+	c = mix(c, rk, rock);
+	c *= patchy;
+	// the depth contours (every 500 m / 2 km down in the drained basin): thin painted lines
 	float dm = -wp.y;
 	if (dm > 40.0) { float cc = abs(fract(dm / 500.0) - 0.5) * 500.0, maj = abs(fract(dm / 2000.0) - 0.5) * 2000.0; c *= 1.0 - (smoothstep(238.0, 246.0, cc) * 0.16 + smoothstep(985.0, 995.0, maj) * 0.16); }
-	c = mix(vec3(dot(c, vec3(0.3, 0.55, 0.15))), c, 0.75) * 0.92; // a touch less saturated, like the web version's tone mapping
-	float rough = 0.93;
-	// ---- the beach: wind ripples, grains, shells and pebbles, and wet sand that follows the waves
-	float above = wp.y - sea_level;
-	float beach = smoothstep(0.72, 0.9, N.y) * (1.0 - smoothstep(8.0, 16.0, above)) * smoothstep(-2.0, -0.3, above) * (1.0 - smoothstep(30.0, 110.0, dist));
+	// ---- under water: pale sea bed with white caustic squiggles
+	float wd = sea_level - wp.y;
+	if (wd > 0.0) {
+		c = mix(c, c * vec3(0.82, 0.95, 1.0), smoothstep(0.0, 3.0, wd));
+	}
+	// ---- the beach edge: wet sand the swash keeps re-wetting, and a crisp line of foam lace
+	float beach = smoothstep(0.8, 0.9, N.y) * (1.0 - smoothstep(8.0, 16.0, above)) * smoothstep(-2.0, -0.3, above) * (1.0 - smoothstep(60.0, 160.0, dist));
 	if (beach > 0.0) {
-		vec2 q = wp.xz;
-		float warp = vnt(q * 0.3) * 4.0 + vnt(q * 1.3) * 0.8;
-		float rip = sin(dot(q, vec2(0.8, 0.6)) * 7.0 + warp);
-		float rip2 = sin(dot(q, vec2(0.6, 0.8)) * 19.0 + warp * 2.0) * 0.5;
-		vec3 sand = c * (1.0 + (rip * 0.07 + rip2 * 0.03) * (1.0 - smoothstep(8.0, 40.0, dist)));
-		// grains: a soft sprinkle of darker and lighter specks (round, so they don't read as pixels)
-		vec2 gq = q * 9.0;
-		vec2 gc = floor(gq);
-		float gh = fract(sin(dot(gc, vec2(12.9898, 78.233))) * 43758.5453);
-		vec2 go = vec2(fract(gh * 71.3), fract(gh * 23.9)) * 0.6 + 0.2;
-		float gd = smoothstep(0.16, 0.06, length(fract(gq) - go));
-		sand *= 1.0 + (step(0.8, gh) * 0.1 - step(gh, 0.15) * 0.12) * gd * (1.0 - smoothstep(3.0, 12.0, dist));
-		// shells and pebbles, here and there
-		vec2 sc = floor(q * 1.6);
-		float sh = fract(sin(dot(sc, vec2(39.3468, 11.135))) * 43758.5453);
-		if (sh > 0.955) {
-			vec2 so = vec2(fract(sh * 91.7), fract(sh * 37.3)) * 0.6 + 0.2;
-			float r = length(fract(q * 1.6) - so) / (0.04 + 0.05 * fract(sh * 13.1));
-			vec3 shc = sh > 0.985 ? vec3(0.98, 0.82, 0.8) : (sh > 0.97 ? vec3(0.97, 0.95, 0.9) : vec3(0.55, 0.52, 0.5));
-			float ring = smoothstep(1.0, 0.75, r);
-			sand = mix(sand, shc * (0.85 + 0.25 * smoothstep(0.9, 0.2, r)), ring * (1.0 - smoothstep(6.0, 25.0, dist)));
-		}
-		// the wet band: just above the water, darker sand that the swash keeps re-wetting, and a thin
-		// lace of foam left where the last wave reached
 		float swash = 0.08 + 0.07 * sin(t_game * 0.55 + q.x * 0.045 + vnt(q * 0.05) * 6.0) + 0.03 * sin(t_game * 1.3 + q.x * 0.11);
 		float wetH = sea_level + swash;
-		float wet = smoothstep(wetH + 0.22, wetH, wp.y);
-		sand = mix(sand, sand * vec3(0.7, 0.69, 0.74), wet);
-		float lace = smoothstep(0.018, 0.0, abs(wp.y - wetH - 0.025)) * (0.5 + 0.5 * vnt(q * 3.0));
-		sand = mix(sand, vec3(0.96, 0.96, 0.94), lace * 0.45);
-		sand *= 0.94; // a touch less glare on the dry sand
-		c = mix(c, sand, beach);
-		rough = mix(rough, 0.6, wet * beach);
+		float gr = max(length(N.xz) / max(N.y, 0.2), 0.004); // the ground's slope: height change per metre
+		float wet = step(wp.y, wetH + min(0.18, gr * 1.6));
+		c = mix(c, c * vec3(0.78, 0.72, 0.7), wet * beach);
+		float lace = step(abs(wp.y - wetH - 0.03) / gr, 0.22 + 0.12 * vnt(q * 3.0)) * step(0.01, gr);
+		c = mix(c, vec3(1.0), lace * beach * 0.9);
 	}
 	ALBEDO = c;
-	ROUGHNESS = rough;
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.0;
 	METALLIC = 0.0;
 	NORMAL = normalize((VIEW_MATRIX * vec4(N, 0.0)).xyz);
-	float wd = sea_level - wp.y;
-	if (wd > 0.0 && wd < 140.0) EMISSION = vec3(0.5, 0.8, 1.0) * caus(wp.xz, t_game) * exp(-wd / 22.0) * smoothstep(0.0, 0.6, wd) * max(N.y, 0.0) * 0.32 * (1.0 - smoothstep(25.0, 90.0, dist));
+	if (wd > 0.0 && wd < 140.0) {
+		float cs = caus(wp.xz, t_game);
+		EMISSION = vec3(0.75, 0.95, 1.0) * step(0.55, cs) * exp(-wd / 18.0) * smoothstep(0.0, 0.6, wd) * max(N.y, 0.0) * 0.35 * (1.0 - smoothstep(25.0, 90.0, dist));
+	}
+}
+
+void light() {
+	float ndl = dot(NORMAL, LIGHT);
+	if (LIGHT_IS_DIRECTIONAL) DIFFUSE_LIGHT += LIGHT_COLOR * toon_lit(ndl, ATTENUATION) / PI; // the sun: two crisp tones
+	else DIFFUSE_LIGHT += LIGHT_COLOR * min(ATTENUATION, 1.0) * smoothstep(0.0, 0.5, ndl) / PI; // lamps and torches: a soft pool
 }

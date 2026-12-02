@@ -1,10 +1,13 @@
 // Every lake and the sea. The coarse mesh covers the whole basin (one vertex per 24 m grid point, each
 // finding its own lake's level); around the player a 1 m patch carries real waves: open-water chop,
 // breakers that crash on the shore, the swash that runs up the sand, and splash rings.
+// Painted Wind Waker-style: flat bands of turquoise to deep blue by depth, patches of white squiggle
+// foam drifting on the surface, crisp foam rings pulsing out from every shore, hard sun glints.
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, unshaded, shadows_disabled;
 #include "res://shaders/common.gdshaderinc"
 #include "res://shaders/waves.gdshaderinc"
+#include "res://shaders/toon.gdshaderinc"
 uniform sampler2D nmap : filter_linear_mipmap, repeat_enable;
 uniform sampler2D foam : filter_linear_mipmap, repeat_enable;
 uniform float sea_slot = -1.0;
@@ -113,6 +116,27 @@ float hAt(vec2 xz) {
 	return mix(mix(H(i), H(i + ivec2(1, 0)), t.x), mix(H(i + ivec2(0, 1)), H(i + ivec2(1, 1)), t.x), t.y);
 }
 
+vec2 h22(vec2 p) {
+	p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+	return fract(sin(p) * 43758.5453);
+}
+// distance to the nearest cell edge of a drifting Voronoi pattern: thin lines where it's small
+float vedge(vec2 x, float t) {
+	vec2 n = floor(x), f = fract(x);
+	float d1 = 8.0, d2 = 8.0;
+	for (int j = -1; j <= 1; j++) {
+		for (int i = -1; i <= 1; i++) {
+			vec2 g = vec2(float(i), float(j));
+			vec2 o = h22(n + g);
+			o = 0.5 + 0.45 * sin(t + 6.2831 * o);
+			vec2 r = g + o - f;
+			float d = dot(r, r);
+			if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+		}
+	}
+	return sqrt(d2) - sqrt(d1);
+}
+
 void fragment() {
 	bool patch = is_patch > 0.5;
 	if (patch && vdry > 0.01) discard;
@@ -123,48 +147,73 @@ void fragment() {
 	float dist = length(CAMERA_POSITION_WORLD - wpos);
 	vec2 uv = wpos.xz;
 	float T = t_game;
-	vec2 off = vec2(T * 0.012, T * 0.008);
-	vec3 n1 = texture(nmap, uv / 7.3 + vec2(T * 0.021, T * 0.013) + off).xyz * 2.0 - 1.0;
-	vec3 n2 = texture(nmap, uv / 19.0 + vec2(-T * 0.012, T * 0.018) + off).xyz * 2.0 - 1.0;
-	vec3 n3 = texture(nmap, uv / 2.7 + vec2(T * 0.05, -T * 0.037) + off).xyz * 2.0 - 1.0;
-	float k = 1.0 / (1.0 + dist / 90.0);
-	vec3 rip = vec3((n1.x + n2.x * 0.9 + n3.x * 0.45) * k, 0.0, (n1.y + n2.y * 0.9 + n3.y * 0.45) * k);
-	vec3 n = normalize(vnrm * 2.2 + rip);
-	if (patch) { // fine splash ripples, sharper than the mesh can carry
+	float depth = patch ? max(vthin, 0.0) : wpos.y - hAt(uv);
+	bool lake = vlake > 0.5;
+	vec3 n = vnrm;
+	if (patch) { // splash rings still ripple the surface
 		float f0; float f1; float f2;
 		float s0 = splash_h(uv, T, f0);
 		float sx = splash_h(uv + vec2(0.15, 0.0), T, f1);
 		float sz = splash_h(uv + vec2(0.0, 0.15), T, f2);
 		n = normalize(n + vec3(-(sx - s0) / 0.15, 0.0, -(sz - s0) / 0.15) * 1.5);
 	}
-	float depth = patch ? max(vthin, 0.0) : wpos.y - hAt(uv);
-	bool lake = vlake > 0.5;
-	vec3 shal = lake ? vec3(0.1, 0.55, 0.42) : vec3(0.04, 0.5, 0.58), deep = lake ? vec3(0.02, 0.2, 0.23) : vec3(0.008, 0.07, 0.22);
+	// painted colours (sRGB, made linear): turquoise over sand, blue, then the deep ultramarine
+	vec3 c_sh = lake ? s2l(vec3(0.36, 0.84, 0.62)) : s2l(vec3(0.2, 0.86, 0.88));
+	vec3 c_mid = lake ? s2l(vec3(0.17, 0.6, 0.5)) : s2l(vec3(0.1, 0.56, 0.88));
+	vec3 c_deep = lake ? s2l(vec3(0.07, 0.36, 0.38)) : s2l(vec3(0.05, 0.27, 0.72));
 	vec3 col; float alpha;
 	if (V.y > 0.0) {
-		vec3 base = mix(shal, deep, 1.0 - exp(-max(depth, 0.0) / 7.0)) * (1.0 - 0.78 * night);
-		float fres = 0.02 + 0.98 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
+		float d = max(depth, 0.0);
+		vec3 base = mix(c_sh, c_mid, smoothstep(0.6, 2.4, d));
+		base = mix(base, c_deep, smoothstep(5.0, 16.0, d));
+		// the swells catch the sun on their near side: a gentle second tone
+		float face = smoothstep(-0.02, 0.06, dot(n, normalize(sun_dir)) - 0.93);
+		base *= mix(0.92, 1.06, face);
+		// a little sky at grazing angles, so the horizon line melts into the haze
+		float graze = 1.0 - smoothstep(0.01, 0.12, V.y);
+		base = mix(base, sky_h, graze * 0.3);
+		// night: deep navy
+		base = mix(base, base * vec3(0.18, 0.22, 0.38), night);
+		col = base;
+		// ---- surface foam: drifting patches of white squiggles (fading out far away)
+		float far = 1.0 - smoothstep(60.0, 220.0, dist);
+		float fm = 0.0;
+		if (far > 0.0) {
+			vec2 w = uv + vec2(vnt(uv * 0.07 + T * 0.02), vnt(uv * 0.07 - T * 0.017 + 5.0)) * 6.0;
+			float e = vedge(w * 0.32 + vec2(T * 0.03, T * 0.018), T * 0.45);
+			float lw = 0.05 + 0.03 * (1.0 - far);
+			float lines = 1.0 - smoothstep(lw * 0.6, lw, e);
+			// broken into short curly strokes, in scattered clusters (not a net over everything)
+			float strokes = step(0.5, vnt(w * 0.9 + T * 0.05));
+			float mask = smoothstep(0.52, 0.57, vnt(uv * 0.03 + vec2(T * 0.006, -T * 0.004)));
+			fm = lines * strokes * mask * far * (lake ? 0.6 : 1.0);
+		}
+		// ---- shore foam: a solid white rim, and rings that pulse outward through the shallows
+		// (sized by how fast the depth changes, so a wide sandbar barely awash doesn't turn all white)
+		float dw = max(fwidth(d) * 3.0, 0.004);
+		float rim = 1.0 - step(min(0.08 + 0.04 * vnt(uv * 0.9 + T * 0.1), dw * 6.0), d);
+		float ring = step(0.9, sin(d * 6.0 - T * 1.6 + vnt(uv * 0.25) * 3.0)) * (1.0 - smoothstep(0.3, 0.9, d)) * step(0.45, vnt(uv * 0.6 + T * 0.05)) * step(0.02, fwidth(d) * 10.0);
+		fm = max(fm, max(rim, ring));
+		// breaking waves and whitecaps carry their own foam
+		if (patch) fm = max(fm, step(0.45, vfoam * (0.7 + vnt(uv * 1.3 + T * 0.2) * 0.6)));
+		else fm = max(fm, step(0.3, vfoam));
+		vec3 fc = mix(vec3(1.0), vec3(0.2, 0.85, 0.95) * 0.8, night * 0.85); // (at night the churn glows: plankton)
+		col = mix(col, fc, fm * (1.0 - 0.4 * night));
+		// ---- hard little sun glints, twinkling on the wave faces
 		vec3 R = reflect(-V, n);
-		vec3 sky = mix(sky_h, sky_t, smoothstep(0.0, 0.6, R.y));
-		col = mix(base, sky, clamp(fres * 0.65, 0.0, 1.0));
 		float sd = max(dot(R, normalize(sun_dir)), 0.0);
-		col += mix(vec3(1.0, 0.95, 0.85), vec3(0.55, 0.65, 0.85), night) * (pow(sd, 250.0) * 3.5 + pow(sd, 24.0) * 0.12);
-		float fn = texture(foam, uv / 6.0 + vec2(T * 0.015, 0.0)).r * 0.6 + texture(foam, uv / 2.3 - vec2(0.0, T * 0.03)).r * 0.4;
-		float sh = 1.0 - smoothstep(0.0, 0.45, depth);
-		float fm = clamp(smoothstep(0.45, 0.75, fn + sh * 0.5 - 0.2) * sh * 1.2, 0.0, 1.0);
-		if (patch) fm = max(fm, smoothstep(0.25, 0.75, vfoam * (0.55 + fn * 0.9)));
-		else fm = max(fm, smoothstep(0.82, 1.0, sin(depth * 14.0 - T * 2.2 + fn * 4.0)) * (1.0 - smoothstep(0.05, 0.7, depth)) * smoothstep(0.45, 0.65, fn) * 0.8);
-		// at night the breaking foam glows: bioluminescent plankton lighting up where the water churns
-		col = mix(col, mix(vec3(0.95, 0.98, 1.0), vec3(0.15, 0.75, 0.85) * (0.55 + 0.45 * sin(T * 1.7 + uv.x * 0.7)), night * 0.9), fm * (0.85 - 0.3 * night));
-		alpha = max(mix(0.5, 0.92, 1.0 - exp(-max(depth, 0.0) / 2.5)), fm * 0.9);
-		alpha = max(alpha, clamp(fres * 0.9, 0.0, 1.0));
-		alpha = mix(alpha, 1.0, max(1.0 - smoothstep(0.015, 0.2, abs(V.y)), smoothstep(150.0, 900.0, dist)));
+		float tw = step(0.6, vnt(uv * 2.5 + T * 1.5));
+		col += mix(vec3(1.0, 0.97, 0.88), vec3(0.6, 0.7, 0.9), night) * (step(0.9985, sd) * 2.5 + step(0.993, sd) * tw * 1.2) * (1.0 - 0.6 * night);
+		// see-through in the shallows, solid where it's deep
+		alpha = mix(0.55, 0.96, smoothstep(0.2, 3.5, d));
+		alpha = max(alpha, fm);
+		alpha = mix(alpha, 1.0, max(graze, smoothstep(150.0, 900.0, dist)));
 		if (patch) alpha *= smoothstep(0.0, 0.05, vthin); // the thin edge of the swash fades into the sand
 	} else { // seen from below: a bright window straight up, mirror-dark at shallow angles
 		float win = smoothstep(0.55, 0.85, -V.y);
-		col = (mix(deep * 1.6, vec3(0.5, 0.8, 0.9), win) + vec3(0.15, 0.25, 0.3) * n.x * win) * (1.0 - 0.75 * night);
+		col = mix(c_deep * 1.2, s2l(vec3(0.6, 0.9, 0.95)), win) * (1.0 - 0.75 * night);
 		alpha = 0.93;
 	}
-	ALBEDO = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2));
+	ALBEDO = col;
 	ALPHA = alpha;
 }

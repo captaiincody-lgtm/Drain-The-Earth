@@ -1,6 +1,7 @@
 // Light shafts from the surface, underwater.
 shader_type spatial;
 render_mode blend_add, unshaded, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+vec3 _lin(vec3 c) { c = max(c, vec3(0.0)); vec3 lo = min(c, vec3(1.0)); return mix(lo / 12.92, pow((lo + 0.055) / 1.055, vec3(2.4)), step(0.04045, lo)) + (c - lo); } // display colour → linear (Forward+)
 uniform float t_game;
 uniform float on = 0.0;
 varying float vd;
@@ -10,5 +11,5 @@ void fragment() {
 	float e = smoothstep(0.0, 0.45, uv.x) * smoothstep(1.0, 0.55, uv.x) * smoothstep(3.0, 14.0, vd);
 	float f = pow(uv.y, 1.6) * smoothstep(1.0, 0.8, uv.y);
 	float fl = 0.7 + 0.3 * sin(t_game * 1.3 + uv.x * 7.0);
-	ALBEDO = vec3(0.55, 0.82, 1.0) * e * f * fl * 0.16 * on;
+	ALBEDO = _lin(vec3(0.55, 0.82, 1.0)) * e * f * fl * 0.16 * on;
 }

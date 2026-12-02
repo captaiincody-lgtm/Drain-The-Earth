@@ -3,10 +3,10 @@ extends Node3D
 ## Sky, light, fog, the basin floor and the water.
 
 const SUN_DIR := Vector3(.55, .75, .35)
-## The Compatibility renderer lights in sRGB space, so these are lower and flatter than the web version's
-## (which lit in linear space, then tone-mapped); tuned so the two look alike.
-const SUN_E := .45
-const AMB_E := .75
+## Forward+, lit in linear space and cel-shaded (Wind Waker): a strong warm sun and a cool blue ambient,
+## so everything is either sunlit or in soft blue shade.
+const SUN_E := .78
+const AMB_E := .5
 var env: Environment
 var sun: DirectionalLight3D
 var fill: DirectionalLight3D
@@ -38,6 +38,8 @@ const PH := 96.0
 const PN := 128
 
 func _ready() -> void:
+	get_tree().node_added.connect(_on_node_added)
+	_toon_tree.call_deferred(get_tree().root)
 	_environment()
 	_lake_textures()
 	_terrain()
@@ -53,20 +55,21 @@ func _environment() -> void:
 	sky.sky_material = sky_mat
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("dff2ff")
+	env.ambient_light_color = Color("a9c0ff")
 	env.ambient_light_energy = AMB_E
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	# soft toon grading: a bit more colour and contrast, and a gentle bloom on bright things
+	env.tonemap_exposure = 1.0
+	# toon grading: bold colour, and a soft bloom on bright things (sun glints, foam, fire)
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.12
-	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 1.06
+	env.adjustment_contrast = 1.04
 	env.adjustment_brightness = 1.0
 	env.glow_enabled = true
-	env.glow_intensity = .3
+	env.glow_intensity = .4
 	env.glow_strength = 1.0
 	env.glow_bloom = 0.0
-	env.glow_hdr_threshold = 1.0
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	env.glow_hdr_threshold = 1.45 # (only real highlights glow: sun glints, fire, lamps; not white paint)
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_light_color = Color("cfeaff")
@@ -83,8 +86,9 @@ func _environment() -> void:
 	sun.light_color = Color("fff0d6")
 	sun.light_energy = SUN_E
 	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = 70
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 120
+	sun.shadow_blur = 1.2
 	sun.shadow_bias = .06
 	sun.shadow_normal_bias = 1.2
 	add_child(sun)
@@ -100,6 +104,41 @@ func _environment() -> void:
 	bounce.light_energy = .15
 	add_child(bounce)
 	bounce.look_at_from_position(Vector3.ZERO, Vector3(0.05, 1, 0.02), Vector3.FORWARD)
+
+# ---------------------------------------------------------------- cel shading for every model
+## Every standard material in the game (the props, the robot, the depot, the boat...) becomes a toon
+## material as it appears: a crisp light/shade step instead of a gradual falloff, small hard
+## highlights only on metal, and metal toned down (cel-shaded metal reads as dark without reflections).
+func _on_node_added(n: Node) -> void:
+	if n is GeometryInstance3D: _toon_node.call_deferred(n)
+
+func _toon_tree(root: Node) -> void:
+	for n in root.find_children("*", "GeometryInstance3D", true, false): _toon_node(n)
+
+func _toon_node(n: Node) -> void:
+	if not is_instance_valid(n): return
+	var gi := n as GeometryInstance3D
+	_toon_mat(gi.material_override)
+	var mesh: Mesh = null
+	if gi is MeshInstance3D:
+		mesh = (gi as MeshInstance3D).mesh
+		for i in (gi as MeshInstance3D).get_surface_override_material_count(): _toon_mat((gi as MeshInstance3D).get_surface_override_material(i))
+	elif gi is MultiMeshInstance3D and (gi as MultiMeshInstance3D).multimesh:
+		mesh = (gi as MultiMeshInstance3D).multimesh.mesh
+	if mesh:
+		for i in mesh.get_surface_count(): _toon_mat(mesh.surface_get_material(i))
+
+func _toon_mat(m: Material) -> void:
+	var b := m as BaseMaterial3D
+	if b == null or b.has_meta("toon") or b.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED: return
+	b.set_meta("toon", true)
+	b.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	var metal := b.metallic > .3
+	b.specular_mode = BaseMaterial3D.SPECULAR_TOON if metal else BaseMaterial3D.SPECULAR_DISABLED
+	b.roughness = .06 if not metal else .25 # (toon diffuse uses roughness as the width of the light/shade edge)
+	b.metallic = b.metallic * .35
+	b.clearcoat_enabled = false
+	if b.vertex_color_use_as_albedo: b.vertex_color_is_srgb = true
 
 func set_shadows(on: bool) -> void:
 	sun.shadow_enabled = on
@@ -442,7 +481,7 @@ func set_view(uw: bool, depth_below: float, cam_y: float) -> void:
 	var lowsun := clampf(sun_d.y * 3, 0, 1)
 	sun.light_color = Color("fff0d6").lerp(Color("ffb27a"), dk * .7).lerp(Color("9fb6ff"), nt)
 	sun.light_energy = (SUN_E * lerpf(.35, 1, lowsun) * dayk + .16 * nt) * (.42 if uw else 1.0) * (1 - .75 * storm)
-	env.ambient_light_color = Color("dff2ff").lerp(Color("ffd2b8"), dk * .5).lerp(Color("4a5a8c"), nt)
+	env.ambient_light_color = Color("a9c0ff").lerp(Color("d8b8e0"), dk * .5).lerp(Color("4a5a8c"), nt) # (cool blue-violet shade, like Wind Waker)
 	env.ambient_light_energy = AMB_E * lerpf(1, .42, nt) * (.72 if uw else 1.0) * (1 - .4 * storm) + flash * 1.2
-	fill.light_energy = .12 * dayk
-	bounce.light_energy = .15 * dayk + .03
+	fill.light_energy = 0.0 # (cel shading: one sun, one ambient; extra lights only add muddy in-between tones)
+	bounce.light_energy = 0.0
