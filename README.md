@@ -198,3 +198,9 @@ moving parts: the water gauge, the swirl, the fans, the crank and the squeeze bu
 shoulder socket (mirrored for the left), the field pump (a pontoon with a motor, a gooseneck riser and the
 old glowing sight-glass ball) and the supply ship with its two propellers. Rebuild one with
 `python3 tools/blender/build_gear.py tank_3`.
+
+`tools/blender/build_sea.py` makes the underwater set: the treasure chest (its lid hinged at its own origin),
+the relic plinth, the shipwreck, the skeleton, Lookout Rock, the clams and glowing anemones (one surface each,
+coloured per instance), the sea turtle and its flippers, and the eleven sea-life kinds (`fish_<kind>`). The
+sea life keeps the web version's swimming shaders: each model carries vertex colours (linear, turned into
+display colours in `life.gd`) and its wiggle weight in UV2, heads toward +z as before.

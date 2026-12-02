@@ -66,8 +66,11 @@ func _ready() -> void:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
-		mm.mesh = M.mesh(int(s.g), M.is_flat(int(s.mt)))
-		if s.k == "shark": mm.mesh = _attach_shark_tail(mm.mesh)
+		var remodel := _fish_mesh(s.k)
+		if remodel: mm.mesh = remodel
+		else:
+			mm.mesh = M.mesh(int(s.g), M.is_flat(int(s.mt)))
+			if s.k == "shark": mm.mesh = _attach_shark_tail(mm.mesh)
 		var n := int(int(s.n) * float(MORE.get(s.k, 1.0)))
 		mm.instance_count = n
 		var mi := MultiMeshInstance3D.new()
@@ -84,6 +87,18 @@ func _ready() -> void:
 			var c := {"sp": def, "i": i, "dead": true, "t": 0.0, "x": 0.0, "y": 0.0, "z": 0.0, "h": 0.0, "v": 0.0, "turn": 0.0, "flop": -1.0, "s": 1.0, "ph": 0.0, "pause": 0.0, "tint": [1, 1, 1]}
 			def.list.append(c)
 			crits.append(c)
+
+## a kind's Blender model (tools/blender/build_sea.py), if there is one: vertex colours (stored linear, made
+## display colours here, as the exported meshes are) and the wiggle weight in UV2, for the swimming shaders
+static func _fish_mesh(k: String) -> ArrayMesh:
+	if not ResourceLoader.exists("res://models/fish_%s.glb" % k): return null
+	var a := Assets.mesh("fish_" + k, false).surface_get_arrays(0)
+	var c: PackedColorArray = a[Mesh.ARRAY_COLOR]
+	for i in c.size(): c[i] = c[i].linear_to_srgb()
+	a[Mesh.ARRAY_COLOR] = c
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	return out
 
 ## the shark's tail fins were modelled 0.75 m behind the end of its body, so they floated loose:
 ## slide them forward onto the body

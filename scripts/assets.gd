@@ -32,6 +32,13 @@ const PALETTE := {
 	"gaunt": Color("2b3a7a"), "arm_metal": Color("c9d1da"), "arm_dark": Color("3a4048"), "accent": Color("ff8a3c"),
 	"pontoon": Color("ff8a2a"), "ship_hull": Color("8a5530"), "ship_dark": Color("4e301c"), "ship_trim": Color("e8b23a"),
 	"ship_red": Color("d8443a"), "sail": Color("f4ead2"), "drop_blue": Color("4fc3ff"), "cannon": Color("2a2d35"),
+	# the underwater set (build_sea.py)
+	"chest_wood": Color("8a5a32"), "chest_dark": Color("4a2e1a"), "moss": Color("6fa055"), "grass": Color("7cc24e"),
+	"wreck_wood": Color("6e5a44"), "wreck_wood2": Color("5e4c3a"), "wreck_dark": Color("3e3226"), "wreck_rot": Color("4f5a3a"),
+	"wreck_slime": Color("4f6a48"), "wreck_stripe": Color("7a4a3e"), "rag": Color("c9c2a8"), "barnacle": Color("d8d2c0"),
+	"kelp": Color("4f8a3a"), "bone": Color("ece4cf"), "stack_rock": Color("9a8e80"), "stack_dark": Color("7a6f63"),
+	"shell": Color("6a7a3a"), "shell_rim": Color("d9cf9a"), "scute": Color("4f5c2a"), "belly": Color("e3d8a2"),
+	"skin": Color("9ab878"), "skin_dark": Color("6d8a52"), "eye": Color("15181e"),
 }
 
 static var _meshes := {}
@@ -66,7 +73,7 @@ static func material(nm: String, vcol := false) -> StandardMaterial3D:
 	if vcol:
 		s.vertex_color_use_as_albedo = true
 		s.vertex_color_is_srgb = false
-	if nm.begins_with("thatch") or nm.begins_with("umb_") or nm in ["flag", "roof_a", "roof_b", "hull_white", "hull_stripe", "hull_bottom", "sail", "ship_hull", "ship_red", "ship_dark"]: s.cull_mode = BaseMaterial3D.CULL_DISABLED # (seen from both sides)
+	if nm.begins_with("thatch") or nm.begins_with("umb_") or nm in ["rag", "flag", "roof_a", "roof_b", "hull_white", "hull_stripe", "hull_bottom", "sail", "ship_hull", "ship_red", "ship_dark"]: s.cull_mode = BaseMaterial3D.CULL_DISABLED # (seen from both sides)
 	if nm == "glass": # see-through, so you watch the water rise inside
 		s.albedo_color = Color(.78, .93, 1.0, .22)
 		s.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

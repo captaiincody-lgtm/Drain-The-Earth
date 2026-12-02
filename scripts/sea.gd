@@ -69,15 +69,8 @@ func _build_lookout(base: Vector3) -> void:
 	g.position = Vector3(base.x, 0, base.z)
 	add_child(g)
 	var rock := _mat(Color("8a7f74"), .95)
-	var moss := _mat(Color("6f9a55"), .95)
-	var h := 15.0 - base.y
-	# a stack of slightly offset drums, so it reads as a weathered sea stack
-	var n := 5
-	for i in n:
-		var y0 := base.y - 1.5 + h * i / n
-		var r := 3.9 - i * .18 + sin(i * 2.1) * .2
-		_cyl(g, r, h / n + .4, Vector3(sin(i * 1.7) * .25, y0 + h / n / 2, cos(i * 1.3) * .25), rock, Vector3(0, i * .7, 0), r + .15)
-	_cyl(g, 3.35, .35, Vector3(0, 15.0 - .17, 0), moss)
+	# the sea stack: a Blender model (build_sea.py) reaching from under the sand to its grassy top at 15 m
+	g.add_child(Assets.instance("lookout_rock"))
 	for k in 5:
 		var a := k * 1.3
 		_ball(g, .7 + k * .12, Vector3(cos(a) * 3.2, base.y + .2, sin(a) * 3.2), rock, Vector3(1, .6, 1))
@@ -266,15 +259,12 @@ func _chest_node(c: Dictionary) -> Node3D:
 	g.scale = Vector3.ONE * s
 	g.position = Vector3(c.x, c.y - .05, c.z)
 	g.rotation = Vector3((randf() - .5) * .15, c.rot, (randf() - .5) * .15)
-	_box(g, Vector3(.9, .5, .6), Vector3(0, .25, 0), M.wood)
-	for x in [-.38, .38]: _box(g, Vector3(.07, .52, .62), Vector3(x, .25, 0), M.gold)
+	# Blender models (tools/blender/build_sea.py); the lid's origin is its hinge
+	g.add_child(Assets.instance("chest_base"))
 	var lid := Node3D.new()
 	lid.position = Vector3(0, .5, -.3)
 	g.add_child(lid)
-	var top := _cyl(lid, .3, .9, Vector3(0, 0, .3), M.wood, Vector3(0, 0, PI / 2))
-	top.scale = Vector3(1, 1, 1)
-	for x in [-.38, .38]: _cyl(lid, .31, .07, Vector3(x, 0, .3), M.gold, Vector3(0, 0, PI / 2))
-	_box(g, Vector3(.14, .16, .05), Vector3(0, .42, .31), M.gold)
+	lid.add_child(Assets.instance("chest_lid"))
 	g.set_meta("lid", lid)
 	if is_open(c): lid.rotation.x = -1.9
 	return g
@@ -282,7 +272,7 @@ func _chest_node(c: Dictionary) -> Node3D:
 func _relic_node(r: Dictionary) -> Node3D:
 	var g := Node3D.new()
 	g.position = Vector3(r.x, r.y, r.z)
-	_cyl(g, .45, .35, Vector3(0, .17, 0), M.rot, Vector3.ZERO, .55) # a little stone plinth
+	g.add_child(Assets.instance("relic_plinth")) # a carved stone plinth (build_sea.py)
 	var spin := Node3D.new()
 	spin.position.y = 1.0
 	g.add_child(spin)
@@ -310,23 +300,8 @@ func _wreck_node(w: Dictionary) -> Node3D:
 	root.rotation = Vector3(.06, w.rot, .28) # settled into the sand, listing to one side
 	var hull := Node3D.new()
 	root.add_child(hull)
-	# the hull: a flat bottom, two sides, a pointed bow and a raised stern
-	_box(hull, Vector3(3.4, .4, 13), Vector3(0, .2, 0), M.wood_dark)
-	for s in [-1, 1]:
-		_box(hull, Vector3(.3, 2.6, 13), Vector3(s * 1.85, 1.4, 0), M.wood, Vector3(0, 0, s * -.18))
-		_box(hull, Vector3(.3, 2.4, 4.0), Vector3(s * 1.0, 1.3, 7.6), M.wood, Vector3(0, s * .52, s * -.12))
-	# a broken gap in one side, planks missing
-	_box(hull, Vector3(.35, 1.2, 2.2), Vector3(1.95, 1.9, -1.5), M.rot)
-	_box(hull, Vector3(3.6, .3, 3.6), Vector3(0, 3.0, -5.0), M.wood) # stern deck
-	_box(hull, Vector3(2.6, 1.6, 2.6), Vector3(0, 3.9, -5.4), M.wood_dark) # the captain's cabin
-	_box(hull, Vector3(.6, .5, .1), Vector3(0, 4.1, -4.05), M.rot)
-	for i in 6: # deck planks, some missing
-		if i == 2 or i == 4: continue
-		_box(hull, Vector3(3.5, .15, .7), Vector3(0, 2.6, -2.5 + i * 1.1), M.wood, Vector3(0, 0, (randf() - .5) * .1))
-	var mast := _cyl(hull, .16, 7, Vector3(0, 5.2, .8), M.wood_dark, Vector3(.35, 0, -.5))
-	_cyl(hull, .1, 3.5, Vector3(-.6, 6.3, .9), M.wood_dark, Vector3(0, 0, 1.3))
-	var mast2 := _cyl(hull, .14, 2.6, Vector3(1.5, .4, 4.5), M.wood_dark, Vector3(1.5, .3, 0)) # the broken top, lying on the sand
-	mast2.position.y = -.2
+	# the broken hull, deck, cabin, snapped mast, barnacles and kelp: one Blender model (build_sea.py)
+	hull.add_child(Assets.instance("wreck"))
 	if w.skel: _skeleton(root, Vector3(-2.9, .9, 1.5), .4)
 	return root
 
@@ -336,29 +311,7 @@ func _skeleton(p: Node3D, pos: Vector3, yaw: float) -> void:
 	g.position = pos
 	g.rotation = Vector3(0, yaw, -.28)
 	p.add_child(g)
-	_ball(g, .13, Vector3(0, .1, .85), M.bone, Vector3(1, .9, 1.1))
-	_ball(g, .07, Vector3(0, .02, .95), M.bone, Vector3(1, .6, 1))
-	for e in [-1, 1]: _ball(g, .03, Vector3(e * .05, .13, .97), _mat(Color("1b1b1b")))
-	_cyl(g, .025, .9, Vector3(0, .05, .3), M.bone, Vector3(PI / 2, 0, 0))
-	for i in 5: # ribs
-		var rib := MeshInstance3D.new()
-		var tm := TorusMesh.new()
-		tm.inner_radius = .13 - i * .01; tm.outer_radius = .15 - i * .01; tm.rings = 10; tm.ring_segments = 4
-		rib.mesh = tm
-		rib.material_override = M.bone
-		rib.position = Vector3(0, .1, .62 - i * .08)
-		rib.rotation.x = PI / 2
-		rib.scale = Vector3(1, 1, .7)
-		g.add_child(rib)
-	_ball(g, .12, Vector3(0, .05, -.15), M.bone, Vector3(1.3, .5, .7))
-	for s in [-1, 1]:
-		_cyl(g, .025, .55, Vector3(s * .25, .02, .5), M.bone, Vector3(PI / 2, s * .6, 0))
-		_cyl(g, .025, .45, Vector3(s * .4, .02, .15), M.bone, Vector3(PI / 2, s * .9, 0))
-		_cyl(g, .03, .6, Vector3(s * .12, .02, -.5), M.bone, Vector3(PI / 2, s * .15, 0))
-		_cyl(g, .028, .55, Vector3(s * .18, .02, -1.05), M.bone, Vector3(PI / 2, s * .3, 0))
-	# and his hat
-	_cyl(g, .2, .04, Vector3(.35, .02, 1.1), _mat(Color("1d1d22")))
-	_cyl(g, .11, .14, Vector3(.35, .1, 1.1), _mat(Color("1d1d22")), Vector3.ZERO, .13)
+	g.add_child(Assets.instance("skeleton")) # (build_sea.py: bones, ribs, and his hat beside him)
 
 # ---------------------------------------------------------------- streaming the sites near you
 func _scan(P: Player) -> void:
@@ -619,32 +572,10 @@ var pearl_mm: MultiMesh
 var glow_mm: MultiMesh
 var pearls: Array = [] # {id, p}
 func _clam_mesh() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var sm := SphereMesh.new()
-	sm.radius = .28; sm.height = .56; sm.radial_segments = 12; sm.rings = 6; sm.is_hemisphere = true
-	# bottom shell (upside-down half sphere) and the top shell, hinged open a little
-	st.append_from(sm, 0, Transform3D(Basis.from_scale(Vector3(1, -.35, .8)), Vector3.ZERO))
-	st.append_from(sm, 0, Transform3D(Basis(Vector3.RIGHT, -.55) * Basis.from_scale(Vector3(1, .35, .8)), Vector3(0, .02, -.2) + Basis(Vector3.RIGHT, -.55) * Vector3(0, 0, .2)))
-	st.generate_normals()
-	return st.commit()
+	return Assets.mesh("clam", false) # a ribbed scallop, hinged open (build_sea.py); coloured per instance
 
 func _glow_mesh() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var c := CylinderMesh.new()
-	c.top_radius = .03; c.bottom_radius = .06; c.height = 1.0; c.radial_segments = 6; c.rings = 3
-	var b := SphereMesh.new()
-	b.radius = .12; b.height = .24; b.radial_segments = 8; b.rings = 4
-	for i in 5: # a little cluster of glowing stalks
-		var a := i * TAU / 5
-		var h := .6 + .25 * sin(i * 3.0)
-		var tilt := Basis(Vector3(cos(a), 0, sin(a)).cross(Vector3.UP).normalized(), .3)
-		var base := Vector3(cos(a) * .12, 0, sin(a) * .12)
-		st.append_from(c, 0, Transform3D(tilt * Basis.from_scale(Vector3(1, h, 1)), base + tilt * Vector3(0, h / 2, 0)))
-		st.append_from(b, 0, Transform3D(tilt, base + tilt * Vector3(0, h, 0)))
-	st.generate_normals()
-	return st.commit()
+	return Assets.mesh("anemone", false) # glowing stalks with bulbs (build_sea.py); the shader lights them by height
 
 func _build_cells() -> void:
 	clam_mm = MultiMesh.new()
@@ -849,29 +780,21 @@ func _update_plankton(dt: float) -> void:
 # ---------------------------------------------------------------- sea turtles
 var turtles: Array = []
 func _build_turtles() -> void:
-	var shell := _mat(Color("5f6e3a"), .7)
-	var skin := _mat(Color("8fa572"), .8)
-	var belly := _mat(Color("d9cf9a"), .8)
 	for i in 5:
 		var g := Node3D.new()
 		var body := Node3D.new()
 		g.add_child(body)
-		_ball(body, .5, Vector3(0, .1, 0), shell, Vector3(1, .42, 1.25))
-		for k in 6: _ball(body, .14, Vector3((k % 2 - .5) * .35, .28, -.35 + (k / 2) * .35), _mat(Color("4d5a2f"), .7), Vector3(1, .3, 1))
-		_ball(body, .45, Vector3(0, .0, 0), belly, Vector3(1, .25, 1.15))
-		var head := Node3D.new()
-		head.position = Vector3(0, .05, .7)
-		body.add_child(head)
-		_ball(head, .17, Vector3(0, 0, .08), skin, Vector3(1, .85, 1.3))
-		for s in [-1, 1]: _ball(head, .03, Vector3(s * .1, .05, .18), _mat(Color("15181e")))
+		body.add_child(Assets.instance("turtle_body")) # shell, belly and head (build_sea.py)
 		var fl := []
 		for s in [-1, 1]:
 			for fwd in [1, -1]:
 				var f := Node3D.new()
-				f.position = Vector3(s * .45, 0, .3 * fwd)
+				f.position = Vector3(s * .42, .04, .3 * fwd)
 				body.add_child(f)
-				var fm := _ball(f, .3 if fwd > 0 else .18, Vector3(s * .25, 0, -.05), skin, Vector3(1, .12, .45))
+				var fm := Assets.instance("turtle_fin_f" if fwd > 0 else "turtle_fin_b")
+				fm.scale.x = s
 				fm.rotation.y = s * (.4 if fwd > 0 else .9)
+				f.add_child(fm)
 				fl.append([f, s, fwd])
 		g.visible = false
 		add_child(g)
