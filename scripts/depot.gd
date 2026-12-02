@@ -154,6 +154,7 @@ func set_stage(i: int, anim: bool) -> void:
 	var keys := {}
 	var g := M.build(d.node, keys)
 	add_child(g)
+	_restyle_stage(i, d.node, g)
 	var wm: Node3D = keys["ST.wm"]
 	wm.scale.y = .001
 	if wm is GeometryInstance3D: (wm as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -170,6 +171,35 @@ func set_stage(i: int, anim: bool) -> void:
 		if G.main: G.main.swoop(g.global_position, float(d.r))
 		var c := g.position
 		for q in 120: G.fx.emit(Vector3(c.x + (randf() - .5) * 4, c.y + 2 + randf() * 3, c.z - 3 + (randf() - .5) * 4), Vector3((randf() - .5) * 10, 8 + randf() * 10, (randf() - .5) * 10), 2.2, .35, Fx.CONF[randi() % 5], -14, .6)
+
+## the Blender-made stage (models/stage_N.glb) in place of the old boxy one: the old meshes hide, except
+## the rising water, and the Olympic pool's loungers, umbrellas, lifeguard chair and diving board, and
+## the chutes, which the new models don't remake
+const STAGE_KEEP := {5: [275, 276, 277, 278, 279, 280, 281, 282, 283, 284, 285, 286, 287, 288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298, 299, 300, 301, 302, 304, 305, 306, 307], 6: [317, 318, 319, 320]}
+func _restyle_stage(i: int, dn: Dictionary, g: Node3D) -> void:
+	if not ResourceLoader.exists("res://models/stage_%d.glb" % i): return
+	var keep: Array = STAGE_KEEP.get(i, [])
+	if i >= 7: # the silos: keep only their chute (the last mesh drawn at the stage's origin)
+		for c in dn.ch:
+			if c.get("t", "") == "m" and int(c.get("mt", -1)) not in [68, 71] and Array(c.get("p", [1, 1, 1])) == [0, 0, 0] and _gb_minx(int(c.g)) < -4.0: keep.append(int(c.g))
+	_hide_old(dn, g, keep)
+	var m := Assets.instance("stage_%d" % i)
+	g.add_child(m)
+
+func _gb_minx(gi: int) -> float:
+	var P: PackedFloat32Array = G.models.f32(G.models.D.geos[gi].pos)
+	var mn := INF
+	for q in range(0, P.size(), 3): mn = minf(mn, P[q])
+	return mn
+
+func _hide_old(dn: Dictionary, n: Node, keep: Array) -> void:
+	var kids := n.get_children()
+	var chs: Array = dn.get("ch", [])
+	for q in mini(kids.size(), chs.size()):
+		var c: Dictionary = chs[q]
+		if c.get("t", "") == "m":
+			if String(c.get("k", "")) != "ST.wm" and int(c.get("g", -1)) not in keep: kids[q].visible = false
+		else: _hide_old(c, kids[q], keep)
 
 func update_depot(dt: float) -> void:
 	update_drain()

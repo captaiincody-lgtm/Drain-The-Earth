@@ -177,3 +177,11 @@ The shack, tiki torches, palms (trunk, fronds, coconuts), boulders and boardwalk
 Blender from code: `tools/blender/build_assets.py` writes them to `models/*.glb` (run it with Python after
 `pip install bpy`). They match the sizes and pivots of the meshes they replaced, so colliders and placements
 are unchanged. Material slots are only names; `scripts/assets.gd` holds the palette that colours them.
+
+The 15 depot stages come from `tools/blender/build_stages.py` (`models/stage_N.glb`), sized from each stage's
+old meshes in `data/scene.json`: a bottle on a crate, a galvanised pail, a claw-foot tub, a cedar hot tub, a
+tiled backyard pool, the Olympic pool's tiled shell (its loungers, umbrellas and lifeguard chair stay), a
+riveted reservoir tank with a window, and glass silos with stone plinths, chunky riveted hoops, a striped
+lighthouse dome, a lantern and a flag. The rising water is still each stage's own mesh; glass shows it.
+`depot.gd` hides the old pieces (`STAGE_KEEP` lists the ones that stay). Rebuild one stage with
+`python3 tools/blender/build_stages.py 7`.

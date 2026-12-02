@@ -9,6 +9,16 @@ const PALETTE := {
 	"thatch": Color("d9ae5c"), "thatch_light": Color("e8c477"), "thatch_dark": Color("7d5a2e"),
 	"rope": Color("e2d2a2"), "rock": Color("ffffff"),
 	"trunk": Color("a3713f"), "frond": Color("5cb43e"), "coconut": Color("6e4a2a"),
+	# the depot stages
+	"crate": Color("c98a4e"), "crate_dark": Color("7a4a2a"), "cap": Color("2f7fe8"), "label": Color("ff6a4d"),
+	"pail": Color("8fb4c8"), "pail_band": Color("5d7f94"), "wire": Color("c9d2d8"),
+	"enamel": Color("f7f4ec"), "enamel_in": Color("dfe9ee"), "gold": Color("e8b23a"),
+	"cedar": Color("b8693c"), "cedar_light": Color("cc7c47"), "cedar_dark": Color("7d4427"), "hoop": Color("3f8f8a"),
+	"tile": Color("3d9fe0"), "tile_b": Color("5cb8ef"), "coping": Color("fbf7ee"), "pool_floor": Color("57c3f0"), "lane": Color("1d4f9e"),
+	"chrome": Color("dfe6ec"), "deck_tile": Color("efe3c8"), "board": Color("f2f2f2"), "board_dark": Color("2e6fd0"),
+	"tank": Color("e9e1cf"), "tank_band": Color("3f8f8a"), "rivet": Color("2c5f5c"),
+	"stone": Color("b9ad9b"), "stone_dark": Color("8f8473"), "roof_a": Color("e2493a"), "roof_b": Color("fbf3e4"),
+	"flag": Color("ffd23c"), "copper": Color("d68545"),
 }
 
 static var _meshes := {}
@@ -43,7 +53,15 @@ static func material(nm: String, vcol := false) -> StandardMaterial3D:
 	if vcol:
 		s.vertex_color_use_as_albedo = true
 		s.vertex_color_is_srgb = false
-	if nm.begins_with("thatch"): s.cull_mode = BaseMaterial3D.CULL_DISABLED # (the hem is seen from underneath too)
+	if nm.begins_with("thatch") or nm == "flag": s.cull_mode = BaseMaterial3D.CULL_DISABLED # (seen from both sides)
+	if nm == "glass": # see-through, so you watch the water rise inside
+		s.albedo_color = Color(.78, .93, 1.0, .22)
+		s.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		s.specular_mode = BaseMaterial3D.SPECULAR_TOON
+		s.roughness = .15
+		s.rim_enabled = true
+		s.rim = .5
+		s.rim_tint = .2
 	s.set_meta("toon", true)
 	_mats[key] = s
 	return s
