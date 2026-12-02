@@ -66,9 +66,17 @@ func _ready() -> void:
 		if n.t == "im" and int(n.n) == 30: continue # the string of party lights between the torches: dropped (it read as stray dots)
 		var node = G.models.build(n, G.keys)
 		add_child(node)
-		if n.t == "im" and int(n.n) == 2200 and node is MultiMeshInstance3D: _clear_beach(node, gone)
-		if n.t == "im" and String(n.get("k", "")) == "boardwalk" and node is MultiMeshInstance3D: G.boardwalk = node
-		if n.t == "im" and int(n.n) == 190 and node is MultiMeshInstance3D: _palm_material(node, int(n.mt))
+		if n.t == "im" and int(n.n) == 2200 and node is MultiMeshInstance3D:
+			_clear_beach(node, gone)
+			node.multimesh.mesh = Assets.mesh("rock", false) # (the Blender boulder; tinted per rock as before)
+		if n.t == "im" and String(n.get("k", "")) == "boardwalk" and node is MultiMeshInstance3D:
+			G.boardwalk = node
+			node.multimesh.mesh = Assets.mesh("plank", false)
+		if n.t == "im" and int(n.n) == 190 and node is MultiMeshInstance3D:
+			node.multimesh.mesh = Assets.mesh("palm_trunk" if int(n.g) == 434 else "palm_fronds", false)
+			_palm_material(node, int(n.mt))
+		if n.t == "im" and int(n.n) == 570 and node is MultiMeshInstance3D: node.multimesh.mesh = Assets.mesh("coconut", false)
+		if n.t == "m" and int(n.get("mt", -1)) == 67 and _near_torch(n.p): node.visible = false # (the old torch poles: the Blender torches replace them below)
 	for c in G.models.D.colStatic:
 		var k := Vector2i(floori(c.x), floori(c.z))
 		var hit := false
@@ -78,6 +86,7 @@ func _ready() -> void:
 					if Vector2(c.x, c.z).distance_to(o) < 1.0: hit = true
 		if not hit: G.add_col(c, G.col_static)
 	_sand_castles()
+	_new_models()
 	if G.keys.has("clouds"): G.keys.clouds.visible = false # the clouds are painted into the sky now
 	props = Props.new()
 	add_child(props)
@@ -127,7 +136,7 @@ func _palm_material(node: MultiMeshInstance3D, mt: int) -> void:
 	var m: Dictionary = G.models.D.mats[mt]
 	var sm := ShaderMaterial.new()
 	sm.shader = preload("res://shaders/palm.gdshader")
-	sm.set_shader_parameter("albedo", Models.lin2srgb(m.c))
+	sm.set_shader_parameter("albedo", Assets.PALETTE.frond if String(m.get("prog", "")).begins_with("sway:") else Assets.PALETTE.trunk)
 	var prog: String = m.get("prog", "")
 	sm.set_shader_parameter("mode", 1.0 if prog.begins_with("sway:") else 0.0)
 	if prog.begins_with("sway:"):
@@ -135,6 +144,36 @@ func _palm_material(node: MultiMeshInstance3D, mt: int) -> void:
 		sm.set_shader_parameter("stiff", float(prog.split(":")[2]))
 	if not prog.begins_with("sway:"): sm.next_pass = Toon.outline_mat(false) # outline the trunks
 	node.material_override = sm
+
+func _near_torch(p: Array) -> bool:
+	for t in G.models.D.torches:
+		if Vector2(float(p[0]) - float(t[0]), float(p[2]) - float(t[1])).length() < .3: return true
+	return false
+
+## the Blender-made shack and tiki torches, in place of the boxy ones (same footprint, same colliders)
+func _new_models() -> void:
+	if G.keys.has("hut"):
+		var hut: Node3D = G.keys.hut
+		var chs: Array = []
+		for n in G.models.D.world:
+			if String(n.get("k", "")) == "hut": chs = n.ch
+		var kids := hut.get_children()
+		for i in mini(kids.size(), chs.size()):
+			var c: Dictionary = chs[i]
+			# keep the sign and the radio; hide the old posts, counter, rafters and roof
+			if kids[i] is MeshInstance3D and int(c.get("g", -1)) != 565: kids[i].visible = false
+		var sh := Assets.instance("shack")
+		hut.add_child(sh)
+	for i in G.models.D.torches.size():
+		var t: Array = G.models.D.torches[i]
+		var fl: Node3D = G.keys.get("flame.%d" % i)
+		if fl == null: continue
+		var gy := G.ground_at(float(t[0]), float(t[1]))
+		var tc := Assets.instance("torch")
+		tc.position = Vector3(float(t[0]), gy - .1, float(t[1]))
+		tc.scale = Vector3(1, maxf(.5, (fl.global_position.y - .25 - (gy - .1)) / 3.0), 1) # (the cup's rim meets the flame)
+		tc.rotation.y = i * 1.3
+		add_child(tc)
 
 func _clear_beach(node: MultiMeshInstance3D, gone: Dictionary) -> void:
 	var mm := node.multimesh

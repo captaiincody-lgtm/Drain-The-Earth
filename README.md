@@ -170,3 +170,10 @@ Runs the economy with no rendering: `machine` buys the best-value machine as it 
 ## Fonts
 
 Baloo 2 and Inter, both under the SIL Open Font License (see `fonts/`).
+
+## Models
+
+The shack, tiki torches, palms (trunk, fronds, coconuts), boulders and boardwalk planks are built in
+Blender from code: `tools/blender/build_assets.py` writes them to `models/*.glb` (run it with Python after
+`pip install bpy`). They match the sizes and pivots of the meshes they replaced, so colliders and placements
+are unchanged. Material slots are only names; `scripts/assets.gd` holds the palette that colours them.

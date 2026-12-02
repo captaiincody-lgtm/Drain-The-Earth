@@ -23,7 +23,7 @@ void fragment() {
 	float n = fbm(vec2(uv.x * 3.2 + seed, uv.y * 2.6 - t));
 	float n2 = fbm(vec2(uv.x * 6.0 - seed, uv.y * 5.0 - t * 1.7));
 	float sway = (n - 0.5) * 0.35 * uv.y + sin(t * 0.7 + uv.y * 3.0) * 0.03 * uv.y;
-	float w = 0.42 * pow(1.0 - uv.y, 0.85) * (0.7 + 0.6 * n2) + 0.02;
+	float w = 0.42 * pow(clamp(1.0 - uv.y, 0.0, 1.0), 0.85) * (0.7 + 0.6 * n2) + 0.02;
 	float d = abs(uv.x - 0.5 + sway) / w;
 	float body = smoothstep(1.0, 0.35, d) * smoothstep(0.0, 0.08, uv.y);
 	float heat = body * (1.0 - uv.y * (0.65 + n * 0.5));

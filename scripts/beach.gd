@@ -75,7 +75,13 @@ func _build_deck(lv: int, announce: bool) -> void:
 			var o: Vector3 = planks[i].origin
 			var nb: Vector3 = planks[mini(i + 1, n - 1)].origin
 			var tilt := atan2(nb.y - o.y, nb.z - o.z) if i < n - 1 else 0.0
-			_box(deck, Vector3(4.2, .1, .6), o + Vector3(0, .07, 0), Color("c58b55") if i % 2 == 0 else Color("b97f4c"), Vector3(-tilt, 0, 0))
+			var pl := MeshInstance3D.new() # (the Blender plank, stretched to the deck's width)
+			pl.mesh = Assets.mesh("plank", false)
+			pl.material_override = Assets.material("wood_light" if i % 2 == 0 else "wood")
+			pl.position = o + Vector3(0, .02, 0)
+			pl.rotation = Vector3(-tilt, 0, 0)
+			pl.scale = Vector3(4.2 / 3.12, .1 / .12, .6 / .46)
+			deck.add_child(pl)
 			G.add_col({"x": o.x, "z": o.z, "hx": 2.1, "hz": .33, "y0": o.y - .6, "top": o.y + .12, "board": true}, G.col_deck)
 		for sx in [-1.9, 0.0, 1.9]:
 			for i in range(0, n - 1, 1):
