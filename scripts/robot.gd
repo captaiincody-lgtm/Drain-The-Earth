@@ -64,96 +64,21 @@ var lamp_k := 0.0
 ## Proper arms: the shoulder ball sits in a socket cup bolted to the torso, then a tapered upper arm,
 ## an elbow joint, a forearm with an orange guard, and a wrist cuff above the hand.
 func _refine_arms() -> void:
-	var metal := StandardMaterial3D.new()
-	metal.albedo_color = Color("c9d1da")
-	metal.metallic = .55
-	metal.roughness = .3
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color("3a4048")
-	dark.metallic = .5
-	dark.roughness = .45
-	var accent := StandardMaterial3D.new()
-	accent.albedo_color = Color("ff8a3c")
-	accent.roughness = .35
-	accent.metallic = .25
 	var torso := part("torso")
 	for s in [-1, 1]:
 		var arm := part("arms.0" if s < 0 else "arms.1")
 		arm.position.x = s * .46 # tuck the shoulder ball into its socket
-		# the socket: a dark cup on the side of the torso, with a rim and four bolts
-		var cup := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = .15; cm.bottom_radius = .17; cm.height = .1; cm.radial_segments = 20
-		cup.mesh = cm
-		cup.material_override = dark
-		cup.position = arm.position - torso.position + Vector3(-s * .07, 0, 0)
-		cup.rotation.z = PI / 2
-		torso.add_child(cup)
-		var rim := MeshInstance3D.new()
-		var tm := TorusMesh.new()
-		tm.inner_radius = .12; tm.outer_radius = .16; tm.rings = 20; tm.ring_segments = 8
-		rim.mesh = tm
-		rim.material_override = metal
-		rim.position = cup.position + Vector3(s * .05, 0, 0)
-		rim.rotation.z = PI / 2
-		torso.add_child(rim)
-		for b in 4:
-			var a := b * TAU / 4 + PI / 4
-			var bolt := MeshInstance3D.new()
-			var bm := SphereMesh.new()
-			bm.radius = .02; bm.height = .04; bm.radial_segments = 6; bm.rings = 3
-			bolt.mesh = bm
-			bolt.material_override = metal
-			bolt.position = cup.position + Vector3(s * .052, cos(a) * .14, sin(a) * .14)
-			torso.add_child(bolt)
-		# replace the plain tube with a jointed arm
+		# the shoulder socket on the torso, and the jointed arm (shoulder ball, upper arm, elbow, forearm with
+		# its orange guard, wrist cuff): Blender models (tools/blender/build_gear.py), mirrored for the left
+		var sock := Assets.instance("rb_socket")
+		sock.position = arm.position - torso.position + Vector3(-s * .07, 0, 0)
+		sock.scale.x = s
+		torso.add_child(sock)
 		var tube := arm.get_child(1) as MeshInstance3D
-		if tube: tube.visible = false
-		var upper := MeshInstance3D.new()
-		var um := CylinderMesh.new()
-		um.top_radius = .085; um.bottom_radius = .07; um.height = .2; um.radial_segments = 14
-		upper.mesh = um
-		upper.material_override = metal
-		upper.position.y = -.17
-		arm.add_child(upper)
-		for ry in [-.1, -.22]:
-			var band := MeshInstance3D.new()
-			var bm2 := CylinderMesh.new()
-			bm2.top_radius = .09 if ry > -.15 else .078; bm2.bottom_radius = bm2.top_radius; bm2.height = .025; bm2.radial_segments = 14
-			band.mesh = bm2
-			band.material_override = dark
-			band.position.y = ry
-			arm.add_child(band)
-		var elbow := MeshInstance3D.new()
-		var em := SphereMesh.new()
-		em.radius = .075; em.height = .15; em.radial_segments = 12; em.rings = 6
-		elbow.mesh = em
-		elbow.material_override = dark
-		elbow.position.y = -.29
-		arm.add_child(elbow)
-		var fore := MeshInstance3D.new()
-		var fm := CylinderMesh.new()
-		fm.top_radius = .07; fm.bottom_radius = .085; fm.height = .17; fm.radial_segments = 14
-		fore.mesh = fm
-		fore.material_override = metal
-		fore.position.y = -.38
-		arm.add_child(fore)
-		var guard := MeshInstance3D.new()
-		var gm := BoxMesh.new()
-		gm.size = Vector3(.1, .14, .05)
-		guard.mesh = gm
-		guard.material_override = accent
-		guard.position = Vector3(s * .06, -.38, .04)
-		guard.rotation.y = s * .6
-		arm.add_child(guard)
-		var cuff := MeshInstance3D.new()
-		var cfm := CylinderMesh.new()
-		cfm.top_radius = .1; cfm.bottom_radius = .095; cfm.height = .05; cfm.radial_segments = 16
-		cuff.mesh = cfm
-		cuff.material_override = dark
-		cuff.position.y = -.47
-		arm.add_child(cuff)
-		for m in [cup, rim, upper, elbow, fore, guard, cuff]: (m as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if tube: tube.visible = false # (the plain exported tube)
+		var limb := Assets.instance("rb_arm")
+		limb.scale.x = s
+		arm.add_child(limb)
 
 ## make him pop: a slightly bigger head, a stronger rim of light, and a punchier orange
 func pop() -> void:
@@ -482,6 +407,7 @@ func build_tools() -> void:
 		if tank_node: tank_node.queue_free()
 		if hose_node: hose_node.queue_free()
 		tank_node = M.build(d.tank, keys)
+		_dress(tank_node, keys, "tank_%d" % built_tank)
 		hose_node = M.build(d.hose, keys)
 		torso.add_child(tank_node)
 		torso.add_child(hose_node)
@@ -494,10 +420,27 @@ func build_tools() -> void:
 		var keys := {}
 		if tool_node: tool_node.queue_free()
 		tool_node = M.build(d.tool, keys)
+		_dress(tool_node, keys, "tool_%d" % built_arm)
 		part("arms.0").add_child(tool_node)
 		TL = {"spin": keys.get("TL.spin"), "squash": keys.get("TL.squash"), "crank": keys.get("TL.crank")}
 		part("nozzle").position = Vector3(d.nozzle[0], d.nozzle[1], d.nozzle[2])
 		part("scoop").visible = d.scoop
+
+## swap an exported tank or tool's static shell for its Blender model (tools/blender/build_gear.py); the
+## named moving parts (the water gauge, the swirl, spinning fans, the crank, the squeeze bulb) stay
+func _dress(root: Node3D, keys: Dictionary, model: String) -> void:
+	if not ResourceLoader.exists("res://models/%s.glb" % model): return
+	var keep: Array = keys.values()
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var n: Node = mi
+		var kept := false
+		while n != null and n != root:
+			if n in keep:
+				kept = true
+				break
+			n = n.get_parent()
+		if not kept: (mi as MeshInstance3D).visible = false
+	root.add_child(Assets.instance(model))
 
 func hand_pos() -> Vector3:
 	return part("nozzle").global_position

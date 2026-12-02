@@ -191,3 +191,10 @@ hands (swapped in by geometry index through `SWAP` in `models.gd`, keeping the r
 pivots), the beach loungers and parasols (`beach.gd` recolours each one's stripes), the old beach set's
 umbrella and chair, the supply crate and its parachute, the Relay Funnel's cart and wheels, and the Speed
 Boat's hull (same hull sections as the old procedural one) and its water drums.
+
+`tools/blender/build_gear.py` adds the robot's gear and the big moving props: the eight back tanks and the
+eight pump tools (`robot.gd` hides each exported shell and puts the model in its place, keeping the named
+moving parts: the water gauge, the swirl, the fans, the crank and the squeeze bulb), the jointed arm and
+shoulder socket (mirrored for the left), the field pump (a pontoon with a motor, a gooseneck riser and the
+old glowing sight-glass ball) and the supply ship with its two propellers. Rebuild one with
+`python3 tools/blender/build_gear.py tank_3`.

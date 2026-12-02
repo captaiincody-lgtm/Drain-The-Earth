@@ -542,6 +542,11 @@ func sync_pumps() -> void:
 	var M: Models = G.models
 	while pump_nodes.size() < G.S.pumps.size():
 		var m := M.build(M.D.pump, {})
+		if ResourceLoader.exists("res://models/field_pump.glb"):
+			# the Blender pontoon pump (tools/blender/build_gear.py); the glowing sight-glass ball stays
+			var kids := m.get_children()
+			for c in kids.size() - 1: (kids[c] as Node3D).visible = false
+			m.add_child(Assets.instance("field_pump"))
 		add_child(m)
 		pump_nodes.append(m)
 	while pump_nodes.size() > G.S.pumps.size():

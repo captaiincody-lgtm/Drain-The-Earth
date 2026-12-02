@@ -24,6 +24,14 @@ const PALETTE := {
 	"fab_a": Color("2fa8d8"), "fab_b": Color("fbf3e4"),
 	"hull_white": Color("f7f5ee"), "hull_stripe": Color("ff6a3d"), "hull_bottom": Color("2a6fb8"), "hull_trim": Color("1d3557"),
 	"deck": Color("d9a86a"), "seat": Color("3a6f8f"), "motor": Color("ff6a3d"),
+	# the robot's gear, the field pump and the supply ship (build_gear.py)
+	"strap": Color("2c313a"), "steel": Color("b8c2cc"), "olive": Color("7a8a3e"), "canvas": Color("a89a6a"),
+	"jerry": Color("d8352a"), "scuba": Color("ffbe2e"), "drum": Color("2f6fd8"), "tanker": Color("e4eaf0"),
+	"void": Color("2a1f4a"), "void_glow": Color("b98cff"), "pump_body": Color("9aa6b2"), "bilge": Color("ffcf3a"),
+	"bilge_dark": Color("c79a1e"), "firered": Color("e23d2f"), "brass": Color("e6b04a"), "vac": Color("ff8a2a"),
+	"gaunt": Color("2b3a7a"), "arm_metal": Color("c9d1da"), "arm_dark": Color("3a4048"), "accent": Color("ff8a3c"),
+	"pontoon": Color("ff8a2a"), "ship_hull": Color("8a5530"), "ship_dark": Color("4e301c"), "ship_trim": Color("e8b23a"),
+	"ship_red": Color("d8443a"), "sail": Color("f4ead2"), "drop_blue": Color("4fc3ff"), "cannon": Color("2a2d35"),
 }
 
 static var _meshes := {}
@@ -58,7 +66,7 @@ static func material(nm: String, vcol := false) -> StandardMaterial3D:
 	if vcol:
 		s.vertex_color_use_as_albedo = true
 		s.vertex_color_is_srgb = false
-	if nm.begins_with("thatch") or nm.begins_with("umb_") or nm in ["flag", "roof_a", "roof_b", "hull_white", "hull_stripe", "hull_bottom"]: s.cull_mode = BaseMaterial3D.CULL_DISABLED # (seen from both sides)
+	if nm.begins_with("thatch") or nm.begins_with("umb_") or nm in ["flag", "roof_a", "roof_b", "hull_white", "hull_stripe", "hull_bottom", "sail", "ship_hull", "ship_red", "ship_dark"]: s.cull_mode = BaseMaterial3D.CULL_DISABLED # (seen from both sides)
 	if nm == "glass": # see-through, so you watch the water rise inside
 		s.albedo_color = Color(.78, .93, 1.0, .22)
 		s.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

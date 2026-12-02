@@ -63,44 +63,15 @@ func _build_ship() -> void:
 	ship = Node3D.new()
 	ship.visible = false
 	add_child(ship)
-	var hull := _mat(Color("5a3b26"), .85)
 	var dark := _mat(Color("3a2516"), .9)
-	var trim := _mat(Color("d4a537"), .3, .8)
-	var sail := _mat(Color("efe6d2"), .9)
-	sail.cull_mode = BaseMaterial3D.CULL_DISABLED
-	# hull: a long box with a pointed bow and a raised stern
-	_mi(_box(4.2, 2.2, 12), hull, Vector3(0, 0, 0), ship)
-	var bow := _mi(_cyl(0.01, 2.1, 4.0, 4), hull, Vector3(0, 0, 7.6), ship)
-	bow.rotation = Vector3(PI / 2, PI / 4, 0)
-	bow.scale = Vector3(1, 1, .75)
-	_mi(_box(4.0, 1.6, 3.4), dark, Vector3(0, 1.9, -4.3), ship) # captain's cabin
-	_mi(_box(4.4, .25, 12.2), trim, Vector3(0, 1.15, 0), ship) # gold rail
-	for i in 5: # cannon ports
-		for s in [-1, 1]: _mi(_box(.1, .5, .6), _mat(Color("1d1f26")), Vector3(s * 2.12, .1, -3.6 + i * 1.8), ship)
-	# masts and sails
-	for m in [[2.0, 9.0], [-1.6, 7.5]]:
-		_mi(_cyl(.16, .22, m[1]), dark, Vector3(0, 1.1 + m[1] / 2, m[0]), ship)
-		var sl := _mi(_box(5.0, m[1] * .55, .08), sail, Vector3(0, 1.1 + m[1] * .55, m[0] + .25), ship)
-		sl.rotation.x = -.12
-	# the flag: skull-and-bones replaced by a smiling water drop
-	var flag := _mi(_box(.05, 1.0, 1.6), _mat(Color("1d1f26")), Vector3(0, 10.6, 2.8), ship)
-	var drop := _mi(_cyl(.01, .28, .5, 10), _mat(Color("4fc3ff")), Vector3(.05, 10.6, 2.8), ship)
-	drop.rotation.z = PI / 2
-	# it flies on spinning propellers and little wings
+	# the ship: hull, cabin, masts and sails, cannons, the water-drop flag, wings and engine pods, all one
+	# Blender model (tools/blender/build_gear.py); its two propellers spin
+	ship.add_child(Assets.instance("pirate_ship"))
 	for s in [-1, 1]:
-		var wing := _mi(_box(3.0, .15, 2.2), sail, Vector3(s * 3.4, .6, 1.0), ship)
-		wing.rotation.z = s * .12
-		var hub := Node3D.new()
-		hub.position = Vector3(s * 4.6, .6, 2.2)
-		ship.add_child(hub)
-		_mi(_cyl(.18, .18, .4, 10), trim, Vector3.ZERO, hub).rotation.x = PI / 2
 		var spin := Node3D.new()
-		spin.position.z = .25
-		hub.add_child(spin)
-		for b in 3:
-			var bl := _mi(_box(.25, 1.6, .05), dark, Vector3.ZERO, spin)
-			bl.rotation.z = b * TAU / 3
-			bl.position = Vector3(sin(b * TAU / 3), cos(b * TAU / 3), 0) * .75
+		spin.position = Vector3(s * 4.6, .6, 2.5)
+		ship.add_child(spin)
+		spin.add_child(Assets.instance("ship_prop"))
 		ship_props.append(spin)
 	# the banner it tows: "You can do it!"
 	banner = Node3D.new()
