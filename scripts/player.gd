@@ -24,6 +24,11 @@ var runT := 0.0
 var dashCD := 0.0
 var dashT := 0.0
 var climb := false
+var wall_run := false
+var relay_e := false     # (E was already down last frame: one pour per press at the relay funnel)
+var draining := false     # standing on the intake drain while it empties your tank
+var drain_got := 0.0
+var drain_snd := 0.0     # sprinting straight up a cliff (Wall Run)
 var climbCD := 0.0
 var climbPh := 0.0
 var crouch := false
@@ -154,6 +159,7 @@ func finish_dump() -> void:
 	G.sfx.play_at("blip", .5 + .4 * fill, 1.0 + fill) # a rising chime as it fills
 	G.fun.on_pour()
 	G.popup("+" + G.vol(c) + " · +" + G.RD + G.money(c * G.coin_mult()))
+	G.depot.money_pop(c * G.coin_mult())
 
 ## Cannonball Scoop: a hard splash fills part of your tank from the water you landed in
 func _cannonball(impact: float) -> void:
@@ -335,6 +341,7 @@ func update(dt: float) -> void:
 	coy = .12 if onG and not steep else maxf(0, coy - dt)
 	dashCD = maxf(0, dashCD - dt); dashT = maxf(0, dashT - dt); climbCD = maxf(0, climbCD - dt)
 	airT = 0.0 if onG or swim or climb else airT + dt
+	if not climb: wall_run = false
 	# ---- E taps: the radio ----
 	var tapE := e_tap
 	e_tap = false
@@ -391,6 +398,8 @@ func update(dt: float) -> void:
 		var into := mx * wx + mz * wz if ml > 0 else 0.0
 		var side := -mx * wz + mz * wx if ml > 0 else 0.0
 		var cs := G.climb_speed()
+		wall_run = bool(S.get("wallrun", 0)) and G.key(KEY_SHIFT) and into > .3
+		if wall_run: cs *= 3.0
 		if jump_buf > 0 and not busy: # wall jump: kick off and away
 			climb = false; climbCD = .45
 			vy = G.jump_v() * .9; vx = -wx * 6.5; vz = -wz * 6.5
@@ -406,12 +415,14 @@ func update(dt: float) -> void:
 			vy = cs if into > .3 else 0.0
 			vx = -wz * side * cs * .8; vz = wx * side * cs * .8
 			var mv := absf(vy) + absf(side) * cs * .8
-			climbPh += dt * mv * 2.4
+			climbPh += dt * (mv * 2.4 if not wall_run else 15.0)
 			face = G.ang_lerp(face, atan2(wx, wz), 1 - exp(-12 * dt))
-			AN.climbSnd -= dt * mv
+			AN.climbSnd -= dt * (mv if not wall_run else 9.0)
 			if AN.climbSnd <= 0:
 				AN.climbSnd = 1.1
 				G.sfx.step("rock", 1)
+				if wall_run:
+					for i in 3: emit(Vector3(x + wx * .3, y + .1, z + wz * .3), Vector3((rnd() - .5) * 2 - wx * 1.5, -1 - rnd(), (rnd() - .5) * 2 - wz * 1.5), .7, .16, Fx.DUST, -6, 1.5)
 				emit(Vector3(x + wx * .2, y + 1.2, z + wz * .2), Vector3((rnd() - .5) * .8, -.5, (rnd() - .5) * .8), .6, .12, Fx.DUST, -8, 1)
 	elif slide: # ---- belly slide: friction, gravity pulls you downhill, gentle steering ----
 		var fr := maxf(1.2, 6 - 1.6 * S.slick)
@@ -683,23 +694,45 @@ func update(dt: float) -> void:
 	if dump > 0:
 		dump -= dt
 		if dump <= 0: finish_dump()
-	elif S.carry > 0 and near and not slide and not dive and not climb and not G.depot.near_radio(self) and ((keyE and not G.menu_open) or S.drain):
-		start_dump(not keyE and S.drain)
-	scoop = dump <= 0 and keyE and not G.menu_open and lk != null and not G.depot.near_radio(self) and not slide and not dive and not climb and not jetting and not (near and S.carry > 0) and S.carry < G.cap()
+	elif S.carry > 0 and near and not slide and not dive and not climb and not G.depot.near_radio(self) and keyE and not G.menu_open:
+		start_dump(false)
+	elif S.carry > 0 and G.relay and G.relay.near_funnel(self) and not slide and not dive and not climb and keyE and not G.menu_open and not relay_e:
+		G.relay.pour(self)
+	relay_e = keyE
+	# the intake drain: stand on the grate and your tank empties into the depot by itself (about
+	# twice as fast as pouring)
+	draining = S.carry > 0 and dump <= 0 and G.depot.on_drain(self)
+	if draining:
+		var a := minf(S.carry, G.cap() / maxf(.3, G.pour_time() * .5) * dt)
+		S.carry -= a
+		if S.carry < G.cap() * .002:
+			a += S.carry
+			S.carry = 0.0
+		G.credit(a)
+		drain_got += a
+		G.depot.drain_fx(dt)
+		drain_snd -= dt
+		if drain_snd <= 0:
+			drain_snd = .16
+			G.sfx.play_at("scoop", .55, .7 + randf() * .2)
+		if S.carry <= 0:
+			AN().happy = 1.4
+			G.sfx.coin()
+			G.fun.on_pour()
+			G.popup("+" + G.vol(drain_got) + " · +" + G.RD + G.money(drain_got * G.coin_mult()))
+			G.depot.money_pop(drain_got * G.coin_mult())
+			drain_got = 0.0
+	scoop = dump <= 0 and keyE and not G.menu_open and lk != null and not G.depot.near_radio(self) and not slide and not dive and not climb and not jetting and not (near and S.carry > 0) and not (G.relay and (G.relay.held or (S.carry > 0 and G.relay.near_funnel(self)))) and S.carry < G.cap()
 	if scoop:
 		var amt := minf(G.cap() - S.carry, G.fill_rate() * dt)
 		S.carry += G.take_liters(lk, amt)
-		# Lucky Gulp: now and then ten seconds of water at once; what doesn't fit goes to the depot
+		# Lucky Gulp: now and then five seconds' worth shoots straight to the depot, paid double; your
+		# own tank keeps filling as normal (so it never stops you pumping)
 		if randf() < G.crit_chance() * dt:
-			var gulp := G.take_liters(lk, G.fill_rate() * 10)
-			S.carry += gulp
-			G.popup("Lucky gulp! +" + G.vol(gulp))
+			var gulp := G.take_liters(lk, G.fill_rate() * 5)
 			G.fx.big_splash(src_pt, 6)
 			G.add_splash(src_pt.x, src_pt.z, .7)
-			if S.carry > G.cap():
-				var extra: float = S.carry - G.cap()
-				S.carry = G.cap()
-				G.overflow(extra, 2.0) # a lucky gulp's overflow pays double
+			G.overflow(gulp, 2.0)
 		if G.cap() - S.carry < G.cap() * .004:
 			S.carry = G.cap(); scoop = false
 			AN.happy = 1

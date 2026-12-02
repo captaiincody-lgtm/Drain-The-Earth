@@ -158,6 +158,7 @@ func _sugg() -> bool:
 		"tank": ok = _buy(String(s.n), s.c, func(): S.tankMax = int(b[1]); S.tank = int(b[1]))
 		"imp": ok = _buy(String(s.n), s.c, func(): G.parts_of("arm", int(b[1])).imp += 1)
 		"auto": ok = _buy(String(s.n), s.c, func(): S.own[int(b[1])] += 1)
+		"mpart": ok = _buy(String(s.n), s.c, func(): G.mparts(int(b[1]))[String(b[2])] += 1)
 	if ok and not firsts.has("first worthwhile purchase") and float(s.after) >= float(s.now) * 1.25: _first("first worthwhile purchase", String(s.n))
 	if ok and String(b[0]) == "auto" and not firsts.has("first machine"): _first("first machine", String(s.n))
 	return ok

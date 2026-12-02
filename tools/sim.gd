@@ -24,6 +24,10 @@ func _ready() -> void:
 		if a.begins_with("rx="): G.AUTO_RX = float(a.substr(3))
 		if a.begins_with("growth="): G.AUTO_GROWTH = float(a.substr(7))
 		if a.begins_with("profile="): prof_name = a.substr(8)
+		if a.begins_with("capx="): G.MACH_CAPX = float(a.substr(5))
+		if a.begins_with("mp="): # motor start,growth,intake start,growth
+			var v := Array(a.substr(3).split(",")).map(func(x): return float(x))
+			G.MACH_PARTS[0][5] = v[0]; G.MACH_PARTS[0][6] = v[1]; G.MACH_PARTS[1][5] = v[2]; G.MACH_PARTS[1][6] = v[3]
 		if a.begins_with("ms="): G.MILESTONE_X = Array(a.substr(3).split(",")).map(func(v): return float(v))
 	G.AUTO.clear()
 	G._init()
@@ -117,8 +121,9 @@ func _ready() -> void:
 
 func _cost(G, k: int) -> float: return G.auto_cost(k)
 
+## buys by payback: the next machine tier, more units (up to the cap), or machine upgrades
 func _buy(G, strategy: String) -> void:
-	for _i in 50:
+	for _i in 60:
 		var top := -1
 		for k in G.AUTO.size():
 			if G.S.own[k] > 0: top = k
@@ -128,27 +133,28 @@ func _buy(G, strategy: String) -> void:
 			G.S.coins -= _cost(G, nxt)
 			G.S.own[nxt] += 1
 			continue
-		if strategy == "naive":
-			if top >= 0 and nxt >= G.AUTO.size() and G.S.coins >= _cost(G, top):
-				G.S.coins -= _cost(G, top)
-				G.S.own[top] += 1
-				continue
-			return
-		# best payback among owned tiers, if it beats waiting for the next tier
+		if strategy == "naive": return
 		var income: float = maxf(G.auto_rate() * G.machine_mult(), 1e-9)
 		var wait := INF
 		if nxt < G.AUTO.size(): wait = maxf(0, _cost(G, nxt) - G.S.coins) / income
-		var best := -1
+		var best = null
 		var best_pb := INF
 		for k in range(0, top + 1):
-			var n: int = G.S.own[k]
-			var gain: float = G.AUTO[k].r * ((n + 1) * G.mult(n + 1) - n * G.mult(n)) * G.coin_mult()
-			var pb := _cost(G, k) / maxf(gain, 1e-12)
-			if pb < best_pb:
-				best_pb = pb
-				best = k
-		if best >= 0 and G.S.coins >= _cost(G, best) and best_pb < maxf(wait, 60):
-			G.S.coins -= _cost(G, best)
-			G.S.own[best] += 1
+			var unit_gain: float = G.AUTO[k].r * G.mult_of(k) * G.machine_mult()
+			if G.S.own[k] < G.auto_cap(k):
+				var pb: float = _cost(G, k) / maxf(unit_gain, 1e-12)
+				if pb < best_pb: best_pb = pb; best = ["unit", k, _cost(G, k)]
+			for d in G.MACH_PARTS:
+				var q: String = d[0]
+				var lv: int = G.mparts(k)[q]
+				var c: float = G.mpart_cost(k, q, lv)
+				if c == INF: continue
+				var gain: float = G.auto_out(k) * (float(d[4]) - 1) * G.machine_mult()
+				var pb2: float = c / maxf(gain, 1e-12)
+				if pb2 < best_pb: best_pb = pb2; best = ["part", k, c, q]
+		if best != null and G.S.coins >= float(best[2]) and best_pb < maxf(wait * 1.5, 90):
+			G.S.coins -= float(best[2])
+			if best[0] == "unit": G.S.own[best[1]] += 1
+			else: G.mparts(best[1])[best[3]] += 1
 			continue
 		return

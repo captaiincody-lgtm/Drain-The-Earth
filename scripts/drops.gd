@@ -1,9 +1,12 @@
 class_name Drops
 extends Node3D
 ## Supply drops: every three minutes a flying pirate ship (banner: "You can do it!") crosses the sky and
-## parachutes a crate onto the beach, or into the water within 50 m of it. Crates wait until you get them.
+## parachutes a crate near the shack (or near you when you are far out). A crate waits 2½ minutes, then
+## sinks; at most three wait at once.
 
 const EVERY := 180.0
+const MAX_CRATES := 3   # at most this many crates waiting at once
+const LIFE := 150.0     # a landed crate waits this long, then sinks out of sight
 var ship: Node3D
 var ship_props: Array = []
 var banner: Node3D
@@ -28,6 +31,7 @@ func restore() -> void:
 	crates.clear()
 	for c in G.S.get("drops", []):
 		_make_crate(Vector3(c[0], 0, c[1]), float(c[2]), true)
+		crates[-1].age = float(c[3]) if c.size() > 3 else 0.0
 
 static func _mat(c: Color, rough := .6, metal := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -123,6 +127,20 @@ func _build_ship() -> void:
 		l.double_sided = false
 		banner.add_child(l)
 	for c in ship.find_children("*", "MeshInstance3D", true, false): (c as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	ship.scale = Vector3.ONE * 2.6 # (big enough to see properly, and the banner big enough to read)
+	# the words also hang under the banner facing you, so they read from the ground at any angle
+	var big := Label3D.new()
+	big.text = "You can do it!"
+	big.font = G.ui_fonts.baloo800 if G.ui_fonts else null
+	big.font_size = 160
+	big.pixel_size = .012
+	big.modulate = Color("ffd23c")
+	big.outline_size = 36
+	big.outline_modulate = Color("8a2a1e")
+	big.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	big.no_depth_test = false
+	big.position = Vector3(0, -2.2, -7.2)
+	banner.add_child(big)
 
 # ---------------------------------------------------------------- where it lands
 ## where a drop lands: on the island near the depot when you're home; otherwise a beach (or the
@@ -209,12 +227,12 @@ void fragment() { float s = step(0.5, fract(UV.x * 8.0)); ALBEDO = mix(vec3(0.91
 	chute.visible = not landed
 	var gy := G.ground_at(at.x, at.z)
 	var y := gy if landed else gy + 60
-	crates.append({"node": n, "chute": chute, "x": at.x, "z": at.z, "y": y, "vy": 0.0, "landed": landed, "value": value, "t": 0.0, "fold": 1.0 if landed else 0.0})
+	crates.append({"node": n, "chute": chute, "x": at.x, "z": at.z, "y": y, "vy": 0.0, "landed": landed, "value": value, "t": 0.0, "age": 0.0, "fold": 1.0 if landed else 0.0})
 	if landed: _save()
 
 func _save() -> void:
 	var a: Array = []
-	for c in crates: a.append([c.x, c.z, c.value])
+	for c in crates: a.append([c.x, c.z, c.value, c.age])
 	G.S.drops = a
 
 func _reward() -> float:
@@ -236,7 +254,7 @@ func update(dt: float, P) -> void:
 		S.nextDrop = S.played + randf() * EVERY if randf() < .5 else -1.0
 	if ship_t < 0 and S.nextDrop > 0 and S.played >= S.nextDrop:
 		S.nextDrop = -1.0
-		_launch(P)
+		if crates.size() < MAX_CRATES: _launch(P) # (three waiting already: this one's skipped)
 	if ship_t >= 0:
 		ship_t += dt
 		var u := ship_t / ship_len
@@ -246,7 +264,7 @@ func update(dt: float, P) -> void:
 		ship.rotation = Vector3(sin(ship_t * .6) * .04, atan2(ship_to.x - ship_from.x, ship_to.z - ship_from.z), sin(ship_t * .9) * .05)
 		for p in ship_props: p.rotation.z += dt * 18
 		banner.rotation.y = sin(ship_t * 1.7) * .08
-		if not dropped and Vector2(pos.x - drop_at.x, pos.z - drop_at.z).length() < 6:
+		if not dropped and Vector2(pos.x - drop_at.x, pos.z - drop_at.z).length() < 8:
 			dropped = true
 			_make_crate(drop_at, _reward(), false)
 			crates[-1].y = pos.y - 2
@@ -276,6 +294,17 @@ func update(dt: float, P) -> void:
 				G.say("A supply drop landed! Go and get it.", 5)
 				_save()
 		else:
+			c.age += dt
+			if c.age >= LIFE: # left too long: it sinks into the sand (or the sea) and is gone
+				c.y -= dt * 1.5
+				c.node.position = Vector3(c.x, c.y, c.z)
+				if c.age >= LIFE + 1.5:
+					c.node.queue_free()
+					crates.remove_at(i)
+					_save()
+					G.popup("A supply crate sank before you got to it")
+				i -= 1
+				continue
 			c.fold = minf(1, c.fold + dt * .8)
 			c.chute.scale = Vector3(1 + c.fold * .4, maxf(.01, 1 - c.fold), 1 + c.fold * .4)
 			c.chute.visible = c.fold < .99
@@ -298,7 +327,7 @@ func _launch(P) -> void:
 	drop_at = _landing_spot(P)
 	var gy := maxf(G.ground_at(drop_at.x, drop_at.z), G.sea.L if G.sea else -1e9)
 	var dir := Vector2(randf() - .5, randf() - .5).normalized()
-	var alt := gy + 55
+	var alt := gy + 75
 	ship_from = Vector3(drop_at.x - dir.x * 500, alt, drop_at.z - dir.y * 500)
 	ship_to = Vector3(drop_at.x + dir.x * 500, alt, drop_at.z + dir.y * 500)
 	ship_len = 1000.0 / 28.0

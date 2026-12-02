@@ -405,6 +405,7 @@ func _tanks(dt: float, hr: Vector3) -> void:
 		if _unload_t <= 0 and _unloaded > 0:
 			G.sfx.play("pour")
 			G.popup("Unloaded the boat's tanks: %s into the depot" % G.vol(_unloaded))
+			G.depot.money_pop(_unloaded * G.coin_mult())
 			_unloaded = 0.0
 
 func _effects(dt: float, vf: float, hf: Vector3, hr: Vector3) -> void:

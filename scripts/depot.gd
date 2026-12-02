@@ -50,9 +50,9 @@ func _ready() -> void:
 		r["scoop"].visible = false
 		interns.append(r)
 	pipe_mat = StandardMaterial3D.new()
-	pipe_mat.albedo_color = Color("b8c2cc")
-	pipe_mat.metallic = .7
-	pipe_mat.roughness = .3
+	pipe_mat.albedo_color = Color("3f9a4c") # a green garden hose (it was a dark tube along the deck)
+	pipe_mat.metallic = 0.0
+	pipe_mat.roughness = .55
 	for s in M.D.secrets:
 		var d: Dictionary = s.duplicate()
 		d.mesh = G.keys.get("sec." + str(int(s.id)))
@@ -172,6 +172,9 @@ func set_stage(i: int, anim: bool) -> void:
 		for q in 120: G.fx.emit(Vector3(c.x + (randf() - .5) * 4, c.y + 2 + randf() * 3, c.z - 3 + (randf() - .5) * 4), Vector3((randf() - .5) * 10, 8 + randf() * 10, (randf() - .5) * 10), 2.2, .35, Fx.CONF[randi() % 5], -14, .6)
 
 func update_depot(dt: float) -> void:
+	update_drain()
+	update_screen(dt)
+	_pop_tick(dt)
 	var i := G.stage_idx()
 	if i != stage_i: set_stage(i, stage_i >= 0)
 	if stage_t < 1:
@@ -294,7 +297,7 @@ func _tube(pts: PackedVector3Array, r: float, seg := 8) -> ArrayMesh:
 			var b := i * seg + (j + 1) % seg
 			var c := (i + 1) * seg + j
 			var d := (i + 1) * seg + (j + 1) % seg
-			idx.append_array([a, b, c, b, d, c])
+			idx.append_array([a, c, b, b, c, d]) # (wound so the outside faces out: the hoses were showing their dark insides)
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = pos
@@ -303,6 +306,37 @@ func _tube(pts: PackedVector3Array, r: float, seg := 8) -> ArrayMesh:
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	return m
+
+## the machines' hose: out of the depot beside the boardwalk (not along it), down the beach, and
+## on into the sea until the water over it is at least a metre deep (or 2.5 m where it can be), its
+## end resting on the bed. Laid on the ground, never floating or poking out of the water.
+func _hose_path(tc: int) -> PackedVector3Array:
+	var dp := dump_point()
+	var L: float = G.sea.L if G.sea else -1e9
+	var start := Vector2(dp.x + 4.6, dp.y + .5) # (east of the deck, whose edge is at x ≈ 8)
+	var tgt := Vector2(G.vX(tc), G.vZ(tc))
+	var dir := (tgt - start).normalized()
+	if dir == Vector2.ZERO: dir = Vector2(0, -1)
+	# carry on past the shoreline cell until the bed is deep enough
+	var end := tgt
+	for k in 80:
+		var q := tgt + dir * (k * 2.0)
+		var g := G.ground_at(q.x, q.y)
+		end = q
+		if g <= L - 2.5: break
+	var pts := PackedVector3Array()
+	pts.append(Vector3(dp.x + 1.4, depot_y + 1.3, dp.y + .5)) # out of the depot's side
+	pts.append(Vector3(start.x, depot_y + .25, start.y))
+	var n := clampi(roundi(start.distance_to(end) / 3.0), 4, 900)
+	for q in range(1, n + 1):
+		var u := float(q) / n
+		var p := start.lerp(end, u)
+		if absf(p.x - 6) < 3.2 and p.y > 18 and p.y < 52: p.x = 9.4 # (keep clear of the boardwalk)
+		var g := G.ground_at(p.x, p.y)
+		var y := g + .18 + .07
+		if g < L: y = g + .2 # under water: on the bed
+		pts.append(Vector3(p.x, y, p.y))
+	return pts
 
 func update_machines() -> void:
 	var S: Dictionary = G.S
@@ -313,28 +347,22 @@ func update_machines() -> void:
 	var tiers := 0
 	for k in range(1, 5):
 		if S.own[k] > 0: tiers += 1
-	var pk := str(tc) + "|" + str(tiers) + "|" + str(roundi(G.sea.L / 3.0) if G.sea else 0) # (a new pipe only every few metres of sea level: it was being rebuilt every second)
+	# (a new hose only every 5 m of sea level: it's re-laid so its end always lies on the sea bed,
+	# at least a metre under water, and it never sticks up out of the sea)
+	var pk := str(tc) + "|" + str(tiers) + "|" + str(roundi(G.sea.L / 5.0) if G.sea else 0)
 	if pk != pipe_key:
 		pipe_key = pk
 		if pipe:
 			pipe.queue_free()
 			pipe = null
 		if tc >= 0 and tiers > 0:
-			var dp := dump_point()
-			var tx := G.vX(tc)
-			var tz := G.vZ(tc)
-			var n := clampi(roundi(Vector2(tx - dp.x, tz - dp.y).length() / 4), 60, 800)
-			var pts := PackedVector3Array()
-			for q in n + 1:
-				var u := float(q) / n
-				var x := lerpf(dp.x + 1.5, tx, u)
-				var z := lerpf(dp.y + .5, tz, u)
-				pts.append(Vector3(x, G.sea.L - .6 if q == n else G.ground_at(x, z) + .5 + (1.2 if q == 0 else 0.0), z))
-			pipe = MeshInstance3D.new()
-			pipe.mesh = _tube(pts, .12 + .09 * tiers)
-			pipe.material_override = pipe_mat
-			pipe.extra_cull_margin = 16384
-			add_child(pipe)
+			var pts := _hose_path(tc)
+			if pts.size() >= 2:
+				pipe = MeshInstance3D.new()
+				pipe.mesh = _tube(pts, .09 + .07 * tiers)
+				pipe.material_override = pipe_mat
+				pipe.extra_cull_margin = 16384
+				add_child(pipe)
 	var sx := G.vX(G.lake_deep_cell(G.sea)) if G.sea else 0.0
 	var sz := G.vZ(G.lake_deep_cell(G.sea)) if G.sea else 0.0
 	var straw: Node3D = G.keys.straw
@@ -367,10 +395,34 @@ func animate(dt: float) -> void:
 	var nI := mini(S.own[0], interns.size())
 	var tc := pipe_target
 	var dp := dump_point()
+	var party: bool = G.events != null and G.events.partying()
+	var dj: Vector3 = G.events.data.vis.g.global_position if party else Vector3.ZERO
 	for k in interns.size():
 		var r: Dictionary = interns[k]
-		r.g.visible = k < nI and tc >= 0
+		r.g.visible = k < nI and (tc >= 0 or party)
 		if not r.g.visible: continue
+		if party: # they down cups and join the party: a ring round DJ Woofer, dancing
+			var a := float(k) / maxf(1, nI) * TAU + t_ * .25
+			var want := Vector3(dj.x + cos(a) * (4.5 + (k % 2) * 1.6), 0, dj.z + sin(a) * (4.5 + (k % 2) * 1.6))
+			var cur: Vector3 = r.g.position
+			var d := Vector2(want.x - cur.x, want.z - cur.z)
+			var step := minf(d.length(), 7.0 * get_process_delta_time())
+			var np := Vector2(cur.x, cur.z) + (d.normalized() * step if d.length() > .01 else Vector2.ZERO)
+			r.g.position = Vector3(np.x, G.ground_at(np.x, np.y), np.y)
+			var bt := t_ * TAU * 124.0 / 60.0 / 2 + k * .7
+			if d.length() > .6:
+				r.g.rotation.y = atan2(d.x, d.y)
+				r["legs.0"].rotation.x = sin(t_ * 10 + k) * .7
+				r["legs.1"].rotation.x = -sin(t_ * 10 + k) * .7
+			else:
+				r.g.rotation.y = atan2(dj.x - np.x, dj.z - np.y) + sin(bt * .5) * .5
+				r["legs.0"].rotation.x = maxf(0, sin(bt)) * -.5
+				r["legs.1"].rotation.x = maxf(0, -sin(bt)) * -.5
+			r["arms.0"].rotation.x = -2.7 + sin(bt) * .5; r["arms.1"].rotation.x = -2.7 - sin(bt) * .5
+			r["arms.0"].rotation.z = .3; r["arms.1"].rotation.z = -.3
+			r.cupW.scale.y = .001
+			r.rig.position.y = absf(sin(bt)) * .12
+			continue
 		var ph := fmod(t_ * .04 + float(k) / maxf(1, nI), 1.0)
 		var out := ph < .5
 		var u := ph * 2 if out else 2 - ph * 2
@@ -408,10 +460,8 @@ func animate(dt: float) -> void:
 		m.position.y = float(m.get_meta("base")) + sin(t_ * 2 + i) * .08
 		m.get_child(3).scale = Vector3.ONE * (1 + sin(t_ * 6) * .25)
 		if randf() < dt * 10: G.fx.emit(Vector3(m.position.x + .3, m.position.y + 1.9, m.position.z), Vector3((randf() - .5) * .6, 3 + randf() * 2, (randf() - .5) * .6), .8, .16, Fx.WATER, -12)
-	var own_any := false
-	for n in S.own:
-		if n > 0: own_any = true
-	if own_any and randf() < dt * 8: G.fx.emit(Vector3(dp.x + 1.5, depot_y + 1.7, dp.y + .5), Vector3((randf() - .5) * .5, 1, (randf() - .5) + 1.5), .6, .18, Fx.WATER, -14)
+	# the hose spills into the depot only once there is a hose (interns carry cups, they don't pour here)
+	if pipe != null and randf() < dt * 8: G.fx.emit(Vector3(dp.x + 1.4, depot_y + 1.45, dp.y + .5), Vector3((randf() - .5) * .4, .6, (randf() - .5) * .4 - .6), .6, .16, Fx.WATER, -14)
 	for v in G.models.D.vents:
 		if pow(v[0] - G.player.x, 2) + pow(v[2] - G.player.z, 2) < 40000 and randf() < dt * 14:
 			var kk := G.vAt(v[0], v[2])
@@ -423,7 +473,7 @@ const SECRET_VALUE := [1.0, 5.0, 20.0, 100.0, 200.0]
 const SECRET_MULT := [20.0, 60.0, 180.0, 400.0, 900.0]
 func update_secrets(dt: float, P) -> void:
 	var S: Dictionary = G.S
-	var mag: float = maxf([2.2, 8.0, 16.0, 30.0][S.magnet], 30.0 if G.boost("magnet") else 0.0)
+	var mag := 2.2 # (picked up when you walk over it)
 	for s in secrets:
 		if s.found: continue
 		var exp := not G.is_wet(int(s.k))
@@ -493,3 +543,258 @@ func pump_lake(p: Dictionary):
 	if best < 0: return null
 	p.v = best
 	return G.lake_of(best)
+
+# ---------------------------------------------------------------- the intake drain (Depot upgrade)
+## A big steel grate set into the sand beside the boardwalk, piped to the depot. Stand on it and your
+## tank drains into the depot by itself, about twice as fast as pouring by hand. Solid: you stand on it.
+const DRAIN_C := Vector2(16.5, 28.0)
+const DRAIN_HX := 2.2
+const DRAIN_HZ := 1.6
+var drain_node: Node3D
+var drain_top := 0.0
+var _drain_col := {}
+func update_drain() -> void:
+	var on: bool = int(G.S.get("drain", 0)) > 0
+	if on == (drain_node != null): return
+	if drain_node:
+		if drain_node.has_meta("pipe"): drain_node.get_meta("pipe").queue_free()
+		drain_node.queue_free()
+		drain_node = null
+		return
+	drain_node = Node3D.new()
+	add_child(drain_node)
+	# set flush into the sand, tilted with the beach, so you just walk onto it
+	var gy := G.ground_at(DRAIN_C.x, DRAIN_C.y)
+	var g := G.grad_at(DRAIN_C.x, DRAIN_C.y)
+	drain_top = gy + .05
+	drain_node.position = Vector3(DRAIN_C.x, gy, DRAIN_C.y)
+	drain_node.rotation = Vector3(atan(g.y), 0, -atan(g.x))
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color("7d8790")
+	steel.metallic = .8
+	steel.roughness = .35
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color("141a20")
+	dark.roughness = 1.0
+	var water := StandardMaterial3D.new()
+	water.albedo_color = Color(.15, .5, .75, .85)
+	water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	water.roughness = .05
+	water.metallic = .2
+	# the concrete kerb, the dark pit under the bars, and the bars themselves
+	var top := .05 # (relative to the node, which sits on the sand)
+	_dbox(Vector3(DRAIN_HX * 2 + .5, .5, DRAIN_HZ * 2 + .5), Vector3(0, top - .27, 0), _mat_c(Color("c9c3b5")))
+	_dbox(Vector3(DRAIN_HX * 2 - .1, .05, DRAIN_HZ * 2 - .1), Vector3(0, top - .25, 0), dark)
+	var wpl := _dbox(Vector3(DRAIN_HX * 2 - .2, .02, DRAIN_HZ * 2 - .2), Vector3(0, top - .2, 0), water)
+	wpl.name = "swirl"
+	_dbox(Vector3(DRAIN_HX * 2 + .1, .08, .14), Vector3(0, top - .04, -DRAIN_HZ), steel)
+	_dbox(Vector3(DRAIN_HX * 2 + .1, .08, .14), Vector3(0, top - .04, DRAIN_HZ), steel)
+	_dbox(Vector3(.14, .08, DRAIN_HZ * 2), Vector3(-DRAIN_HX, top - .04, 0), steel)
+	_dbox(Vector3(.14, .08, DRAIN_HZ * 2), Vector3(DRAIN_HX, top - .04, 0), steel)
+	var nb := 15
+	for i in nb:
+		var x := -DRAIN_HX + (i + .5) * DRAIN_HX * 2 / nb
+		_dbox(Vector3(.09, .07, DRAIN_HZ * 2), Vector3(x, top - .04, 0), steel)
+	_dbox(Vector3(DRAIN_HX * 2, .06, .1), Vector3(0, top - .05, 0), steel)
+	# the pipe to the depot, half buried in the sand
+	var dp := dump_point()
+	var a := Vector3(DRAIN_C.x - DRAIN_HX, gy - .05, DRAIN_C.y)
+	var b := Vector3(dp.x + 1.2, depot_y + .1, dp.y - 1.2)
+	var pts := PackedVector3Array()
+	for q in 13:
+		var u := q / 12.0
+		var p := a.lerp(b, u)
+		if absf(p.x - 6) < 2.4: p.y = G.ground_at(p.x, p.z) - .05 # (under the boardwalk, not through it)
+		else: p.y = G.ground_at(p.x, p.z) + .02
+		pts.append(p)
+	var pm := MeshInstance3D.new()
+	pm.mesh = _tube(pts, .22)
+	pm.material_override = steel
+	add_child(pm)
+	drain_node.set_meta("pipe", pm)
+
+func _mat_c(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = .9
+	return m
+
+func _dbox(size: Vector3, pos: Vector3, m: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = m
+	mi.position = pos
+	drain_node.add_child(mi)
+	return mi
+
+## are you standing on the drain grate?
+func on_drain(P) -> bool:
+	if drain_node == null: return false
+	return absf(P.x - DRAIN_C.x) < DRAIN_HX + .1 and absf(P.z - DRAIN_C.y) < DRAIN_HZ + .1 and absf(P.y - G.ground_at(P.x, P.z)) < .5
+
+## the drain's swirl and gurgle while it's pulling water out of your tank
+func drain_fx(dt: float) -> void:
+	if drain_node == null: return
+	for q in 3:
+		var a := randf() * TAU
+		var r := randf() * 1.2
+		G.fx.emit(Vector3(DRAIN_C.x + cos(a) * r, drain_top + .05, DRAIN_C.y + sin(a) * r), Vector3(-sin(a) * 2.5 - cos(a) * 1.5, -1.5, cos(a) * 2.5 - sin(a) * 1.5), .45, .14, Fx.WATER if q else Fx.FOAM, -2, 1)
+
+# ---------------------------------------------------------------- the payout pop over the depot
+## When water goes into the depot by hand (or the drain, the boat, a lucky gulp), a big tropical
+## "+Ɍ123" pops up over the depot: sunny gold with a coral outline, bobbing up through a burst of
+## confetti and petals. Pops close together are added up.
+var _pop: Label3D
+var _pop_amt := 0.0
+var _pop_t := 9.0
+func money_pop(amount: float) -> void:
+	if amount <= 0: return
+	var top := depot_y + maxf(3.5, cur.lab * cur.g.scale.y + 2.4) if cur else depot_y + 4
+	var dp := dump_point()
+	var gp: Vector3 = cur.g.position if cur else Vector3(dp.x, depot_y, dp.y)
+	if _pop and is_instance_valid(_pop) and _pop_t < .5:
+		_pop_amt += amount # (still rising: add to it)
+	else:
+		if _pop and is_instance_valid(_pop): _pop.queue_free()
+		_pop = Label3D.new()
+		_pop.font = G.ui_fonts.baloo800 if G.ui_fonts else null
+		_pop.font_size = 150
+		_pop.pixel_size = .0105
+		_pop.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_pop.no_depth_test = true
+		_pop.modulate = Color("ffe14a")
+		_pop.outline_size = 44
+		_pop.outline_modulate = Color("ff5b7a")
+		_pop.render_priority = 5
+		_pop.outline_render_priority = 4
+		add_child(_pop)
+		_pop_amt = amount
+	_pop_t = 0.0
+	_pop.text = "+" + G.RD + G.money(_pop_amt)
+	_pop.set_meta("base", Vector3((gp.x + dp.x) * .5, top, (gp.z + dp.y) * .5))
+	var at: Vector3 = _pop.get_meta("base")
+	for q in 26:
+		var c: Array = [[1, .88, .3], [1, .42, .55], [.3, .9, .8], [1, .62, .25], [.55, 1, .55]][q % 5]
+		G.fx.emit(at + Vector3(0, .5, 0), Vector3((randf() - .5) * 7, 3 + randf() * 5, (randf() - .5) * 7), 1.3, .22, c, -7, .6)
+
+func _pop_tick(dt: float) -> void:
+	if _pop == null or not is_instance_valid(_pop): return
+	_pop_t += dt
+	var base: Vector3 = _pop.get_meta("base")
+	var t := _pop_t
+	var sc := 1.0 + .35 * exp(-t * 7) * sin(t * 26) # a springy pop in
+	_pop.scale = Vector3.ONE * sc * (1.0 + minf(.6, log(1 + _pop_amt / 100.0) * .05))
+	_pop.position = base + Vector3(0, t * 1.4 + sin(t * 5) * .1, 0)
+	_pop.rotation.z = sin(t * 6) * .06
+	var a := clampf(2.2 - t, 0, 1)
+	_pop.modulate.a = a
+	_pop.outline_modulate.a = a
+	if t > 2.3:
+		_pop.queue_free()
+		_pop = null
+
+# ---------------------------------------------------------------- the big screen by the shack
+## A big flat screen on posts beside the shack: how much water your machines are pulling (L/s and
+## Robo-Dollars a second), and what each machine is doing. Redrawn once a second.
+const SCREEN_C := Vector2(-37.0, 47.0)
+var screen_vp: SubViewport
+var screen_ui: Control
+var screen_t := 0.0
+var screen_node: Node3D
+func _make_screen() -> void:
+	screen_node = Node3D.new()
+	add_child(screen_node)
+	var gy := G.ground_at(SCREEN_C.x, SCREEN_C.y)
+	screen_node.position = Vector3(SCREEN_C.x, gy, SCREEN_C.y)
+	var look := Vector2(4.0, 30.0) - SCREEN_C # it faces the boardwalk
+	screen_node.rotation.y = atan2(look.x, look.y)
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color("1d2026")
+	dark.roughness = .35
+	dark.metallic = .3
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color("6e4a2c")
+	wood.roughness = .9
+	var W := 8.0
+	var H := 4.5
+	var y0 := 2.6
+	for s in [-1, 1]: # two thick posts, bamboo-ish
+		var p := MeshInstance3D.new()
+		var cm := CylinderMesh.new(); cm.top_radius = .16; cm.bottom_radius = .2; cm.height = y0 + H * .6
+		p.mesh = cm
+		p.material_override = wood
+		p.position = Vector3(s * (W * .5 - .6), cm.height * .5 - .3, -.25)
+		screen_node.add_child(p)
+		G.add_col({"x": SCREEN_C.x + cos(screen_node.rotation.y) * s * (W * .5 - .6), "z": SCREEN_C.y - sin(screen_node.rotation.y) * s * (W * .5 - .6), "r": .25, "y0": gy, "top": gy + y0 + H}, G.col_static)
+	var bez := MeshInstance3D.new()
+	var bm := BoxMesh.new(); bm.size = Vector3(W + .3, H + .3, .25)
+	bez.mesh = bm
+	bez.material_override = dark
+	bez.position = Vector3(0, y0 + H * .5, -.1)
+	screen_node.add_child(bez)
+	screen_vp = SubViewport.new()
+	screen_vp.size = Vector2i(1024, 576)
+	screen_vp.transparent_bg = false
+	screen_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(screen_vp)
+	screen_ui = ScreenUI.new()
+	screen_ui.size = Vector2(1024, 576)
+	screen_vp.add_child(screen_ui)
+	var q := MeshInstance3D.new()
+	var qm := QuadMesh.new(); qm.size = Vector2(W, H)
+	q.mesh = qm
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = screen_vp.get_texture()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	q.material_override = m
+	q.position = Vector3(0, y0 + H * .5, .04)
+	screen_node.add_child(q)
+
+func update_screen(dt: float) -> void:
+	if screen_node == null: _make_screen()
+	screen_t -= dt
+	if screen_t > 0: return
+	screen_t = 1.0
+	if G.player and Vector2(G.player.x - SCREEN_C.x, G.player.z - SCREEN_C.y).length() > 260: return # (no one's watching)
+	screen_ui.queue_redraw()
+	screen_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+class ScreenUI extends Control:
+	func _draw() -> void:
+		var F = G.ui_fonts
+		var big: Font = F.baloo800 if F else ThemeDB.fallback_font
+		var reg: Font = F.inter700 if F else ThemeDB.fallback_font
+		draw_rect(Rect2(Vector2.ZERO, size), Color("0b2236"))
+		draw_rect(Rect2(0, 0, size.x, 70), Color("14456b"))
+		draw_string(big, Vector2(28, 50), "SALT SHACK AUTOMATION", HORIZONTAL_ALIGNMENT_LEFT, -1, 36, Color("ffd23c"))
+		var clock := "%02d:%02d" % [int(fmod(G.S.get("tod", .3) * 24, 24)), int(fmod(G.S.get("tod", .3) * 1440, 60))]
+		draw_string(reg, Vector2(size.x - 120, 46), clock, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color("9fd4ff"))
+		var tot: float = G.auto_rate()
+		draw_string(reg, Vector2(30, 112), "WATER PULLED BY MACHINES", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("7fa8c8"))
+		draw_string(big, Vector2(28, 178), G.big(tot) + " L/s", HORIZONTAL_ALIGNMENT_LEFT, -1, 64, Color.WHITE)
+		draw_string(reg, Vector2(560, 112), "EARNING", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("7fa8c8"))
+		draw_string(big, Vector2(558, 178), G.RD + G.money(tot * G.machine_mult()) + "/s", HORIZONTAL_ALIGNMENT_LEFT, -1, 56, Color("ffd23c"))
+		var rows: Array = []
+		for k in G.AUTO.size():
+			if G.S.own[k] > 0: rows.append(k)
+		var y := 222.0
+		if rows.is_empty():
+			draw_string(reg, Vector2(30, y + 40), "No machines yet. Hire an Intern Bot in the Workshop (Tab → Machines).", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("9fc0d8"))
+			return
+		var rh := minf(56.0, (size.y - y - 16) / rows.size())
+		for k in rows:
+			var out: float = G.auto_out(k)
+			var share := out / maxf(tot, 1e-12)
+			draw_rect(Rect2(24, y, size.x - 48, rh - 8), Color(1, 1, 1, .05))
+			draw_rect(Rect2(24, y, (size.x - 48) * share, rh - 8), Color(.16, .64, .9, .35))
+			var n: int = G.S.own[k]
+			var cap: int = G.auto_cap(k)
+			var nm: String = String(G.AUTO[k].n) + ("  ×%d" % n if cap > 1 else "")
+			var fs := int(clampf(rh * .46, 14, 26))
+			draw_string(reg, Vector2(40, y + rh * .5 + fs * .3), nm, HORIZONTAL_ALIGNMENT_LEFT, 460, fs, Color.WHITE)
+			draw_string(reg, Vector2(520, y + rh * .5 + fs * .3), G.big(out) + " L/s", HORIZONTAL_ALIGNMENT_LEFT, 220, fs, Color("9fd4ff"))
+			draw_string(reg, Vector2(760, y + rh * .5 + fs * .3), "%d%%" % roundi(share * 100), HORIZONTAL_ALIGNMENT_LEFT, 120, fs, Color("ffd23c"))
+			y += rh

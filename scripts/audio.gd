@@ -38,6 +38,7 @@ var SONGS := [
 	{"id": "surf", "n": "Robo Surf", "bpm": 138, "root": 52, "prog": "I IV I V I IV V I", "lead": "pluck", "drums": "surf", "bass": "walk", "arp": "marimba", "unlock": {"tape": 0}},
 	{"id": "samba", "n": "Salt Shack Samba", "bpm": 112, "root": 55, "prog": "ii V I vi ii V I I", "lead": "steel", "drums": "samba", "bass": "samba", "arp": "pluck", "unlock": {"tape": 1}},
 	{"id": "bubble", "n": "Bubble Pop", "bpm": 126, "root": 57, "prog": "I vi IV V I vi IV V", "lead": "bell", "drums": "island", "bass": "island", "arp": "marimba", "unlock": {"tape": 2}},
+	{"id": "party", "n": "Woofer's Block Party", "bpm": 124, "root": 53, "minor": 1, "prog": "i VI III VII i VI III VII", "lead": "pluck", "drums": "party", "bass": "party", "arp": "marimba", "unlock": {"party": 1}},
 ]
 
 func _ready() -> void:
@@ -517,12 +518,14 @@ func song_unlocked(i: int) -> bool:
 	if u == null: return true
 	if u.has("depth"): return G.S.maxDepth >= u.depth
 	if u.has("tape"): return G.S.tapes.has(int(u.tape)) or G.S.tapes.has(float(u.tape))
+	if u.has("party"): return bool(G.S.get("partied", false))
 	return true
 
 func unlock_hint(i: int) -> String:
 	var u = SONGS[i].get("unlock")
 	if u == null: return ""
 	if u.has("depth"): return "Reach %s m deep" % G.fmt_int(u.depth)
+	if u.has("party"): return "Party with DJ Woofer"
 	return "Find a hidden mixtape"
 
 func song_for_tape(tp: int) -> String:
@@ -542,6 +545,23 @@ func set_song(i: int, announce: bool) -> void:
 	mel_note = int(SONGS[i].root) + 19
 	if announce: G.say("Now playing: " + String(SONGS[i].n), 4)
 	_prewarm_song(SONGS[i])
+
+## DJ Woofer's party takes over the radio while it lasts
+var party_on := false
+func cur_song_i() -> int:
+	if party_on:
+		for i in SONGS.size():
+			if SONGS[i].id == "party": return i
+	return G.S.song if int(G.S.song) < SONGS.size() else 0
+func party(on: bool) -> void:
+	if on == party_on: return
+	party_on = on
+	step_i = 0
+	next_t = clock + .05
+	if on:
+		G.S.partied = true
+		_prewarm_song(SONGS[cur_song_i()])
+	mel_note = int(SONGS[cur_song_i()].root) + 19
 
 func next_song() -> void:
 	var i: int = G.S.song
@@ -664,7 +684,7 @@ func _pad(notes: Array, dur: float, v: float) -> void:
 
 func _step_music(t_off: float) -> void:
 	var S: Dictionary = G.S
-	var song: Dictionary = SONGS[S.song] if S.song < SONGS.size() else SONGS[0]
+	var song: Dictionary = SONGS[cur_song_i()]
 	var sp = 60.0 / song.bpm / 4
 	var st := step_i % 16
 	var bar := step_i / 16
@@ -687,6 +707,8 @@ func _step_music(t_off: float) -> void:
 			if st % 4 == 0: _bass([ch[0], ch[1], ch[2], ch[1] + 1][st / 4] - 12, sp * 3)
 		"drone":
 			if st == 0: _bass(ch[0] - 12, sp * 15)
+		"party": # an octave-bouncing house bass on the eighths
+			if st % 2 == 0: _bass(ch[0] - (12 if st % 4 == 0 else 0), sp * 1.6)
 		"samba":
 			if st == 0 or st == 8: _bass(ch[0] - 12, sp * 3)
 			if st == 6 or st == 14: _bass(ch[2] - 12, sp * 2)
@@ -711,6 +733,13 @@ func _step_music(t_off: float) -> void:
 			if st == 0 or st == 8 or st == 10: _kick(.8)
 			if st == 4 or st == 12: _snare(.9)
 			if st % 2 == 0: _hat()
+		"party": # four on the floor, offbeat open hats, claps, and a riser every fourth bar
+			if st % 4 == 0: _kick(1.0)
+			if st % 4 == 2: _noise(.12, .07, "highpass", 6500)
+			if st == 4 or st == 12: _noise(.09, .14, "bandpass", 1500, .7); _noise(.05, .08, "bandpass", 2400, .9)
+			if st % 2 == 1: _hat(.45)
+			if bi % 4 == 3 and st >= 8: _noise(.07, .02 + .012 * (st - 8), "highpass", 3000 + 600 * (st - 8))
+			if st in [0, 3, 6, 10] and bar >= 1: _pad(ch.map(func(n): return n + 12), sp * 1.2, .55)
 		"samba":
 			if st == 4 or st == 12: _tone("sine", 85, .35, .4, .003, 60)
 			if st in [0, 3, 6, 8, 10, 13]: _tone("square", 900, .04, .04, .001)
@@ -745,7 +774,7 @@ func _process(dt: float) -> void:
 	var guard := 0
 	while next_t <= clock and guard < 8:
 		guard += 1
-		var song: Dictionary = SONGS[G.S.song]
+		var song: Dictionary = SONGS[cur_song_i()]
 		var sp = 60.0 / song.bpm / 4
 		_step_music(0)
 		step_i += 1
@@ -946,13 +975,26 @@ func _loop_crickets() -> Buf:
 
 ## a crackling fire: low roar, and pops
 func _loop_fire() -> Buf:
-	var L := 5.0
+	# a soft roar, a little hiss, and wood crackling now and then: a few sharp ticks in little
+	# clusters plus the odd deeper pop (it used to be a steady 14 clicks a second, like a broken motor)
+	var L := 8.0
 	var b := _noise_buf(L, 61)
-	_filt(b, "lowpass", 600, .7)
-	for i in b.d.size(): b.d[i] *= .4
+	_filt(b, "lowpass", 380, .6)
+	var hiss := _noise_buf(L, 63)
+	_filt(hiss, "highpass", 5000, .7)
+	for i in b.d.size():
+		var sw := .75 + .25 * sin(i / float(SR) * TAU * .37) * sin(i / float(SR) * TAU * .13) # the flames breathe
+		b.d[i] = b.d[i] * .55 * sw + hiss.d[i] * .035
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 62
-	for k in 70: noise_hit(b, noise, rng.randf() * L, .02 + rng.randf() * .03, .25 + rng.randf() * .4, "bandpass", 1500 + rng.randf() * 3000, 1.5, 0, rng.randi() % 10000)
+	var t := .2
+	while t < L - .3:
+		var n := 1 + rng.randi() % 4
+		for q in n: # a little cluster of crackles
+			noise_hit(b, noise, t + q * (.015 + rng.randf() * .05), .006 + rng.randf() * .014, .06 + rng.randf() * .14, "bandpass", 1800 + rng.randf() * 2600, 2.0, 0, rng.randi() % 10000)
+		if rng.randf() < .3: # the odd deeper pop of a knot in the wood
+			noise_hit(b, noise, t + .02, .03 + rng.randf() * .03, .18 + rng.randf() * .12, "bandpass", 500 + rng.randf() * 500, 1.2, 0, rng.randi() % 10000)
+		t += .25 + rng.randf() * .65
 	_seam(b)
 	return b
 

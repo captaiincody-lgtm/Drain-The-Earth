@@ -64,7 +64,7 @@ static func rock_col(o: Dictionary):
 ## each kind: does it go here (pick), then shape it (place: returns a colour, null for none, or false to skip)
 func pick(ki: int, d: float, x: float, z: float, R: Rng) -> bool:
 	match ki:
-		0: return d > 0 or (d > -20 and R.next() < .05) # rocks under water; only the odd one on the beach
+		0: return (d > 0 and R.next() < .2) or (d > -20 and R.next() < .02) # rocks under water (a fifth of what there were); only the odd one on the beach
 		1: return (d > 0 or R.next() < .06) and d > -2 and G.slope_at(x, z) < 1
 		2: return d > 40 and d < 900 and R.next() < (1.0 if d < 220 else .35) and G.slope_at(x, z) < 1.2
 		3: return d > 25 and d < 700 and R.next() < (1.0 if d < 220 else .3) and G.slope_at(x, z) < 1.2

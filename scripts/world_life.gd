@@ -18,6 +18,8 @@ var prox := 0.0
 
 func _ready() -> void:
 	G.world_life = self
+	fw = Fireworks.new()
+	add_child(fw)
 	_build_crabs()
 	_build_gulls()
 	_build_wind()
@@ -365,9 +367,10 @@ func _thief_active() -> bool:
 
 # ---------------------------------------------------------------- fireworks
 var rockets: Array = []
-func fireworks(at: Vector3, n: int) -> void:
-	for i in n:
-		rockets.append({"p": at + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4)), "v": Vector3(randf_range(-2, 2), 22 + randf() * 8, randf_range(-2, 2)), "t": -i * .35, "fuse": .9 + randf() * .5, "col": [Fx.CONF[randi() % 5], [1, .85, .4], [.6, .8, 1]][randi() % 3]})
+var fw: Fireworks
+## a little show: n shells launched from near `at`, bursting high in the sky
+func fireworks(_at: Vector3, n: int) -> void:
+	for i in n: fw.launch_ahead(230, 360, 60, 110, i * .45 + randf() * .2)
 
 func _update_rockets(dt: float) -> void:
 	for i in range(rockets.size() - 1, -1, -1):

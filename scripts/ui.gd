@@ -40,10 +40,10 @@ var toast_t := 0.0
 var pops: VBoxContainer
 var depmark: Control
 var depdist: Label
-var cratemark: Control
+var cratemarks: Array = []
+var cratedists: Array = []
 var extmark: Control
 var extdist: Label
-var cratedist: Label
 var alt_bot: Label
 var alt_sea: Label
 var b_music: Button
@@ -67,8 +67,33 @@ var side_buttons: Array = []
 var ov: Control
 var reset_arm := 0.0
 
-const TABS := [["tools", "Tools"], ["upgrades", "Tools Upgrades"], ["robot", "Robot"], ["machines", "Machines"], ["depot", "Depot"], ["secrets", "Secrets"], ["explore", "Explorer"], ["map", "Map"], ["fun", "Fun"], ["look", "Customize"]]
-const ROBOT_CATS := [["move", "Movement", ["servo", "spring", "dbl", "turbo"]], ["tricks", "Tricks", ["jets", "slick", "skim", "cannon"]], ["water", "Swimming", ["prop", "ballast", "floaty"]], ["climb", "Climbing", ["claws"]], ["loot", "Treasure", ["magnet"]]]
+const TABS := [["tools", "Pumps & Tanks"], ["upgrades", "Upgrades"], ["robot", "Robot"], ["machines", "Machines"], ["depot", "Depot"], ["explore", "Explorer"], ["records", "Records"], ["map", "Map"], ["look", "Customize"]]
+## old tab names (saves, other code) and where they live now
+const TAB_MOVED := {"fun": "robot", "secrets": "records"}
+const ROBOT_CATS := [["move", "Movement", ["servo", "spring", "dbl", "turbo"]], ["tricks", "Tricks", ["jets", "slick", "skim", "cannon"]], ["water", "Swimming", ["prop", "ballast", "floaty"]], ["climb", "Climbing", ["claws", "wallrun"]], ["pump", "Pumping", ["gulp"]], ["heli", "Heli-brella", []], ["luck", "Lucky Bubbles", []], ["duck", "Pets", []]]
+
+## tab icons: tiny white line drawings (SVG), made into textures once
+const TAB_SVG := {
+	"tools": "<path d='M12 3 C12 3 5 11 5 15 a7 7 0 0 0 14 0 C19 11 12 3 12 3 Z'/><path d='M9 15 a3 3 0 0 0 3 3'/>",
+	"upgrades": "<circle cx='12' cy='12' r='9'/><path d='M12 17 V7 M7.5 11.5 L12 7 L16.5 11.5'/>",
+	"robot": "<rect x='5' y='8' width='14' height='11' rx='2'/><path d='M12 8 V4'/><circle cx='12' cy='3.5' r='1.2'/><circle cx='9' cy='13' r='1.3'/><circle cx='15' cy='13' r='1.3'/><path d='M9.5 16.5 H14.5'/>",
+	"machines": "<circle cx='12' cy='12' r='3.2'/><path d='M12 2.5 V5.5 M12 18.5 V21.5 M2.5 12 H5.5 M18.5 12 H21.5 M5.3 5.3 L7.4 7.4 M16.6 16.6 L18.7 18.7 M5.3 18.7 L7.4 16.6 M16.6 7.4 L18.7 5.3'/><circle cx='12' cy='12' r='6.5'/>",
+	"depot": "<ellipse cx='12' cy='6' rx='7' ry='2.5'/><path d='M5 6 V18 a7 2.5 0 0 0 14 0 V6'/><path d='M5 12 a7 2.5 0 0 0 14 0'/>",
+	"explore": "<circle cx='12' cy='12' r='9'/><path d='M15.5 8.5 L13.4 13.4 L8.5 15.5 L10.6 10.6 Z'/>",
+	"records": "<path d='M7 4 H17 V9 a5 5 0 0 1 -10 0 Z'/><path d='M7 6 H4 a3 3 0 0 0 3 5 M17 6 H20 a3 3 0 0 1 -3 5'/><path d='M12 14 V18 M8 20.5 H16 M9.5 18 H14.5'/>",
+	"map": "<path d='M3 6 L9 4 L15 6 L21 4 V18 L15 20 L9 18 L3 20 Z'/><path d='M9 4 V18 M15 6 V20'/>",
+	"look": "<path d='M12 3 a9 9 0 1 0 0 18 c1.5 0 2 -1 2 -2 c0 -1.5 -1.5 -2 -1 -3.2 c.5 -1 2 -.8 3.5 -.8 a4.5 4.5 0 0 0 4.5 -4.5 C21 6 17 3 12 3 Z'/><circle cx='7.5' cy='11' r='1.2'/><circle cx='10' cy='7' r='1.2'/><circle cx='15' cy='7.3' r='1.2'/>",
+}
+var _tab_icons := {}
+func tab_icon(k: String, col := Color.WHITE) -> Texture2D:
+	var key := k + col.to_html()
+	if _tab_icons.has(key): return _tab_icons[key]
+	var svg := "<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='#%s' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>%s</svg>" % [col.to_html(false), TAB_SVG.get(k, "")]
+	var img := Image.new()
+	img.load_svg_from_string(svg, 1.0)
+	var t := ImageTexture.create_from_image(img)
+	_tab_icons[key] = t
+	return t
 
 func _ready() -> void:
 	_fonts()
@@ -297,20 +322,23 @@ func _build_hud() -> void:
 	depmark.add_child(dp)
 	depmark.visible = false
 	hud.add_child(depmark)
-	cratemark = VBoxContainer.new()
-	cratemark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	(cratemark as VBoxContainer).alignment = BoxContainer.ALIGNMENT_CENTER
-	var cico := CrateIcon.new()
-	cico.custom_minimum_size = Vector2(34, 34)
-	cico.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	cratemark.add_child(cico)
-	var cp := card_panel(C_CARD, 8, Vector4(7, 1, 7, 1))
-	cp.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	cratedist = lbl("Supply drop", 12, Color.WHITE, F.inter700)
-	cp.add_child(cratedist)
-	cratemark.add_child(cp)
-	cratemark.visible = false
-	hud.add_child(cratemark)
+	for q in Drops.MAX_CRATES: # one marker for every crate waiting
+		var cm := VBoxContainer.new()
+		cm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cm.alignment = BoxContainer.ALIGNMENT_CENTER
+		var cico := CrateIcon.new()
+		cico.custom_minimum_size = Vector2(34, 40)
+		cico.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		cm.add_child(cico)
+		var cp := card_panel(C_CARD, 8, Vector4(7, 1, 7, 1))
+		cp.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		var cl := lbl("Supply drop", 12, Color.WHITE, F.inter700)
+		cp.add_child(cl)
+		cm.add_child(cp)
+		cm.visible = false
+		hud.add_child(cm)
+		cratemarks.append(cm)
+		cratedists.append(cl)
 	# a second marker: events you can walk to (a rich uncle, a fallen star), or what the sonar pings
 	extmark = PanelContainer.new()
 	extmark.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -501,9 +529,13 @@ func hud_update(P: Player, cam: Camera3D) -> void:
 	elif G.depot.near_radio(P): msg = "E: change the radio station · now: " + String(G.sfx.SONGS[S.song].n)
 	elif P.dump > 0: msg = "Pouring…"
 	elif P.slide: msg = "Skimming! Space to hop up" if P.skim else "Wheee! Space to hop up"
-	elif P.climb: msg = "Climbing · push into the wall to go up · Space to wall-jump · pull away to let go"
+	elif P.climb: msg = ("Wall running!" if P.wall_run else "Climbing · push into the wall to go up · Space to wall-jump · pull away to let go" + (" · hold Shift to wall-run" if S.get("wallrun", 0) else ""))
+	elif G.relay and G.relay.held: msg = "Dragging the relay funnel · let go of E to set it down (%d / %d m of hose)" % [int(G.relay.hose_dist(G.relay.pos())), int(G.relay.max_len())]
+	elif G.relay and S.carry > 0 and G.relay.near_funnel(P): msg = "E: pour your tank into the relay funnel"
+	elif G.relay and G.relay.owned() and S.carry <= 0 and Vector2(P.x - G.relay.handle().x, P.z - G.relay.handle().y).length() < 1.8: msg = "Hold E at the handle and walk to drag the relay funnel"
 	elif G.robot.AN.steepT > 0: msg = "Too steep to stand on! Push into the slope to climb it" + (", or fly up with the Heli-brella" if S.jet else "")
-	elif near and S.carry > 0: msg = "The intake drain is pulling it in…" if S.drain else "Press E to pour it into the " + String(G.STAGES[si2][1]).to_lower()
+	elif P.draining: msg = "The intake drain is pulling it in…"
+	elif near and S.carry > 0: msg = "Press E to pour it into the " + String(G.STAGES[si2][1]).to_lower()
 	elif np >= 0: msg = "F: pick up this field pump"
 	elif full: msg = "Full: press Q to send it home" if S.portal else "Full! Carry it back to the depot"
 	elif lk != null and lk != G.sea: msg = "Trapped lake: hold E to scoop" + (" · F to place a field pump" if S.pumps.size() < S.fp else "")
@@ -532,27 +564,36 @@ func _boost_text() -> String:
 var proj_panel: PanelContainer
 var proj_lbls: Array = []
 var _proj_t := 0.0
+var proj_head: Label
+var proj_rows: VBoxContainer
+var proj_up: Label
+var proj_foot: Label
+var _proj_sig := ""
+var _proj_row_refs: Array = []
+var _proj_sig_sized := ""
 func _update_project() -> void:
 	if proj_panel == null:
 		proj_panel = PanelContainer.new()
-		proj_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		proj_panel.add_theme_stylebox_override("panel", sbox(Color(.04, .1, .17, .84), 12, Color("ffd23c"), 2, Vector4(12, 8, 12, 9)))
+		proj_panel.mouse_filter = Control.MOUSE_FILTER_PASS
+		proj_panel.add_theme_stylebox_override("panel", sbox(Color(.04, .1, .17, .84), 12, Color("ffd23c"), 2, Vector4(12, 9, 12, 9)))
 		proj_panel.position = Vector2(14, 196)
-		proj_panel.custom_minimum_size.x = 320
+		proj_panel.custom_minimum_size.x = 330
 		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 2)
-		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_theme_constant_override("separation", 5)
+		v.mouse_filter = Control.MOUSE_FILTER_PASS
 		proj_panel.add_child(v)
-		# chapter · 3 entries (title + detail) · upgrade · footer
-		proj_lbls = [lbl("", 12, Color("9fc0d8"), F.inter700, true)]
-		for i in 3:
-			proj_lbls.append(lbl("", 14 if i == 0 else 13, Color("ffd23c") if i == 0 else Color("e8f4ff"), F.baloo800 if i == 0 else F.inter600, true))
-			proj_lbls.append(lbl("", 11, C_LBL, F.inter600, true))
-		proj_lbls.append(lbl("", 12, Color("7fd8ff"), F.inter600, true))
-		proj_lbls.append(lbl("", 10, Color("6f8aa3"), F.inter600, true))
-		for l in proj_lbls:
-			l.custom_minimum_size.x = 296
-			v.add_child(l)
+		proj_head = lbl("", 12, Color("ffd23c"), F.inter700, true)
+		proj_head.custom_minimum_size.x = 306
+		v.add_child(proj_head)
+		proj_rows = VBoxContainer.new()
+		proj_rows.add_theme_constant_override("separation", 4)
+		proj_rows.mouse_filter = Control.MOUSE_FILTER_PASS
+		v.add_child(proj_rows)
+		proj_up = lbl("", 12, Color("7fd8ff"), F.inter600, true)
+		proj_up.custom_minimum_size.x = 306
+		v.add_child(proj_up)
+		proj_foot = lbl("☆ marks where to go · click a star or press N", 10, Color("6f8aa3"), F.inter600, true)
+		v.add_child(proj_foot)
 		hud.add_child(proj_panel)
 	_proj_t -= get_process_delta_time()
 	if _proj_t > 0: return
@@ -562,34 +603,92 @@ func _update_project() -> void:
 	if not on: return
 	var c := Notebook.card(G.player)
 	var es: Array = c.entries
-	proj_lbls[0].text = String(c.head).to_upper()
-	for i in 3:
-		var t: Label = proj_lbls[1 + i * 2]
-		var d: Label = proj_lbls[2 + i * 2]
-		if i < es.size():
-			var pinned: bool = c.pin == i and es[i].target != null
-			t.text = ("» " if pinned else ("" if i == 0 else "· ")) + String(es[i].t)
-			d.text = String(es[i].sub)
-			t.visible = true
-			d.visible = d.text != ""
-			if i > 0: t.add_theme_font_size_override("font_size", 12)
-		else:
-			t.visible = false
-			d.visible = false
-	proj_lbls[7].text = String(c.up)
-	proj_lbls[7].visible = c.up != ""
-	proj_lbls[8].text = "N: pin %s" % ("the next entry" if c.pin >= 0 else "the project") + (" · pinned: none" if c.pin < 0 else "")
+	proj_head.text = String(c.head).to_upper()
+	# rebuild the rows only when the list itself changes; distances and counts just update the text
+	var sig := str(c.pin) + "|" + str(es.map(func(e): return [e.key, e.done, e.t, String(e.sub) != ""]))
+	if sig != _proj_sig:
+		_proj_sig = sig
+		_proj_row_refs.clear()
+		for ch in proj_rows.get_children():
+			proj_rows.remove_child(ch) # (right away, so the card shrinks back to fit)
+			ch.queue_free()
+		var lead_head := false
+		for e in es:
+			if not e.check and not lead_head:
+				lead_head = true
+				proj_rows.add_child(lbl("NEARBY", 10, Color("6f8aa3"), F.inter700))
+			proj_rows.add_child(_task_row(e, String(e.key) == String(c.pin)))
+	else:
+		for q in mini(es.size(), _proj_row_refs.size()):
+			var r: Dictionary = _proj_row_refs[q]
+			if r.sub and r.sub.text != String(es[q].sub): r.sub.text = String(es[q].sub)
+			if r.bar and es[q].has("bar"): r.bar.value = float(es[q].bar) * 100
+	proj_up.text = String(c.up)
+	proj_up.visible = c.up != ""
+	# (every tick: wrapped labels only know their real height a frame after they're laid out)
+	proj_panel.size = Vector2.ZERO
 	proj_panel.reset_size()
 
+## one line of the checklist: a checkbox (or a dot for a lead), the task, its progress, and a star
+func _task_row(e: Dictionary, pinned: bool) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 7)
+	h.mouse_filter = Control.MOUSE_FILTER_PASS
+	var box := TaskMark.new()
+	box.kind = ("done" if e.done else "open") if e.check else "lead"
+	box.custom_minimum_size = Vector2(16, 18)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(box)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var col := Color("6f8aa3") if e.done or e.get("dim", false) else (Color("ffd23c") if pinned else Color("e8f4ff"))
+	var t := lbl(String(e.t), 13, col, F.inter700 if pinned else F.inter600, true)
+	t.custom_minimum_size.x = 250
+	v.add_child(t)
+	var ref := {"sub": null, "bar": null}
+	_proj_row_refs.append(ref)
+	if String(e.sub) != "":
+		ref.sub = lbl(String(e.sub), 11, C_LBL, F.inter600, true)
+		v.add_child(ref.sub)
+	if e.has("bar"):
+		var bb := ProgressBar.new()
+		ref.bar = bb
+		bb.show_percentage = false
+		bb.custom_minimum_size = Vector2(240, 5)
+		bb.value = float(e.bar) * 100
+		bb.add_theme_stylebox_override("background", sbox(Color(1, 1, 1, .08), 3))
+		bb.add_theme_stylebox_override("fill", sbox(C_SEA, 3))
+		v.add_child(bb)
+	h.add_child(v)
+	if not e.done and e.kind != "wait":
+		var st := StarBtn.new()
+		st.on = pinned
+		st.custom_minimum_size = Vector2(20, 20)
+		st.tooltip_text = "Show the way to this"
+		var k: String = e.key
+		st.clicked.connect(func():
+			G.S.pin = "none" if pinned else k
+			_proj_t = 0
+			_proj_sig = ""
+			G.sfx.play("click"))
+		h.add_child(st)
+	return h
+
 func cycle_pin() -> void:
-	var n := Notebook.entries(G.player).size()
-	var p := int(G.S.get("pin", 0)) + 1
-	if p >= n: p = -1
-	G.S.pin = p
+	var es: Array = Notebook.entries(G.player).filter(func(e): return not e.done and e.kind != "wait")
+	if es.is_empty(): return
+	var cur := Notebook.pin_key(G.player)
+	var i := -1
+	for q in es.size():
+		if es[q].key == cur: i = q
+	i += 1
+	G.S.pin = "none" if i >= es.size() else String(es[i].key)
 	_proj_t = 0
+	_proj_sig = ""
 	G.sfx.play("click")
-	var es := Notebook.entries(G.player)
-	G.popup("Pinned: " + (String(es[p].t) if p >= 0 else "nothing"))
+	G.popup("Marker: " + ("off" if i >= es.size() else String(es[i].t)))
 
 ## a big title card when a chapter opens
 var _ch_card: Control
@@ -674,12 +773,15 @@ func _dep_mark(P: Player, cam: Camera3D) -> void:
 	var dy: float = G.depot.depot_y
 	var d := Vector3(G.wrap_d(P.x - dp.x), (P.y - dy) * .5, G.wrap_d(P.z - dp.y)).length()
 	_place_mark(depmark, depdist, Vector3(dp.x, dy + 4, dp.y), d, "Depot", d >= 60)
-	var c = G.drops.nearest(P) if G.drops else null
-	if c == null:
-		cratemark.visible = false
-	else:
+	var cl: Array = G.drops.crates.filter(func(c): return c.landed) if G.drops else []
+	for q in cratemarks.size():
+		if q >= cl.size():
+			cratemarks[q].visible = false
+			continue
+		var c: Dictionary = cl[q]
 		var dc := Vector3(G.wrap_d(P.x - c.x), (P.y - c.y) * .5, G.wrap_d(P.z - c.z)).length()
-		_place_mark(cratemark, cratedist, Vector3(c.x, c.y + 2.5, c.z), dc, "Supply drop", dc >= 6)
+		var left: float = maxf(0, Drops.LIFE - float(c.age))
+		_place_mark(cratemarks[q], cratedists[q], Vector3(c.x, c.y + 2.5, c.z), dc, "Supply drop (%d:%02d)" % [int(left / 60), int(left) % 60], dc >= 6)
 	var em = G.finale.marker(P) if G.finale else null
 	if em == null and G.events: em = G.events.marker(P)
 	if em == null: em = Notebook.pinned_target(P)
@@ -844,7 +946,7 @@ func toggle_menu(v = null) -> void:
 		var ok := false
 		for t in TABS:
 			if t[0] == G.S.tab: ok = true
-		if not ok: G.S.tab = "tools"
+		if not ok: G.S.tab = TAB_MOVED.get(G.S.tab, "tools")
 		render_menu()
 
 func _vis_auto() -> int:
@@ -858,7 +960,8 @@ func auto_cost(k: int) -> float: return G.auto_cost(k)
 func _sig() -> String:
 	var S: Dictionary = G.S
 	var parts := [S.tab, S.subTab, S.toolCat, S.robCat, S.arm, S.armMax, S.tank, S.tankMax, S.jet, JSON.stringify(S.armUp), JSON.stringify(S.tankUp), S.own, S.fp, S.found.size(), _vis_auto(), S.autoCam, S.shadows, S.song, S.tapes.size(), S.look.face, S.look.body, S.look.accent, S.look.eye, S.look.ant, S.music, S.sfx]
-	for u in G.JET_UP + G.RANGE_UP + G.ROBOT_UP + G.DEPOT_UP + G.FUN_UP: parts.append(S[u.k])
+	for u in G.JET_UP + G.RANGE_UP + G.ROBOT_UP + G.DEPOT_UP + G.FUN_UP + G.BOAT_UP: parts.append(S[u.k])
+	parts.append_array([JSON.stringify(S.mUp), S.get("machCat", 0), S.get("recCat", ""), G.has_trapped_lake(), Chapters.sea_depth() >= 500])
 	parts.append_array([JSON.stringify(S.get("wear", {})), S.get("knits", []).size(), S.gems, S.fins, S.aqjet, S.lamp, S.sonar, S.relics.size(), S.chests.size(), S.funCat if S.has("funCat") else "", S.pet, S.hat, S.trail, S.hats.size(), S.trails.size()])
 	var n := 0
 	for i in G.sfx.SONGS.size():
@@ -936,13 +1039,17 @@ func upg_cards(list: Array) -> Array:
 		if u.has("eff"): eff = u.eff.call(n) if done else "%s » %s" % [u.eff.call(n), u.eff.call(n + 1)]
 		var k: String = u.k
 		var cost: float = u.cost.call(n)
+		var why: String = u.lock.call() if u.has("lock") and not done else ""
+		if why != "":
+			out.append(card(u.n, u.d, {"lv": n, "max": u.max, "eff": eff, "btn": "Locked · " + why, "cls": "locked"}))
+			continue
 		out.append(card(u.n, u.d, {"lv": n, "max": u.max, "eff": eff, "btn": "Maxed" if done else buy_btn(cost, func(): _buy_up(k, cost)), "cls": "done" if done else ""}))
 	return out
 
 func min_cost(list: Array) -> float:
 	var m := INF
 	for u in list:
-		if G.S[u.k] < u.max: m = minf(m, u.cost.call(G.S[u.k]))
+		if G.S[u.k] < u.max and not (u.has("lock") and u.lock.call() != ""): m = minf(m, u.cost.call(G.S[u.k]))
 	return m
 
 func part_min(line: String, i: int) -> float:
@@ -958,12 +1065,11 @@ func part_eff(line: String, i: int, k: String, n: int) -> String:
 	var p := G.parts_of(line, i)
 	if line == "arm":
 		match k:
-			"imp": return lps(G.ARMS[i].r * pow(1.5, n))
-			"crit": return "%d%% chance a second" % roundi([0.0, .05, .09, .14, .2][n] * 100)
+			"imp": return lps(G.ARMS[i].r * pow(G.imp_step(i), n))
 			"wide": return "+%d%% tank size" % (12 * n)
 			"filt": return "+%d%% Robo-Dollars" % (10 * n)
 	if k == "valve": return "%.2f s to empty" % (.6 * (1 - .3 * n))
-	return G.vol(G.TANKS[i].cap * (1 + .25 * (n if k == "liner" else p.liner)) * (1 + .25 * (n if k == "comp" else p.comp)))
+	return G.vol(G.TANKS[i].cap * pow(G.tank_step(i), (n if k == "liner" else p.liner) + (n if k == "comp" else p.comp)))
 
 func line_cards(list: Array, cur: int, mx: int, line: String, desc: Callable, eff: Callable) -> Array:
 	var out: Array = []
@@ -1031,7 +1137,9 @@ func render_menu() -> void:
 		b.focus_mode = Control.FOCUS_NONE
 		b.custom_minimum_size.y = 44
 		var on: bool = S.tab == t[0]
-		var st := sbox(Color(42 / 255.0, 163 / 255.0, 230 / 255.0, .1) if on else Color(0, 0, 0, 0), 10, Color(), 0, Vector4(14, 10, 14, 10))
+		b.icon = tab_icon(t[0], Color.WHITE if on else C_MUT)
+		b.add_theme_constant_override("h_separation", 6)
+		var st := sbox(Color(42 / 255.0, 163 / 255.0, 230 / 255.0, .1) if on else Color(0, 0, 0, 0), 10, Color(), 0, Vector4(9, 10, 10, 10))
 		st.corner_radius_bottom_left = 0; st.corner_radius_bottom_right = 0
 		st.border_width_bottom = 3
 		st.border_color = C_SEA if on else Color(0, 0, 0, 0)
@@ -1053,17 +1161,16 @@ func render_menu() -> void:
 		_pause_body(body)
 		update_menu()
 		return
-	if S.tab not in ["map", "look", "settings"]: _recommended(body)
+	S.tab = TAB_MOVED.get(S.tab, S.tab)
 	match S.tab:
 		"tools": body.add_child(_tab_tools())
 		"upgrades": body.add_child(_tab_upgrades())
 		"robot": body.add_child(_tab_robot())
 		"machines": opts_narrow = false; _tab_machines(body)
 		"depot": opts_narrow = false; _tab_depot(body)
-		"secrets": _tab_secrets(body)
+		"records": body.add_child(_tab_records())
 		"explore": _tab_explore(body)
 		"map": _tab_map(body)
-		"fun": body.add_child(_tab_fun())
 		"look": _tab_look(body)
 		"settings": _tab_settings(body)
 	update_menu()
@@ -1117,6 +1224,7 @@ func _rec_buy(b: Array, cost: float) -> void:
 		"tank": _buy_line("tank", int(b[1]), cost)
 		"imp": _buy_part("arm", int(b[1]), "imp", cost)
 		"auto": _buy_auto(int(b[1]), cost)
+		"mpart": _buy_mpart(int(b[1]), String(b[2]), cost)
 
 func _recommended(body: VBoxContainer) -> void:
 	var items := _rec_items()
@@ -1157,20 +1265,16 @@ func _recommended(body: VBoxContainer) -> void:
 
 func _tab_tools() -> Control:
 	var S: Dictionary = G.S
-	var cat: String = S.toolCat if S.toolCat in ["arm", "tank", "fly"] else "arm"
+	var cat: String = S.toolCat if S.toolCat in ["arm", "tank"] else "arm"
 	var nA = G.ARMS[S.armMax + 1] if S.armMax + 1 < G.ARMS.size() else null
 	var nT = G.TANKS[S.tankMax + 1] if S.tankMax + 1 < G.TANKS.size() else null
 	var cats := [{"k": "arm", "label": "Pump Arms", "sub": "Using: " + String(G.ARMS[S.arm].n), "min": nA.c if nA else INF},
-		{"k": "tank", "label": "Back Tanks", "sub": "Using: " + String(G.TANKS[S.tank].n), "min": nT.c if nT else INF},
-		{"k": "fly", "label": "Heli-brella", "sub": "Owned" if S.jet else "Fly with an umbrella", "min": INF if S.jet else G.JETPACK_COST}]
+		{"k": "tank", "label": "Back Tanks", "sub": "Using: " + String(G.TANKS[S.tank].n), "min": nT.c if nT else INF}]
 	var body: Array = []
 	if cat == "arm":
-		body = [h3("Pump arms"), intro_p("Your right arm is a pump. A hose carries what it pulls in up to the tank on your back. Better pumps fill your tank faster."), grid(line_cards(G.ARMS, S.arm, S.armMax, "arm", func(c): return "Pulls in %s." % lps(c.r), func(i): return "With its parts: " + lps(G.rate_of(i))))]
-	elif cat == "tank":
-		body = [h3("Back tanks"), intro_p("The tank on your back. Bigger tanks carry more water per trip."), grid(line_cards(G.TANKS, S.tank, S.tankMax, "tank", func(c): return "Holds %s." % G.vol(c.cap), func(i): return "With its parts: " + G.vol(G.cap_of(i))))]
+		body = [h3("Pump arms"), intro_p("Your right arm is a pump. A hose carries what it pulls in up to the tank on your back. Upgrade a pump in Upgrades: each new pump beats the last one once that one is about 80% upgraded."), grid(line_cards(G.ARMS, S.arm, S.armMax, "arm", func(c): return "Pulls in %s." % lps(c.r), func(i): return "With its parts: " + lps(G.rate_of(i))))]
 	else:
-		var b = "Owned" if S.jet else buy_btn(G.JETPACK_COST, func(): _buy_jet())
-		body = [h3("Heli-brella"), intro_p("An umbrella with a motor in it. Jump, then press Space again and hold it: you hold it up and it spins like a helicopter. It runs on a battery that recharges on the ground or while you climb."), grid([card("Heli-brella", "Hold V in the air to fly. Upgrade its rotor, steering, battery and charger in Tools Upgrades.", {"eff": "%.1f s of flight" % G.j_fuel_max() if S.jet else "", "btn": b, "cls": "hi" if S.jet else ""})])]
+		body = [h3("Back tanks"), intro_p("The tank on your back. Bigger tanks carry more water per trip. Stretch them in Upgrades."), grid(line_cards(G.TANKS, S.tank, S.tankMax, "tank", func(c): return "Holds %s." % G.vol(c.cap), func(i): return "With its parts: " + G.vol(G.cap_of(i))))]
 	return side_layout(cats, cat, func(k): S.toolCat = k; render_menu(), body)
 
 func _tab_upgrades() -> Control:
@@ -1178,20 +1282,17 @@ func _tab_upgrades() -> Control:
 	var sp := String(S.subTab).split(":")
 	var line := sp[0]
 	var ix := int(sp[1]) if sp.size() > 1 else 0
-	if line == "jet" and not S.jet: line = "arm"
-	if not line in ["arm", "tank", "jet", "range"]: line = "arm"
+	if not line in ["arm", "tank", "range"]: line = "arm"
 	ix = clampi(ix, 0, S.armMax if line == "arm" else (S.tankMax if line == "tank" else 0))
 	var cats: Array = [{"head": "Pump arms"}]
 	for i in S.armMax + 1: cats.append({"k": "arm:" + str(i), "label": String(G.ARMS[i].n) + (" •" if i == S.arm else ""), "sub": lps(G.rate_of(i)), "min": part_min("arm", i)})
 	cats.append({"head": "Back tanks"})
 	for i in S.tankMax + 1: cats.append({"k": "tank:" + str(i), "label": String(G.TANKS[i].n) + (" •" if i == S.tank else ""), "sub": G.vol(G.cap_of(i)), "min": part_min("tank", i)})
 	cats.append({"head": "Other"})
-	if S.jet: cats.append({"k": "jet", "label": "Heli-brella", "sub": "%.1f s of flight" % G.j_fuel_max(), "min": min_cost(G.JET_UP)})
 	cats.append({"k": "range", "label": "Range", "sub": "Pump and pour from farther away", "min": min_cost(G.RANGE_UP)})
 	var cur := line + ":" + str(ix) if line in ["arm", "tank"] else line
 	var body: Array = []
-	if line == "jet": body = [h3("Heli-brella"), intro_p("Bigger rotor = faster climb. Tilt gears = faster sideways. Battery = longer flights."), grid(upg_cards(G.JET_UP))]
-	elif line == "range": body = [h3("Range"), intro_p("Reach water from farther away, and pour into the depot without walking right up to it."), grid(upg_cards(G.RANGE_UP))]
+	if line == "range": body = [h3("Range"), intro_p("Reach water from farther away, and pour into the depot without walking right up to it."), grid(upg_cards(G.RANGE_UP))]
 	else:
 		var defs: Array = G.ARM_PARTS if line == "arm" else G.TANK_PARTS
 		var p := G.parts_of(line, ix)
@@ -1215,76 +1316,98 @@ func _tab_robot() -> Control:
 	for i in ROBOT_CATS.size():
 		if ROBOT_CATS[i][0] == S.robCat: ci = i
 	var rc: Array = ROBOT_CATS[ci]
-	var list: Array = G.ROBOT_UP.filter(func(u): return u.k in rc[2])
-	var cats: Array = []
+	var cats: Array = [{"head": "Your robot"}]
 	for c in ROBOT_CATS:
-		var L: Array = G.ROBOT_UP.filter(func(u): return u.k in c[2])
-		cats.append({"k": c[0], "label": c[1], "sub": " · ".join(L.map(func(u): return u.n)), "min": min_cost(L)})
-	var intro: String = {"move": "Shift sprints. C crouches.", "tricks": "Jump, then press E in the air to dive. Land it to belly-slide downhill. Or cannonball into the sea from up high.", "water": "Space swims up, C swims down.", "climb": "Walk into a cliff to climb it. Space wall-jumps.", "loot": "Treasure on dry land comes to you."}[rc[0]]
-	return side_layout(cats, rc[0], func(k): S.robCat = k; render_menu(), [h3(rc[1]), intro_p(intro), grid(upg_cards(list))])
+		if c[0] == "heli": cats.append({"head": "Gear"})
+		if c[0] == "luck": cats.append({"head": "Fun"})
+		var L: Array = _robot_list(c[0])
+		var mc := min_cost(L)
+		if c[0] == "heli" and not S.jet: mc = G.JETPACK_COST
+		var sub: String = " · ".join(L.map(func(u): return u.n))
+		if c[0] == "heli": sub = "Owned · fly with an umbrella" if S.jet else "Fly with an umbrella"
+		cats.append({"k": c[0], "label": c[1], "sub": sub, "min": mc})
+	var body: Array = []
+	match String(rc[0]):
+		"heli":
+			var b = "Owned" if S.jet else buy_btn(G.JETPACK_COST, func(): _buy_jet())
+			body = [h3("Heli-brella"), intro_p("An umbrella with a motor in it. Jump, then press Space again and hold it: you hold it up and it spins like a helicopter. It runs on a battery that recharges on the ground or while you climb. Bigger rotor = faster climb, tilt gears = faster sideways, battery = longer flights."),
+				grid([card("Heli-brella", "Jump, then press and hold Space.", {"eff": "%.1f s of flight" % G.j_fuel_max() if S.jet else "", "btn": b, "cls": "hi" if S.jet else ""})] + (upg_cards(G.JET_UP) if S.jet else []))]
+		"luck", "duck": body = _fun_body(String(rc[0]))
+		_:
+			var intro: String = {"move": "Shift sprints. C crouches.", "tricks": "Jump, then press E in the air to dive. Land it to belly-slide downhill. Or cannonball into the sea from up high.", "water": "Space swims up, C swims down.", "climb": "Walk into a cliff to climb it. Space wall-jumps. With Wall Run, hold Shift into a cliff to sprint up it.", "pump": "Works with every pump you own."}[rc[0]]
+			body = [h3(rc[1]), intro_p(intro), grid(upg_cards(_robot_list(String(rc[0]))))]
+	return side_layout(cats, rc[0], func(k): S.robCat = k; render_menu(), body)
+
+func _robot_list(cat: String) -> Array:
+	for c in ROBOT_CATS:
+		if c[0] != cat: continue
+		if cat == "heli": return G.JET_UP if G.S.jet else []
+		if cat == "luck": return G.FUN_UP.filter(func(u): return u.k in ["luck", "bubbleVal", "rainbow", "compound"])
+		if cat == "duck": return G.FUN_UP.filter(func(u): return u.k in ["petCrab", "petSlug", "duckPaddle", "duckNose"] and (not u.has("need") or G.has_pet()))
+		return G.ROBOT_UP.filter(func(u): return u.k in c[2])
+	return []
 
 func _tab_machines(body: VBoxContainer) -> void:
 	var S: Dictionary = G.S
-	body.add_child(intro_p("Machines pump from the open ocean straight to the depot, around the clock (and while you're away, up to an hour's worth). They can't reach lakes that get cut off as the ocean drops: those are yours to clear, by hand or with field pumps. Each machine gets a bonus at 10, 25, 50, 100 and 200 owned."))
-	var cards: Array = []
-	for k in _vis_auto():
+	var n_vis := _vis_auto()
+	var sel: int = clampi(int(S.get("machCat", 0)), 0, n_vis - 1)
+	var cats: Array = []
+	for k in n_vis:
 		var a: Dictionary = G.AUTO[k]
-		var n: int = S.own[k]
-		if not Chapters.tier_open(k):
-			var ci := Chapters.tier_chapter(k)
-			cards.append(card(String(a.n), a.d, {"eff": "%s/s each" % G.vol(a.r), "btn": "Locked · commissioned when you finish Chapter %d: %s" % [ci + 1, Chapters.LIST[ci].n], "cls": "locked"}))
-			continue
-		var nb = null
-		for b in G.BONUS:
-			if n < b:
-				nb = b
-				break
-		var cost := auto_cost(k)
+		var open := Chapters.tier_open(k)
+		var mc := INF
+		if open:
+			mc = G.auto_cost(k)
+			if S.own[k] > 0:
+				for d in G.MACH_PARTS: mc = minf(mc, G.mpart_cost(k, d[0], G.mparts(k)[d[0]]))
+		var sub := ("%d/%d · %s" % [S.own[k], G.auto_cap(k), lps(G.auto_out(k))]) if S.own[k] > 0 else ("Locked · Chapter %d" % (Chapters.tier_chapter(k) + 1) if not open else "Not built yet")
+		cats.append({"k": str(k), "label": String(a.n), "sub": sub, "min": mc})
+	var k := sel
+	var a: Dictionary = G.AUTO[k]
+	var n: int = S.own[k]
+	var cards: Array = []
+	if not Chapters.tier_open(k):
+		var ci := Chapters.tier_chapter(k)
+		cards.append(card(String(a.n), a.d, {"eff": "%s/s each" % G.vol(a.r), "btn": "Locked · commissioned when you finish Chapter %d: %s" % [ci + 1, Chapters.LIST[ci].n], "cls": "locked"}))
+	else:
+		var cap := G.auto_cap(k)
+		var cost := G.auto_cost(k)
 		var kk := k
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
-		var b1 := buy_btn(cost, func(): _buy_auto(kk, cost))
-		b1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(b1)
-		# buy several at once: ten, or up to the next milestone
-		var bulk_n := 10 if nb == null else maxi(2, int(nb) - n)
-		var bulk_c := 0.0
-		for i in bulk_n: bulk_c += G.AUTO[k].c * pow(G.AUTO_GROWTH, n + i)
-		var bn := bulk_n
-		var b2 := btn("×%d · %s%s" % [bulk_n, G.RD, G.money(bulk_c)], "ghost", func(): _buy_auto_n(kk, bn))
-		b2.set_meta("cost", bulk_c)
-		buy_buttons.append(b2)
-		row.add_child(b2)
-		var nxt_x: float = G.MILESTONE_X[G.BONUS.find(nb)] if nb != null else 1.0
-		cards.append(card(String(a.n) + (" ×%d" % n if n else ""), a.d, {"eff": "%s/s each%s%s" % [G.vol(a.r), " · ×%s bonus" % str(snappedf(G.mult(n), .01)) if G.mult(n) > 1 else "", " · ×%s more at %d" % [str(nxt_x), nb] if nb != null else ""], "btn": row}))
-	if _vis_auto() < G.AUTO.size(): cards.append(card("???", "Buy the machine before it to reveal this one.", {"cls": "locked"}))
-	body.add_child(grid(cards))
+		var full := n >= cap
+		cards.append(card(String(a.n) + (" · %d of %d" % [n, cap] if cap > 1 else (" · built" if n else "")), a.d, {"eff": "%s/s %s" % [G.vol(a.r * G.mult_of(k)), "each" if cap > 1 else ""], "lv": n if cap > 1 else -1, "max": cap, "btn": ("All %d hired" % cap if cap > 1 else "Built") if full else buy_btn(cost, func(): _buy_auto(kk, cost)), "cls": "done" if full else ""}))
+		if n > 0:
+			var p := G.mparts(k)
+			for d in G.MACH_PARTS:
+				var q: String = d[0]
+				var lv: int = p[q]
+				var done: bool = lv >= int(d[3])
+				var c := G.mpart_cost(k, q, lv)
+				var x: float = float(d[4])
+				cards.append(card(String(d[1]), "%s ×%s output per level." % [d[2], str(x)], {"lv": lv, "max": d[3], "eff": ("×%s" % str(snappedf(pow(x, lv), .01))) if done else "×%s » ×%s" % [str(snappedf(pow(x, lv), .01)), str(snappedf(pow(x, lv + 1), .01))], "btn": "Maxed" if done else buy_btn(c, func(): _buy_mpart(kk, q, c)), "cls": "done" if done else ""}))
+	var intro := "Machines pump from the open ocean straight to the depot, around the clock (and while you're away, up to an hour's worth). They can't reach lakes cut off from the ocean: those are yours to clear. You can only build so many of each, so upgrade them. All machines together: %s." % lps(G.auto_rate())
+	if n_vis < G.AUTO.size(): cats.append({"k": "-1", "label": "???", "sub": "Build the one above to reveal", "min": INF})
+	body.add_child(side_layout(cats, str(k), func(kk): if int(kk) >= 0: S.machCat = int(kk); render_menu(), [h3(String(a.n)), intro_p(intro), grid(cards)]))
+
+func _buy_mpart(k: int, q: String, cost: float) -> void:
+	if not _pay(cost): return
+	G.mparts(k)[q] += 1
+	_done_buy()
 
 func _tab_depot(body: VBoxContainer) -> void:
 	var S: Dictionary = G.S
 	body.add_child(intro_p("The depot grows on its own every time it fills. These help you feed it."))
 	var cards := upg_cards(G.DEPOT_UP)
 	var fc := G.fp_cost(S.fp)
-	cards.append(card("Field Pump" + (" ×%d" % S.fp if S.fp else ""), "Machines can't reach lakes that get cut off from the ocean. Press F at a trapped lake to drop one; it empties the lake in a minute or two and comes back to you (F beside it picks it up early)." + (" Networked: when its lake runs dry, it walks on to the next lake in the same region." if S.get("pumpNet", false) else ""), {"lv": S.fp, "max": G.FP_MAX, "btn": "Maxed" if S.fp >= G.FP_MAX else buy_btn(fc, func(): _buy_fp(fc))}))
+	if S.fp > 0 or G.has_trapped_lake(): cards.append(card("Field Pump" + (" ×%d" % S.fp if S.fp else ""), "Machines can't reach lakes that get cut off from the ocean. Press F at a trapped lake to drop one; it empties the lake in a minute or two and comes back to you (F beside it picks it up early)." + (" Networked: when its lake runs dry, it walks on to the next lake in the same region." if S.get("pumpNet", false) else ""), {"lv": S.fp, "max": G.FP_MAX, "btn": "Maxed" if S.fp >= G.FP_MAX else buy_btn(fc, func(): _buy_fp(fc))}))
 	# the Speed Boat (free) and its upgrades
 	cards.append(card("Speed Boat", "Moored by the depot from the start. E beside it to drive, B to call it over to you. It rides the real waves: get air off the swells." + (" Tanks: %s / %s. F while driving turns the intake on; sail within 60 m of the depot to unload." % [G.vol(S.boatWater), G.vol(G.boat_cap())] if S.boatTank > 0 else ""), {}))
 	cards.append_array(upg_cards(G.BOAT_UP))
 	body.add_child(grid(cards))
-	body.add_child(h3("Depot ladder"))
-	var lad: Array = []
-	var si := G.stage_idx()
-	for i in G.STAGES.size(): lad.append(card(G.STAGES[i][1], "Holds %s in total" % G.vol(G.STAGES[i][0]), {"cls": "done" if i < si else ("hi" if i == si else "locked")}))
-	body.add_child(grid(lad))
 
-func _tab_fun() -> Control:
+func _fun_body(cat: String) -> Array:
 	var S: Dictionary = G.S
-	var cat: String = S.get("funCat", "luck")
-	var groups := {"luck": ["Lucky Bubbles", ["luck", "bubbleVal", "rainbow", "compound"], "Every minute or so a coloured bubble drifts up to the sea surface near you and waits there for up to 90 seconds. Pop it for a boost: Double Cash, Double Pump, Turbo Legs, Moon Jump, Big Gulp (double tank) or Treasure Magnet. Rainbow bubbles give them all at once."],
+	var groups := {"luck": ["Lucky Bubbles", ["luck", "bubbleVal", "rainbow", "compound"], "Every minute or so a coloured bubble drifts up to the sea surface near you and waits there for up to 90 seconds. Pop it for a boost: Double Cash, Double Pump, Turbo Legs, Moon Jump or Big Gulp (double tank). Rainbow bubbles give them all at once."],
 		"duck": ["Pets", ["petCrab", "petSlug", "duckPaddle", "duckNose"], "A pet follows you everywhere, helps you pump in the water, cheers when you pour and can learn to fetch treasure. Bounce up and down to make it dance. Stand still next to it for a moment."]}
-	var cats: Array = []
-	for k in ["luck", "duck"]:
-		var L: Array = G.FUN_UP.filter(func(u): return u.k in groups[k][1])
-		cats.append({"k": k, "label": groups[k][0], "sub": " · ".join(L.map(func(u): return u.n)), "min": min_cost(L.filter(func(u): return not u.has("need") or G.has_pet()))})
 	var list: Array = G.FUN_UP.filter(func(u): return u.k in groups[cat][1])
 	var cards := upg_cards(list.filter(func(u): return not u.has("need") or G.has_pet()))
 	for u in list:
@@ -1297,7 +1420,7 @@ func _tab_fun() -> Control:
 			var b := btn("Leave %s at home" % pk[2] if with else "Bring %s along" % pk[2], "ghost", func(): S.pet = "" if S.pet == k else k; G.main.save(); render_menu())
 			b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 			cards.append(b)
-	return side_layout(cats, cat, func(k): S.funCat = k; render_menu(), [h3(groups[cat][0]), intro_p(groups[cat][2]), grid(cards)])
+	return [h3(groups[cat][0]), intro_p(groups[cat][2]), grid(cards)]
 
 func _wear_list(title: String, items: Array, owned: Array, cur: String, on_pick: Callable) -> Array:
 	var out: Array = [h3(title)]
@@ -1320,6 +1443,61 @@ func _wear_list(title: String, items: Array, owned: Array, cur: String, on_pick:
 		fl.add_child(b)
 	out.append(fl)
 	return out
+
+## Records: stats, the depot ladder, relics, treasure and secrets
+func _tab_records() -> Control:
+	var S: Dictionary = G.S
+	var cat: String = S.get("recCat", "stats")
+	var secrets: Array = G.depot.secrets
+	var cats := [{"k": "stats", "label": "Stats", "sub": "Money, water, time"},
+		{"k": "ladder", "label": "Depot Ladder", "sub": G.STAGES[G.stage_idx()][1]},
+		{"k": "relics", "label": "Relics", "sub": "%d of %d" % [S.relics.size(), G.RELICS.size()]},
+		{"k": "treasure", "label": "Sunken Treasure", "sub": "%d chests · %d pearls" % [S.chests.size(), S.pearls.size()]},
+		{"k": "secrets", "label": "Secrets", "sub": "%d of %d found" % [S.found.size(), secrets.size()]}]
+	var body: Array = []
+	match cat:
+		"stats":
+			var b: Dictionary = S.get("books", {})
+			var earned: Dictionary = b.get("earned", {})
+			var liters: Dictionary = b.get("liters", {})
+			var tot := 0.0
+			for v in earned.values(): tot += float(v)
+			var rows := [["Robo-Dollars earned", G.RD + G.money(tot)], ["  by hand (water you poured)", G.RD + G.money(float(earned.get("water", 0)))], ["  from machines", G.RD + G.money(float(earned.get("machines", 0)))],
+				["  from chests, orders, tasks and events", G.RD + G.money(tot - float(earned.get("water", 0)) - float(earned.get("machines", 0)))],
+				["Water drained", G.vol(S.R)], ["  carried by hand", G.vol(float(liters.get("hand", 0)))], ["  pumped by machines", G.vol(float(liters.get("machine", 0)))],
+				["Machines right now", lps(G.auto_rate())], ["Sea level", "−%s m" % G.fmt_int(Chapters.sea_depth())], ["Deepest you've been", "−%s m" % G.fmt_int(float(S.maxDepth))],
+				["Gems found", str(int(b.get("gems", {}).values().reduce(func(a, v): return a + float(v), 0.0)))], ["Chests opened", str(S.chests.size())], ["Relics", "%d of %d" % [S.relics.size(), G.RELICS.size()]],
+				["Lake regions cleared", str(int(S.get("regionsCleared", 0)))], ["Zip line rides", str(int(S.get("zipRides", 0)))], ["Time played", _hms(float(S.played))]]
+			var g := GridContainer.new()
+			g.columns = 2
+			g.add_theme_constant_override("h_separation", 30)
+			g.add_theme_constant_override("v_separation", 6)
+			for r in rows:
+				var sub: bool = String(r[0]).begins_with("  ")
+				g.add_child(lbl(String(r[0]).strip_edges(), 13 if sub else 15, C_MUT if sub else C_INK, F.inter600))
+				g.add_child(lbl(String(r[1]), 13 if sub else 15, Color("7fd8ff") if sub else C_SAND, F.inter700))
+			body = [h3("Stats"), g]
+		"ladder":
+			var lad: Array = []
+			var si := G.stage_idx()
+			for i in G.STAGES.size(): lad.append(card(G.STAGES[i][1], "Holds %s in total" % G.vol(G.STAGES[i][0]), {"cls": "done" if i < si else ("hi" if i == si else "locked")}))
+			body = [h3("Depot ladder"), intro_p("The depot grows on its own every time it fills."), grid(lad)]
+		"relics":
+			var items: Array = []
+			for i in G.RELICS.size():
+				var got: bool = S.relics.has(i) or S.relics.has(float(i))
+				items.append([String(G.RELICS[i].n) + " · " + String(G.RELICS[i].d) if got else "??? · " + _relic_hint(i), "lm" if got else "q"])
+			body = [h3("Relics · %d/%d" % [S.relics.size(), G.RELICS.size()]), intro_p("Ancient things glowing on the sea floor, each with a small permanent boost. The deeper you go, the more there are."), _found_list(items)]
+		"treasure":
+			var total: int = G.sea_extras.chests.size() if G.sea_extras else 0
+			body = [h3("Sunken treasure"), intro_p("%d of %d treasure chests opened, %d pearls collected. Shipwrecks always have a big one nearby. The Treasure Sonar (Explorer) finds the rest." % [S.chests.size(), total, S.pearls.size()])]
+		_:
+			var v := VBoxContainer.new()
+			_tab_secrets(v)
+			body = [h3("Secrets"), v]
+	return side_layout(cats, cat, func(k): S.recCat = k; render_menu(), body)
+
+static func _hms(t: float) -> String: return "%d h %02d min" % [int(t / 3600), int(fmod(t, 3600) / 60)]
 
 func _tab_secrets(body: VBoxContainer) -> void:
 	var S: Dictionary = G.S
@@ -1364,15 +1542,7 @@ func _tab_explore(body: VBoxContainer) -> void:
 			buy_buttons.append(b)
 		cards.append(card(u.n, u.d, {"lv": lv, "max": u.max, "eff": u.eff.call(lv) if done else "%s » %s" % [u.eff.call(lv), u.eff.call(lv + 1)], "btn": b, "cls": "done" if done else ""}))
 	body.add_child(grid(cards))
-	body.add_child(h3("Relics · %d/%d" % [S.relics.size(), G.RELICS.size()]))
-	body.add_child(intro_p("Ancient things glowing on the sea floor, each with a small permanent boost. The deeper you go, the more there are."))
-	var items: Array = []
-	for i in G.RELICS.size():
-		var got: bool = S.relics.has(i) or S.relics.has(float(i))
-		items.append([String(G.RELICS[i].n) + " · " + String(G.RELICS[i].d) if got else "??? · " + _relic_hint(i), "lm" if got else "q"])
-	body.add_child(_found_list(items))
-	body.add_child(h3("Sunken treasure"))
-	body.add_child(intro_p("%d of %d treasure chests opened, %d pearls collected. Shipwrecks always have a big one nearby." % [opened, total, S.pearls.size()]))
+	body.add_child(intro_p("Relics, sunken treasure and secrets you've found are in Records."))
 
 ## a rough lead on where an unfound relic is: its depth band and which way from the shack
 func _relic_hint(i: int) -> String:
@@ -1712,7 +1882,7 @@ func _buy_auto(k: int, cost: float) -> void:
 	G.depot.update_machines()
 	_done_buy()
 
-func _buy_auto_n(k: int, n: int) -> void:
+func _buy_auto_n_unused(k: int, n: int) -> void:
 	if not Chapters.tier_open(k): return
 	var total := 0.0
 	for i in n: total += G.AUTO[k].c * pow(G.AUTO_GROWTH, G.S.own[k] + i)
@@ -1869,13 +2039,62 @@ class SideButton extends Button:
 		add_child(dot)
 	func set_can(c: bool) -> void: dot.visible = c
 
+## the checklist's checkbox (or a diamond for an optional lead)
+class TaskMark extends Control:
+	var kind := "open"
+	func _draw() -> void:
+		var c := Vector2(8, 9)
+		if kind == "lead":
+			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -4), c + Vector2(4, 0), c + Vector2(0, 4), c + Vector2(-4, 0)]), Color("7fd8ff"))
+			return
+		var r := Rect2(1, 2, 14, 14)
+		if kind == "done":
+			draw_rect(r, Color("3fbf7f"))
+			draw_polyline(PackedVector2Array([Vector2(4, 9), Vector2(7, 12.5), Vector2(12.5, 5.5)]), Color.WHITE, 2.2, true)
+		else:
+			draw_rect(r, Color(1, 1, 1, .06))
+			draw_rect(r, Color("9fc0d8"), false, 1.6)
+
+## a clickable star: filled when it's the one with the waypoint
+class StarBtn extends Control:
+	signal clicked
+	var on := false
+	var hover := false
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		mouse_entered.connect(func(): hover = true; queue_redraw())
+		mouse_exited.connect(func(): hover = false; queue_redraw())
+	func _gui_input(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			clicked.emit()
+			accept_event()
+	func _draw() -> void:
+		var pts := PackedVector2Array()
+		for i in 10:
+			var a := -PI / 2 + i * PI / 5
+			var r := 9.0 if i % 2 == 0 else 3.8
+			pts.append(Vector2(10, 10.5) + Vector2(cos(a), sin(a)) * r)
+		if on: draw_colored_polygon(pts, Color("ffd23c"))
+		else:
+			pts.append(pts[0])
+			draw_polyline(pts, Color("ffd23c") if hover else Color("6f8aa3"), 1.5, true)
+
+## a crate under a striped parachute
 class CrateIcon extends Control:
 	func _draw() -> void:
-		draw_circle(Vector2(17, 17), 17, Color.WHITE)
-		draw_circle(Vector2(17, 17), 15, Color("e8a33c"))
-		draw_rect(Rect2(10, 11, 14, 13), Color("6e4a2c"))
-		draw_rect(Rect2(10, 15, 14, 2), Color("d8dde3"))
-		draw_rect(Rect2(10, 20, 14, 2), Color("d8dde3"))
+		var pts := PackedVector2Array()
+		for i in 17: pts.append(Vector2(17 + cos(PI + i / 16.0 * PI) * 15, 14 + sin(PI + i / 16.0 * PI) * 11))
+		draw_colored_polygon(pts, Color.WHITE)
+		for i in 4:
+			var seg := PackedVector2Array([Vector2(17, 14)])
+			for q in 5: seg.append(Vector2(17 + cos(PI + (i * 2 + q / 4.0) / 8.0 * PI) * 13, 14 + sin(PI + (i * 2 + q / 4.0) / 8.0 * PI) * 9.5))
+			draw_colored_polygon(seg, Color("e8463c"))
+		for xx in [4, 12, 22, 30]: draw_line(Vector2(xx, 14), Vector2(17 + (xx - 17) * .35, 25), Color.WHITE, 1.2, true)
+		draw_rect(Rect2(10, 24, 14, 13), Color.WHITE)
+		draw_rect(Rect2(11.5, 25.5, 11, 10), Color("b07a45"))
+		draw_rect(Rect2(11.5, 28.5, 11, 1.6), Color("e8e2d2"))
+		draw_rect(Rect2(11.5, 32.5, 11, 1.6), Color("e8e2d2"))
 
 class DepotIcon extends Control:
 	func _draw() -> void:

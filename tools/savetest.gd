@@ -17,6 +17,7 @@ func _ready() -> void:
 	_test("partly drained world reloads to the same water and ledger", _t_drained)
 	_test("old (version 1) save migrates to the water ledger", _t_migrate)
 	_test("beach-world (version 2) save moves to the island world", _t_island)
+	_test("machines over their new cap become upgrades (about the same output)", _t_machcap)
 	_test("offline machine time is capped at an hour and paid as machine water", _t_offline)
 	_test("the encounter clocks stop in the Workshop and in a beach chair", _t_pause)
 	_test("everything maxed out stays finite", _t_maxed)
@@ -69,7 +70,7 @@ func _same(a, b) -> bool:
 # ---------------------------------------------------------------- the tests (each returns "" or what went wrong)
 func _t_roundtrip() -> String:
 	var S: Dictionary = G.S
-	S.coins = 1234.5; S.gems = 7; S.order = 4; S.chDone = 2; S.chSeen = 2; S.pin = 1
+	S.coins = 1234.5; S.gems = 7; S.order = 4; S.chDone = 2; S.chSeen = 2; S.pin = "task:chests"
 	S.regions = {"g1_1": {"n": "Kelp Hollow", "x": 10.0, "z": 20.0, "d": 150.0, "v": 900.0, "sv": true, "done": false}}
 	S.pinBuy = {"n": "Heli-brella", "c": 40.0, "gems": false}
 	S.boat = 1; S.boatPos = [1.0, 2.0, .5]; S.evLast = {"rain": 12.0}; S.missed = ["prof"]
@@ -144,6 +145,24 @@ func _t_island() -> String:
 	if G.water_left() >= G.V0 * .999999: return "the new world's sea wasn't drained to match the ledger"
 	if G.ground_at(G.S.x, G.S.z) < 0.5: return "player put at (%f, %f), not on the island" % [G.S.x, G.S.z]
 	if int(G.S.boatHull) != 0 or not G.S.boatDriven: return "boat upgrades not set up from the old boat"
+	return ""
+
+func _t_machcap() -> String:
+	G.save_game(0, 0)
+	var o = JSON.parse_string(FileAccess.get_file_as_string(G.save_path))
+	o.S.erase("mUp"); o.S.erase("gulp")
+	var own: Array = o.S.own
+	own[0] = 120; own[1] = 30
+	o.S.armUp = [{"imp": 2, "crit": 3}]
+	var f := FileAccess.open(G.save_path, FileAccess.WRITE)
+	f.store_string(JSON.stringify(o))
+	f.close()
+	G.S = G.fresh()
+	if not G.load_game(): return "load failed"
+	if int(G.S.own[0]) != 16 or int(G.S.own[1]) != 1: return "not capped: %s" % str(G.S.own.slice(0, 2))
+	var old0: float = G.AUTO[0].r * 120 * 1.5 * 1.5 * 1.5 * 1.5 # (100+ interns had four 1.5× milestones)
+	if G.auto_out(0) < old0 * .99: return "interns pump %f, used to pump %f" % [G.auto_out(0), old0]
+	if int(G.S.gulp) != 3: return "Lucky Gulp level %d, expected 3 (from the pump part)" % int(G.S.gulp)
 	return ""
 
 func _t_offline() -> String:

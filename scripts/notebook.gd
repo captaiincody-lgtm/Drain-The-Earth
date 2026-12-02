@@ -4,24 +4,51 @@ class_name Notebook
 ## (things worth a detour nearby), and the next upgrade worth buying. N cycles which one is pinned:
 ## the pinned one gets a marker on screen that stays while you explore.
 
-## the three entries: [{t, sub, target (or null), kind}] (recommended first)
+## the checklist: [{key, t, sub, done, check, target (or null), kind}]. The chapter's tasks (or the
+## starter work orders) come first with checkboxes; then up to two optional leads nearby.
 static func entries(P) -> Array:
 	var out: Array = []
-	var o := Orders.active()
-	if not o.is_empty():
-		out.append({"t": String(o.t), "sub": "Starter order %d of %d · reward %s%s" % [Orders.idx() + 1, Orders.LIST.size(), G.RD, G.money(o.pay)], "target": Orders.marker(P), "kind": "order"})
-	else:
-		var t := Chapters.next_task()
-		if not t.is_empty():
+	if Orders.idx() < Orders.LIST.size():
+		var oi := Orders.idx()
+		for i in range(maxi(0, oi - 1), mini(Orders.LIST.size(), oi + 3)):
+			var o: Dictionary = Orders.LIST[i]
+			out.append({"key": "order:" + String(o.id), "t": String(o.t), "sub": ("reward %s%s" % [G.RD, G.money(o.pay)]) if i == oi else "", "done": i < oi, "check": true,
+				"target": Orders.marker(P) if i == oi else null, "kind": "order", "dim": i > oi})
+	elif Chapters.done() < Chapters.LIST.size():
+		var ch: Dictionary = Chapters.LIST[Chapters.done()]
+		if not Chapters.opened():
+			out.append({"key": "wait", "t": "Drain the sea to −%s m to open this chapter" % G.fmt_int(ch.sea), "sub": "Now −%s m" % G.fmt_int(Chapters.sea_depth()), "done": false, "check": true, "target": null, "kind": "wait", "bar": clampf(Chapters.sea_depth() / maxf(float(ch.sea), 1), 0, 1)})
+		for t in ch.tasks:
 			var p := Chapters.progress(t)
-			var sub := "%s / %s" % [_num(p[0]), _num(p[1])] if float(p[1]) > 1 else "Commissioning task"
-			out.append({"t": String(t.t), "sub": sub + " · reward %s%s + a gem" % [G.RD, G.money(task_reward())], "target": Chapters.target(t, P), "kind": String(t.k)})
-		else:
-			var w := Chapters.waiting_text()
-			if w != "": out.append({"t": w, "sub": "Meanwhile: clear trapped lakes, dive for treasure, explore", "target": null, "kind": "wait"})
-	var main_kind: String = out[0].kind if out.size() else ""
-	out.append_array(leads(P, main_kind))
+			var dn := Chapters.task_done(t)
+			var sub := ("%s / %s" % [_num(p[0]), _num(p[1])]) if float(p[1]) > 1 and not dn else ""
+			out.append({"key": "task:" + String(t.k), "t": String(t.t), "sub": sub, "done": dn, "check": true,
+				"target": Chapters.target(t, P) if Chapters.opened() and not dn else null, "kind": String(t.k), "dim": not Chapters.opened()})
+	var main_kind := ""
+	for e in out:
+		if not e.done and e.kind != "wait":
+			main_kind = e.kind
+			break
+	for l in leads(P, main_kind):
+		l["key"] = "lead:" + String(l.t).get_slice(" ", 0) + String(l.t).get_slice(" ", 1)
+		l["done"] = false
+		l["check"] = false
+		out.append(l)
 	return out
+
+## which entry gets the waypoint: the one you starred, or (by default) the first unfinished task
+static func pin_key(P, es: Array = []) -> String:
+	var pk = G.S.get("pin", "")
+	if es.is_empty(): es = entries(P)
+	if pk is String and pk == "none": return ""
+	if pk is String and pk != "":
+		for e in es:
+			if e.key == pk and not e.done: return pk
+	for e in es:
+		if e.check and not e.done and e.target != null: return e.key
+	for e in es:
+		if e.check and not e.done: return e.key
+	return ""
 
 static func _num(v) -> String: return G.fmt_int(roundi(float(v)))
 
@@ -70,10 +97,10 @@ static func pinned_target(P):
 	if absf(G.time - _pt_t) < .4: return _pt # (worked out a couple of times a second, not every frame)
 	_pt_t = G.time
 	_pt = null
-	var pin := int(G.S.get("pin", 0))
-	if pin < 0: return null
 	var e := entries(P)
-	if pin < e.size(): _pt = e[pin].target
+	var k := pin_key(P, e)
+	for x in e:
+		if x.key == k: _pt = x.target
 	return _pt
 
 ## the card: [chapter line, entries..., upgrade line]
@@ -91,5 +118,6 @@ static func card(P) -> Dictionary:
 	elif Orders.active().is_empty():
 		var s := Orders.suggestion()
 		if not s.is_empty():
-			up = "Next upgrade: %s · %s%s · %s" % [s.n, G.RD, G.money(s.c), s.line] + (" · ready now" if float(s.wait) <= 0 else "")
-	return {"head": head, "entries": entries(P), "up": up, "pin": int(G.S.get("pin", 0))}
+			up = "Next upgrade: %s · %s%s" % [s.n, G.RD, G.money(s.c)] + (" · ready now" if float(s.wait) <= 0 else "")
+	var es := entries(P)
+	return {"head": head, "entries": es, "up": up, "pin": pin_key(P, es)}

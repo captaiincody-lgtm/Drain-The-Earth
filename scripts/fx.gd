@@ -391,7 +391,7 @@ func _update_prints(dt: float) -> void:
 	fp_mm.buffer = buf
 
 static func on_boardwalk(x: float, z: float) -> bool:
-	return absf(x - 6) < 1.75 and z > G.EZ(38.4) and z < G.EZ(10.4)
+	return absf(x - 6) < 1.75 and z > G.EZ(38.4) and z < G.EZ(20.8)
 
 # ---------------------------------------------------------------- underwater
 func _update_underwater(dt: float, uw: bool, depth_below: float, cam: Vector3) -> void:

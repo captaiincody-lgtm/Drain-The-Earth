@@ -4,7 +4,7 @@ class_name Orders
 
 const LIST := [
 	{"id": "pour", "t": "Fill your bottle at the water's edge, then pour it into the depot", "pay": 3.0},
-	{"id": "imp", "t": "Fit an Impeller to your Cupped Hand (Tab → Tools)", "pay": 2.0},
+	{"id": "imp", "t": "Fit an Impeller to your Cupped Hand (Tab → Upgrades)", "pay": 2.0},
 	{"id": "canteen", "t": "Buy the Canteen: three times the water per trip", "pay": 3.0},
 	{"id": "intern", "t": "Hire an Intern Bot to pump while you're out (Tab → Machines)", "pay": 5.0},
 	{"id": "bulb", "t": "Buy the Squeeze Bulb", "pay": 8.0},
@@ -79,7 +79,7 @@ static func suggestion() -> Dictionary:
 	# the next impeller on this pump
 	var imp: int = G.parts_of("arm", S.arm).imp
 	if imp < 5:
-		var r3 := rate * 1.5
+		var r3 := rate * G.imp_step(S.arm)
 		opts.append({"n": "Impeller %d on the %s" % [imp + 1, G.ARMS[S.arm].n], "c": G.part_cost("arm", S.arm, "imp", imp), "buy": ["imp", S.arm], "who": "your water", "gain": hand_per_min(r3, cap) - hand_per_min(rate, cap),
 			"line": "Fills in %s → %s" % [_secs(cap / rate), _secs(cap / r3)]})
 	# the next tank
@@ -87,18 +87,32 @@ static func suggestion() -> Dictionary:
 		var c2: float = cap * G.TANKS[S.tankMax + 1].cap / maxf(G.TANKS[S.tank].cap, 1e-9)
 		opts.append({"n": G.TANKS[S.tankMax + 1].n, "c": float(G.TANKS[S.tankMax + 1].c), "buy": ["tank", S.tankMax + 1], "who": "your water", "gain": hand_per_min(rate, c2) - hand_per_min(rate, cap),
 			"line": "Carries %s → %s a trip" % [G.vol(cap), G.vol(c2)]})
-	# one more of the newest machine (or the first)
+	# the newest machine: another unit (up to its cap) or its cheapest upgrade
 	var k := 0
 	for i in G.AUTO.size():
 		if S.own[i] > 0: k = i
-	if k + 1 < G.AUTO.size() and S.own[k] >= 10: k += 1
-	var n: int = S.own[k]
-	var add: float = G.AUTO[k].r * ((n + 1) * G.mult(n + 1) - n * G.mult(n))
+	if k + 1 < G.AUTO.size() and S.own[k] >= G.auto_cap(k) and Chapters.tier_open(k + 1): k += 1
 	if not Chapters.tier_open(k): k -= 1
-	n = S.own[k]
-	add = G.AUTO[k].r * ((n + 1) * G.mult(n + 1) - n * G.mult(n))
-	opts.append({"n": G.AUTO[k].n + (" #%d" % (n + 1) if n else ""), "c": G.auto_cost(k), "buy": ["auto", k], "who": "machines", "gain": add * G.machine_mult() * 60,
-		"line": "Machines %s → %s" % [lps(G.auto_rate()), lps(G.auto_rate() + add)]})
+	# the next machine, once it's commissioned
+	var nk := k + 1
+	if nk < G.AUTO.size() and S.own[nk] == 0 and Chapters.tier_open(nk) and S.own[k] > 0:
+		var u2: float = G.AUTO[nk].r
+		opts.append({"n": G.AUTO[nk].n, "c": G.auto_cost(nk), "buy": ["auto", nk], "who": "machines", "gain": u2 * G.machine_mult() * 60,
+			"line": "Machines %s → %s" % [lps(G.auto_rate()), lps(G.auto_rate() + u2)]})
+	if k >= 0:
+		var unit: float = G.AUTO[k].r * G.mult_of(k)
+		if S.own[k] < G.auto_cap(k):
+			var n: int = S.own[k]
+			opts.append({"n": G.AUTO[k].n + (" #%d" % (n + 1) if n else ""), "c": G.auto_cost(k), "buy": ["auto", k], "who": "machines", "gain": unit * G.machine_mult() * 60,
+				"line": "Machines %s → %s" % [lps(G.auto_rate()), lps(G.auto_rate() + unit)]})
+		for d in G.MACH_PARTS:
+			var q: String = d[0]
+			var lv: int = G.mparts(k)[q]
+			var c := G.mpart_cost(k, q, lv)
+			if c == INF or S.own[k] <= 0: continue
+			var add: float = G.auto_out(k) * (float(d[4]) - 1)
+			opts.append({"n": "%s %d on the %s" % [d[1], lv + 1, G.AUTO[k].n], "c": c, "buy": ["mpart", k, q], "who": "machines", "gain": add * G.machine_mult() * 60,
+				"line": "Machines %s → %s" % [lps(G.auto_rate()), lps(G.auto_rate() + add)]})
 	# best value: the most extra money per minute for each coin spent
 	var best: Dictionary = {}
 	var bv := -1.0

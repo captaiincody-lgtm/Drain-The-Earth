@@ -534,7 +534,7 @@ func animate(dt: float, P: Player) -> void:
 	var vSwim: bool = swimming and not G.menu_open and (G.key(KEY_SPACE) or G.key(KEY_C) or G.key(KEY_CTRL)) and absf(P.vy) > maxf(1, hs * .7)
 	AN.brOpen = G.damp(AN.brOpen, 1.0 if P.jetting or (AN.brOpen > .5 and not P.onG and not P.swim and not P.climb and P.vy > -12) else 0.0, 9.0 if P.jetting else 5.0, dt)
 	var flying: bool = AN.brOpen > .3
-	var leanT := .1 if P.climb else (-.22 if steepV else (.12 if flying else ((.95 if P.vy < 0 else -.12) if vSwim else .62 * minf(norm, 1.15)) if swimming else minf(norm, 1.3) * .16 + maxf(0, norm - 1.05) * .35 + (0.0 if P.onG else -.1)))
+	var leanT := (-1.05 if P.wall_run else .1) if P.climb else (-.22 if steepV else (.12 if flying else ((.95 if P.vy < 0 else -.12) if vSwim else .62 * minf(norm, 1.15)) if swimming else minf(norm, 1.3) * .16 + maxf(0, norm - 1.05) * .35 + (0.0 if P.onG else -.1)))
 	AN.lean = G.damp(AN.lean, leanT, 6, dt)
 	AN.pitch = G.damp(AN.pitch, 1.38 if P.dive or P.slide else 0.0, 14.0 if P.dive or P.slide else 9.0, dt)
 	if AN.flip > 0: AN.flip = maxf(0, AN.flip - dt / .42)
@@ -545,8 +545,15 @@ func animate(dt: float, P: Player) -> void:
 	rig.scale = Vector3(1 - s * .45, 1 + s, 1 - s * .45)
 	AN.crouch = G.damp(AN.crouch, .17 if P.crouch else (.1 if P.scoop else (.03 if P.dump > 0 else 0.0)), 14.0 if P.crouch else 10.0, dt)
 	part("torso").position.y = .42 - AN.crouch
+	# DJ Woofer's party: everybody dances (walking or standing still), in time with the song
+	var dancing: bool = G.events != null and G.events.partying() and P.onG and not P.swim and not P.climb and not P.slide and not P.dive and not P.scoop and P.dump <= 0 and AN.sitk < .01
+	var beat := G.time * TAU * 124.0 / 60.0 / 2
 	rig.position.y = ((absf(sin(P.walk)) * .07 * minf(norm, 1) * (.4 if P.crouch else 1.0)) if P.onG and moving and not P.swim and not P.slide else 0.0) + (sin(t_ * 3) * .05 if swimming else 0.0) + (sin(t_ * 2.2) * .012 if not moving and P.onG and not P.slide and not steepV else 0.0) + AN.pitch * .28 + (absf(sin(P.climbPh)) * .05 if P.climb else 0.0)
 	rig.rotation = Vector3(AN.lean + (.35 if P.scoop else 0.0) + AN.pitch + ((1 - AN.flip) * PI * 2 if AN.flip > 0 else 0.0), 0, AN.roll + (sin(t_ * 3) * .08 if swimming else 0.0))
+	if dancing: # bounce on the beat and sway the hips
+		rig.position.y += absf(sin(beat)) * .12
+		rig.rotation.z += sin(beat) * .16
+		rig.rotation.y = sin(beat * .5) * .3
 	# ---- idle moments: sit and watch the sunset, stretch, wave at a passing fish
 	var calm: bool = P.onG and not P.swim and not moving and not P.scoop and P.dump <= 0 and P.relax == null and not P.crouch and not P.slide and not steepV
 	var dusky: bool = G.dusk > .25 or G.night > .4
@@ -579,6 +586,7 @@ func animate(dt: float, P: Player) -> void:
 	if P.dive or P.slide:
 		var w := 6.0 if P.slide else 14.0
 		lA = .35 + sin(t_ * w) * .12; lB = .35 - sin(t_ * w) * .12
+	elif P.climb and P.wall_run: lA = -.2 + sin(P.climbPh) * 1.1; lB = -.2 - sin(P.climbPh) * 1.1 # (running up the wall)
 	elif P.climb: lA = -.35 + sin(P.climbPh) * .45; lB = -.35 - sin(P.climbPh) * .45
 	elif steepV: lA = -.35; lB = .15
 	elif flying: lA = .18 + sin(t_ * 5) * .12; lB = .1 - sin(t_ * 5) * .12
@@ -588,6 +596,7 @@ func animate(dt: float, P: Player) -> void:
 	elif P.rest: lA = 0; lB = 0
 	elif not P.onG and not P.swim: lA = -.5 if P.vy > 0 else .25; lB = .3 if P.vy > 0 else -.15
 	elif moving: lA = sin(P.walk) * amp; lB = -lA
+	elif dancing: lA = maxf(0, sin(beat)) * -.55; lB = maxf(0, -sin(beat)) * -.55 # (a side-to-side two-step)
 	var snapLeg: bool = moving and P.onG and not P.slide and not P.swim and not steepV
 	var L0 := part("legs.0"); var L1 := part("legs.1")
 	L0.rotation.x = lA if snapLeg else G.damp(L0.rotation.x, lA, 12, dt)
@@ -602,6 +611,7 @@ func animate(dt: float, P: Player) -> void:
 	var aF := 0.0; var aP := 0.0; var bF := 0.0; var bP := 0.0
 	AN.dumpArm = G.damp(AN.dumpArm, 1.0 if P.dump > 0 else 0.0, 10.0 if P.dump > 0 else 8.0, dt)
 	if P.dive or P.slide: aF = .3; aP = .3; bF = -2.95; bP = -2.95
+	elif P.climb and P.wall_run: aF = .25; aP = .25; bF = -sin(P.climbPh) * 1.0; bP = sin(P.climbPh) * 1.0
 	elif P.climb: aF = .24; aP = .3; bF = -2.55 + sin(P.climbPh) * .4; bP = -2.55 - sin(P.climbPh) * .4
 	elif steepV: aF = .5; aP = .55; bF = -2.4 + sin(t_ * 9) * .25; bP = -2.4 - sin(t_ * 9) * .25
 	elif flying: aF = .2; bF = -3.02; aP = .42; bP = .3 + sin(t_ * 4) * .08
@@ -632,6 +642,10 @@ func animate(dt: float, P: Player) -> void:
 		var k := G.smooth(minf(1, minf(AN.stretch, 2.2 - AN.stretch) / .45))
 		bF = lerpf(bF, -3.0, k); aF = lerpf(aF, .25, k)
 		bP = lerpf(bP, -3.0, k); aP = lerpf(aP, .3, k)
+	if dancing: # arms up, pumping in turn; a raise-the-roof shuffle while you walk
+		var k := 1.0
+		bF = lerpf(bF, -2.75 + sin(beat) * .55, k); aF = .35 + sin(beat * .5) * .25
+		bP = lerpf(bP, -2.75 - sin(beat) * .55, k); aP = maxf(aP, .35 - sin(beat * .5) * .25)
 	if AN.wave > 0: # waving at a fish
 		var k := G.smooth(minf(1, minf(AN.wave, 2.6 - AN.wave) / .3))
 		bF = lerpf(bF, -2.7, k); aF = lerpf(aF, .45 + sin(t_ * 12) * .35, k)

@@ -126,10 +126,10 @@ void sky() {
 				col += vec3(0.6, 0.8, 1.0) * smoothstep(0.012, 0.0, dd) * k * 0.4 * life * night;
 			}
 		}
-		// ---- the moon: twice the size it was, a lit sphere (waxing gibbous) with dark maria and craters
+		// ---- the moon: big (about four times its first size), a lit sphere (waxing gibbous) with dark maria and craters
 		float mdot = dot(v, md);
-		if (night > 0.01 && mdot > 0.995) {
-			float rad = 0.0245; // angular radius (radians)
+		if (night > 0.01 && mdot > 0.99) {
+			float rad = 0.049; // angular radius (radians)
 			vec3 mr = normalize(cross(md, vec3(0.0, 1.0, 0.0)));
 			vec3 mu = cross(mr, md);
 			vec2 q = vec2(dot(v, mr), dot(v, mu)) / rad;

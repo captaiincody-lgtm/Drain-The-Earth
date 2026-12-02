@@ -180,6 +180,9 @@ func start(k := "") -> void:
 			_wash_up_bottles()
 			G.say("Bottles are washing up on the beach! There are messages inside.", 6)
 
+## DJ Woofer's party is on: everybody dances
+func partying() -> bool: return kind == "dj" and data.has("vis") and String(data.vis.phase) == "party"
+
 func end() -> void:
 	if kind == "rain" and G.night < .5: G.rainbow = 1.0 # the sun comes out: a double rainbow
 	var who = data.get("uncle", data.get("vis"))
@@ -196,6 +199,7 @@ func end() -> void:
 	if data.has("vis") and is_instance_valid(data.vis.g): data.vis.g.queue_free()
 	if data.has("bottle") and is_instance_valid(data.bottle): data.bottle.queue_free()
 	alien_carry = false
+	if kind == "dj": G.sfx.party(false)
 	kind = ""
 	data = {}
 
@@ -351,6 +355,7 @@ func _start_squad() -> void:
 		var keys := {}
 		var g := M.build(M.D.intern, keys)
 		g.scale = Vector3.ONE * 1.3
+		g.visible = true # (the intern template is built hidden: the squad was invisible)
 		add_child(g)
 		var r := {"g": g, "i": i, "phase": "in", "t": 0.0, "carry": 0.0}
 		for k in keys: r[k.substr(2)] = keys[k]
@@ -797,13 +802,22 @@ func _visitor(dt: float, P) -> void:
 				r["arms.0"].rotation.x = -2.4 + sin(G.time * 8) * .5
 				r.g.rotation.y += sin(G.time * 4) * dt * 2
 		"party":
-			r.rig.position.y = absf(sin(G.time * 8)) * .15
-			r["arms.0"].rotation.x = -2.6 + sin(G.time * 8) * .6
+			var beat := G.time * TAU * 124.0 / 60.0 / 2 # (in time with the party song)
+			r.rig.position.y = absf(sin(beat)) * .18
+			r["arms.0"].rotation.x = -2.6 + sin(beat) * .6
+			r["arms.1"].rotation.x = -2.6 - sin(beat) * .6
 			r.g.rotation.y += dt * 2.5
-			if randf() < dt * 10: G.fx.emit(r.g.global_position + Vector3(randf_range(-3, 3), 3 + randf() * 2, randf_range(-3, 3)), Vector3((randf() - .5) * 2, 1, (randf() - .5) * 2), 1.6, .2, Fx.CONF[randi() % 5], -2, .6)
+			if randf() < dt * 6: G.fx.emit(r.g.global_position + Vector3(randf_range(-3, 3), 3 + randf() * 2, randf_range(-3, 3)), Vector3((randf() - .5) * 2, 1, (randf() - .5) * 2), 1.6, .2, Fx.CONF[randi() % 5], -2, .6)
+			# fireworks the whole way through, high over the island (a big finale at the end)
+			data.fw_t = float(data.get("fw_t", 0.0)) - dt
+			if data.fw_t <= 0 and G.world_life:
+				var finale: bool = r.t > 52
+				for q in (3 if finale else (2 if randf() < .25 else 1)): G.world_life.fw.launch_ahead(230, 360, 60, 110, q * .15)
+				data.fw_t = randf_range(.25, .5) if finale else randf_range(.55, 1.2)
 			if r.t > 60:
 				r.phase = "bye"; r.t = 0
 				data.speech.text = "Peace out, little buddy!"
+				G.sfx.party(false)
 		"bye":
 			r["arms.1"].rotation.x = -2.6 + sin(G.time * 8) * .3 if r.t < 2 else 0.0
 			if r.t > 2:
@@ -863,9 +877,9 @@ func _visitor_talk() -> void:
 			r.t = 0
 			Fun.add_boost("cash", 60)
 			data.speech.text = "DROP THE BASS!"
-			G.say("DJ Woofer is throwing a beach party! Double cash for a minute.", 6)
-			G.sfx.fanfare(true)
-			if G.world_life: G.world_life.fireworks(r.g.global_position + Vector3(0, 4, 0), 4)
+			G.say("DJ Woofer is throwing a beach party! Double cash for a minute. Everybody dance!", 6)
+			G.sfx.party(true)
+			data.fw_t = 1.5
 			return
 		"mail":
 			# he's dropped the parcel somewhere on the way: go and find it

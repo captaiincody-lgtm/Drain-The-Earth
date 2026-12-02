@@ -101,15 +101,16 @@ func _mk(rows: Array, keys: Array) -> Array:
 	return out
 
 ## pump arms: how fast you pull water in (liters per second)
-var ARMS := _mk([["Cupped Hand", .2, 0, "A hand, cupped. Honest work."], ["Squeeze Bulb", .6, 6, "A rubber bulb. Squish, slurp."], ["Crank Pump", 1.5, 25, "Turn the handle. Feel the burn."], ["Bilge Pump", 12, 400, "Proper marine hardware."], ["Fire Nozzle", 120, 6000, "A fire hose, running backwards."], ["Turbine Intake", 3000, 2e5, "A jet-engine fan pointed at the sea."], ["Vortex Nozzle", 1e5, 1e7, "Makes a little whirlpool, then drinks it."], ["Hydro-Vac", 1e7, 2e9, "Industrial vacuum. Very loud."], ["Gravity Gauntlet", 1e11, 1e13, "Bends the water toward you."]], ["n", "r", "c", "d"])
+var ARMS := _mk([["Cupped Hand", .2, 0, "A hand, cupped. Honest work."], ["Squeeze Bulb", .6, 6, "A rubber bulb. Squish, slurp."], ["Crank Pump", 1.5, 60, "Turn the handle. Feel the burn."], ["Bilge Pump", 12, 1000, "Proper marine hardware."], ["Fire Nozzle", 120, 15000, "A fire hose, running backwards."], ["Turbine Intake", 3000, 5e5, "A jet-engine fan pointed at the sea."], ["Vortex Nozzle", 1e5, 2.5e7, "Makes a little whirlpool, then drinks it."], ["Hydro-Vac", 1e7, 5e9, "Industrial vacuum. Very loud."], ["Gravity Gauntlet", 1e11, 2.5e13, "Bends the water toward you."]], ["n", "r", "c", "d"])
 ## back tanks: how much you carry (liters)
-var TANKS := _mk([["Water Bottle", 1, 0, "One liter. A start."], ["Canteen", 3, 4, "Army surplus."], ["Jerry Can", 20, 60, "Sturdy, red, slightly dented."], ["Scuba Tank", 100, 600, "Twin cylinders. Now holding water instead of air."], ["Keg", 500, 8000, "Do not ask what it held before."], ["Barrel Pack", 5000, 2e5, "A whole drum, strapped on."], ["Tanker Pack", 1e6, 1e8, "A backpack the size of a decision."], ["Pocket Dimension Tank", 1e13, 1e15, "Small on the outside. Very not on the inside."]], ["n", "cap", "c", "d"])
+var TANKS := _mk([["Water Bottle", 1, 0, "One liter. A start."], ["Canteen", 3, 4, "Army surplus."], ["Jerry Can", 20, 150, "Sturdy, red, slightly dented."], ["Scuba Tank", 100, 1500, "Twin cylinders. Now holding water instead of air."], ["Keg", 500, 2e4, "Do not ask what it held before."], ["Barrel Pack", 5000, 5e5, "A whole drum, strapped on."], ["Tanker Pack", 1e6, 2.5e8, "A backpack the size of a decision."], ["Pocket Dimension Tank", 1e13, 2.5e15, "Small on the outside. Very not on the inside."]], ["n", "cap", "c", "d"])
 ## each pump arm has its own four parts, and each part does something different
-var ARM_PARTS := [["imp", "Impeller", "Spins faster, pumps more.", 5, [.1, .18, .3, .45, .65]],
-	["crit", "Lucky Gulp", "Now and then the pump takes a huge gulp: ten seconds of water at once. If it overfills your tank, the extra shoots straight to the depot.", 4, [.15, .25, .4, .6]],
-	["wide", "Wide Mouth", "A wider intake: a thicker stream, and your tank holds more while this pump is on.", 4, [.12, .2, .34, .5]],
-	["filt", "Mineral Filter", "Filters out the good stuff: more Robo-Dollars for every liter this pump brings in.", 4, [.2, .35, .55, .8]]]
-var TANK_PARTS := [["liner", "Stretch Liner", "Holds more.", 4, [.1, .18, .3, .45]], ["comp", "Compressor", "Squeezes even more in.", 4, [.12, .22, .36, .54]], ["valve", "Release Valve", "Empties into the depot faster.", 2, [.15, .3]]]
+## (part prices are fractions of the NEXT pump's price: four impellers cost well under the next pump,
+## and the next pump matches this one at about four impellers, so you upgrade, then move up)
+var ARM_PARTS := [["imp", "Impeller", "Spins faster, pumps more.", 5, [.05, .08, .12, .18, .28]],
+	["wide", "Wide Mouth", "A wider intake: a thicker stream, and your tank holds more while this pump is on.", 4, [.06, .1, .16, .24]],
+	["filt", "Mineral Filter", "Filters out the good stuff: more Robo-Dollars for every liter this pump brings in.", 4, [.08, .13, .2, .3]]]
+var TANK_PARTS := [["liner", "Stretch Liner", "Holds more.", 4, [.04, .07, .11, .17]], ["comp", "Compressor", "Squeezes even more in.", 4, [.05, .08, .13, .2]], ["valve", "Release Valve", "Empties into the depot faster.", 2, [.06, .12]]]
 const JETPACK_COST := 40.0
 ## the Heli-brella: hold it up and it spins like a helicopter
 var JET_UP := [
@@ -138,7 +139,8 @@ var ROBOT_UP := [
 	{"k": "skim", "n": "Skimmer Plating", "d": "Fast belly-slides skip across water instead of sinking.", "max": 1, "cost": func(_n): return 8000.0},
 	{"k": "cannon", "n": "Cannonball Scoop", "d": "Jump into water from high up and the splash fills your tank. The harder you land, the more you scoop.", "max": 4, "cost": func(n): return 250 * pow(12, n), "eff": func(n): return ("up to %d%% of your tank per splash" % [0, 15, 30, 50, 75][n]) if n else "no scoop yet"},
 	{"k": "claws", "n": "Climbing Claws", "d": "Push into a cliff to climb it. Claws climb faster.", "max": 5, "cost": func(n): return 60 * pow(8, n), "eff": func(n): return "%.1f m/s climbing" % (2.4 * (1 + .5 * n))},
-	{"k": "magnet", "n": "Treasure Magnet", "d": "Pulls in exposed treasure from farther away.", "max": 3, "cost": func(n): return 1500 * pow(30, n), "eff": func(n): return "%d m reach" % [2, 8, 16, 30][n]},
+	{"k": "wallrun", "n": "Wall Run", "d": "Sprint straight up cliffs instead of climbing them, three times as fast as fully upgraded claws. Hold Shift into a cliff.", "max": 1, "cost": func(_n): return 1.5e6, "lock": func(): return "" if S.claws >= 5 else "Fully upgrade the Climbing Claws first"},
+	{"k": "gulp", "n": "Lucky Gulp", "d": "Now and then, whatever pump you're using takes a lucky gulp: five seconds' worth of water shoots straight to the depot, paid double. Your tank keeps filling as normal.", "max": 5, "cost": func(n): return 150 * pow(9, n), "eff": func(n): return "%d%% chance each second you pump" % (2 * n)},
 ]
 ## fun things: lucky bubbles, Quackers the duck
 var FUN_UP := [
@@ -154,13 +156,13 @@ var FUN_UP := [
 const BUBBLE_EVERY := [45, 36, 28, 22, 18, 14] # (a bubble turns up at a random moment in each window this long)
 const BOOST_SECS := [20, 30, 40, 50, 60, 75]
 ## bubble boosts: [key, name, colour]
-const BOOSTS := [["cash", "Double Cash", Color(1, .8, .2)], ["pump", "Double Pump", Color(.3, .9, 1)], ["speed", "Turbo Legs", Color(1, .35, .3)], ["jump", "Moon Jump", Color(.75, .5, 1)], ["tank", "Big Gulp", Color(.3, .5, 1)], ["magnet", "Treasure Magnet", Color(.4, 1, .5)]]
+const BOOSTS := [["cash", "Double Cash", Color(1, .8, .2)], ["pump", "Double Pump", Color(.3, .9, 1)], ["speed", "Turbo Legs", Color(1, .35, .3)], ["jump", "Moon Jump", Color(.75, .5, 1)], ["tank", "Big Gulp", Color(.3, .5, 1)]]
 var boosts := {} # key -> seconds left (not saved)
 func boost(k: String) -> bool: return boosts.get(k, 0.0) > 0
 ## boosts that compound: picking up the same one again doubles it (with Compound Interest)
 var boost_x := {}
 func bx(k: String) -> float: return boost_x.get(k, 2.0) if boost(k) else 1.0
-const BOOST_DESC := {"cash": "Robo-Dollars per liter", "pump": "Pump speed", "speed": "Double walking speed", "jump": "Jump much higher", "tank": "Tank size (extra water goes to the depot when it ends)", "magnet": "Treasure flies to you from 30 m"}
+const BOOST_DESC := {"cash": "Robo-Dollars per liter", "pump": "Pump speed", "speed": "Double walking speed", "jump": "Jump much higher", "tank": "Tank size (extra water goes to the depot when it ends)"}
 ## looks: bought once, worn any time
 const HATS := [["", "No hat", 0.0], ["party", "Party Hat", 25.0], ["flower", "Flower Crown", 150.0], ["captain", "Captain's Hat", 800.0], ["beanie", "Propeller Beanie", 4000.0], ["crown", "Royal Crown", 2.5e5], ["knit", "Granny's Beanie", INF]]
 ## Granny Gears' knits: gifts only (never sold). [key, name, description, slot]
@@ -176,9 +178,12 @@ const KNITS := [
 const TRAILS := [["", "No trail", 0.0], ["sparkle", "Sparkles", 100.0], ["bubbles", "Bubbles", 600.0], ["rainbow", "Rainbow", 5000.0]]
 
 var DEPOT_UP := [
-	{"k": "drain", "n": "Intake Drain", "d": "The depot sucks the water out of your tank when you walk up. No more pressing E.", "max": 1, "cost": func(_n): return 150.0},
+	{"k": "drain", "n": "Intake Drain", "d": "A big drain grate beside the boardwalk, piped to the depot. Stand on it and your tank drains into the depot by itself, about twice as fast as pouring.", "max": 1, "cost": func(_n): return 150.0},
 	{"k": "ref", "n": "Salt Refinery", "d": "Earn more Robo-Dollars per liter.", "max": 10, "cost": func(n): return 500 * pow(40, n), "eff": func(n): return "%d%% Robo-Dollars per liter" % (100 + n * 25)},
-	{"k": "portal", "n": "Pocket Portal", "d": "Press Q to send what's in your tank to the depot from anywhere (once it's at least half full).", "max": 1, "cost": func(_n): return 2.5e4},
+	{"k": "relay", "n": "Relay Funnel", "d": "A wheeled hopper with a big funnel, hosed back to the depot. Pour your tank into it (E) and the hose pumps it home while you go back for more. Drag it: hold E at its handle with an empty tank and walk. It has no intake of its own: you still carry the water to it.", "max": 1, "cost": func(_n): return 300.0},
+	{"k": "relayLen", "n": "Longer Hose", "d": "More hose on the relay's reel: drag it farther from the depot.", "max": 6, "cost": func(n): return 250 * pow(5.5, n), "eff": func(n): return "%d m of hose" % int(Relay.LEN[n]), "lock": func(): return "" if S.get("relay", 0) else "Buy the Relay Funnel first"},
+	{"k": "relayPump", "n": "Hose Pump", "d": "A stronger pump in the relay: its hopper empties into the depot faster.", "max": 5, "cost": func(n): return 300 * pow(6.5, n), "eff": func(n): return "%s tank%s a second" % [str(Relay.FLOW[n]), "" if Relay.FLOW[n] == 1.0 else "s"], "lock": func(): return "" if S.get("relay", 0) else "Buy the Relay Funnel first"},
+	{"k": "portal", "n": "Pocket Portal", "d": "Press Q to send what's in your tank to the depot from anywhere (once it's at least half full).", "max": 1, "cost": func(_n): return 2e8, "lock": func(): return "" if Chapters.sea_depth() >= 500 else "Opens up once the sea is down to −500 m"},
 ]
 const FP_MAX := 12
 func fp_cost(n: int) -> float: return round(300 * pow(6, n))
@@ -195,15 +200,15 @@ const FACEC := ["#8ffbff", "#5fd4ff", "#7aa8ff", "#c58cff", "#ff8ad8", "#ff6b6b"
 func _init() -> void:
 	var autos := [["Intern Bot", "Unpaid. Very enthusiastic. Carries a cup."], ["Garden Hose", "Gravity does the rest. Somehow."], ["Fire Engine", "Running in reverse."], ["Pump Station", "Industrial suction."], ["Pipeline to the Desert", "Nevada has questions."], ["Tanker Fleet", "Fill up, sail off, don't come back."], ["River Reverser", "Rivers now flow out of the sea."], ["Cloud Factory", "Mass-produced evaporation."], ["Orbital Straw", "A very long straw. From orbit."], ["Comet Cannon", "Fires frozen water into deep space."], ["Black Hole Drain", "Tiny, tame, terrifyingly thirsty."], ["Siphon to Mars", "Mars wanted oceans anyway."]]
 	for k in autos.size():
-		AUTO.append({"n": autos[k][0], "d": autos[k][1], "r": nice(AUTO_R0 * pow(AUTO_RX, k)), "c": nice(AUTO_C0 * pow(AUTO_CX, k))})
+		AUTO.append({"n": autos[k][0], "d": autos[k][1], "r": nice(AUTO_R0 * pow(AUTO_RX, k)), "c": nice(AUTO_C0 * pow(AUTO_CX, k)), "cap": AUTO_CAP[k] if k < AUTO_CAP.size() else 1})
 	apply_profile("expedition")
 
 ## opening balance profiles: the first few tools and helpers, switchable per save (Settings) and in
 ## the simulator (profile=classic). "expedition" is the director's brief; "classic" is how the game
 ## opened before it (a slower, grindier start).
 const PROFILES := {
-	"expedition": {"hand": .2, "bulb": .6, "bulb_c": 6.0, "bottle": 1.0, "canteen": 3.0, "canteen_c": 4.0, "intern": .04, "imp_cheap": 1.6, "first_drop": 15.0, "chest_floor": 6.0},
-	"classic": {"hand": .05, "bulb": .25, "bulb_c": 10.0, "bottle": .5, "canteen": 2.0, "canteen_c": 3.0, "intern": .1, "imp_cheap": .3, "first_drop": 40.0, "chest_floor": 40.0},
+	"expedition": {"hand": .2, "bulb": .6, "bulb_c": 15.0, "bottle": 1.0, "canteen": 3.0, "canteen_c": 10.0, "intern": .04, "imp_cheap": 1.6, "first_drop": 15.0, "chest_floor": 6.0},
+	"classic": {"hand": .05, "bulb": .25, "bulb_c": 25.0, "bottle": .5, "canteen": 2.0, "canteen_c": 8.0, "intern": .1, "imp_cheap": .3, "first_drop": 40.0, "chest_floor": 40.0},
 }
 var profile := "expedition"
 func prof(k: String) -> float: return float(PROFILES[profile][k])
@@ -224,13 +229,35 @@ var AUTO_RX := 30.0
 var AUTO_C0 := 12.0
 var AUTO_CX := 32.0
 var AUTO_GROWTH := 1.15
-var MILESTONE_X := [1.5, 1.5, 1.5, 1.5, 2.0]
-func auto_cost(k: int) -> float: return AUTO[k].c * pow(AUTO_GROWTH, S.own[k])
-func mult(n: int) -> float:
+## light automation: a handful of interns and one of each big machine; upgrades do the rest
+const AUTO_CAP := [16, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+func auto_cap(k: int) -> int: return int(AUTO[k].cap)
+func auto_cost(k: int) -> float: return INF if S.own[k] >= auto_cap(k) else AUTO[k].c * pow(AUTO_GROWTH, S.own[k])
+## each machine's upgrades: [key, name, description, levels, output × per level, first price (× the
+## machine's price), price × per level]
+var MACH_PARTS := [["motor", "Overclock", "Runs it harder.", 8, 2.0, 2.0, 3.3], ["intake", "Wider Intake", "Pulls in more per stroke.", 6, 1.5, 3.0, 2.7]]
+var MACH_CAPX := .5 # (upgrades for a machine you can own lots of cost a bit more: √cap × the price)
+func mparts(k: int) -> Dictionary:
+	var arr: Array = S.mUp
+	while arr.size() <= k: arr.append({})
+	var d: Dictionary = arr[k] if arr[k] is Dictionary else {}
+	var base := {"motor": 0, "intake": 0}
+	for q in base: base[q] = int(d.get(q, 0))
+	arr[k] = base
+	return base
+func mpart_cost(k: int, q: String, n: int) -> float:
+	for d in MACH_PARTS:
+		if d[0] == q: return INF if n >= int(d[3]) else float(AUTO[k].c) * pow(auto_cap(k), MACH_CAPX) * float(d[5]) * pow(float(d[6]), n) # (priced for all the units it upgrades)
+	return INF
+## one unit's output multiplier from its upgrades
+func mult_of(k: int) -> float:
+	var p := mparts(k)
 	var m := 1.0
-	for i in BONUS.size():
-		if n >= BONUS[i]: m *= MILESTONE_X[i]
+	for d in MACH_PARTS: m *= pow(float(d[4]), int(p[d[0]]))
 	return m
+## litres a second from machine k (all its units)
+func auto_out(k: int) -> float: return AUTO[k].r * S.own[k] * mult_of(k)
+func mult(_n: int) -> float: return 1.0 # (the old 10/25/50/100/200 milestones are gone)
 
 # =====================================================================
 # the world: a real-scale basin (1 unit = 1 meter)
@@ -715,15 +742,15 @@ var S := {}
 func fresh() -> Dictionary:
 	var own := []
 	for _i in AUTO.size(): own.append(0)
-	return {"ver": WORLD_VER, "profile": profile, "D": 0.0, "R": 0.0, "oceanGone": false, "order": 0, "bubblePopped": false, "chDone": 0, "chSeen": -1, "taskPaid": [], "regions": {}, "regionsCleared": 0, "boat": 1, "boatPos": [], "boatHull": 0, "boatEng": 0, "boatTank": 0, "boatWater": 0.0, "boatIntake": false, "boatDriven": false, "pin": 0, "zipRides": 0, "slideRides": 0, "fpCleared": 0, "pumpNet": false, "firstWreck": false, "coins": 0.0, "carry": 0.0, "arm": 0, "armMax": 0, "tank": 0, "tankMax": 0, "armUp": [], "tankUp": [],
+	return {"ver": WORLD_VER, "profile": profile, "D": 0.0, "R": 0.0, "oceanGone": false, "order": 0, "bubblePopped": false, "chDone": 0, "chSeen": -1, "taskPaid": [], "regions": {}, "regionsCleared": 0, "boat": 1, "boatPos": [], "boatHull": 0, "boatEng": 0, "boatTank": 0, "boatWater": 0.0, "boatIntake": false, "boatDriven": false, "pin": "", "zipRides": 0, "slideRides": 0, "fpCleared": 0, "pumpNet": false, "firstWreck": false, "coins": 0.0, "carry": 0.0, "arm": 0, "armMax": 0, "tank": 0, "tankMax": 0, "armUp": [], "tankUp": [],
 		"jet": 0, "jThrust": 0, "jVec": 0, "jFuel": 0, "jRech": 0, "claws": 0, "reach": 0, "spout": 0,
-		"subTab": "arm:0", "toolCat": "arm", "robCat": "move", "funCat": "luck", "song": 0, "maxDepth": 0.0, "tapes": [], "own": own,
-		"servo": 0, "spring": 0, "dbl": 0, "turbo": 0, "jets": 0, "slick": 0, "prop": 0, "skim": 0, "magnet": 0, "ballast": 0, "floaty": 0, "cannon": 0, "luck": 0, "compound": 0, "bubbleVal": 0, "rainbow": 0, "duck": 0, "petCrab": 0, "petSlug": 0, "pet": "", "duckPaddle": 0, "duckNose": 0, "hats": [""], "hat": "", "trails": [""], "trail": "", "drops": [], "nextDrop": 0.0, "nextEvent": 0.0, "tod": .32, "gems": 0, "fins": 0, "aqjet": 0, "lamp": 0, "sonar": 0, "relics": [], "chests": [], "pearls": [], "pinged": [], "knits": [], "wear": {"ant": false, "scarf": false, "charm": "", "warmers": false}, "bottles": 0,
-		"drain": 0, "ref": 0, "portal": 0, "found": [], "fp": 0, "pumps": [], "x": 6.0, "z": EZ(30), "news": 0,
+		"subTab": "arm:0", "toolCat": "arm", "robCat": "move", "funCat": "luck", "machCat": 0, "recCat": "stats", "song": 0, "maxDepth": 0.0, "tapes": [], "own": own, "mUp": [],
+		"servo": 0, "spring": 0, "dbl": 0, "turbo": 0, "jets": 0, "slick": 0, "prop": 0, "skim": 0, "magnet": 0, "wallrun": 0, "gulp": 0, "ballast": 0, "floaty": 0, "cannon": 0, "luck": 0, "compound": 0, "bubbleVal": 0, "rainbow": 0, "duck": 0, "petCrab": 0, "petSlug": 0, "pet": "", "duckPaddle": 0, "duckNose": 0, "hats": [""], "hat": "", "trails": [""], "trail": "", "drops": [], "nextDrop": 0.0, "nextEvent": 0.0, "tod": .32, "gems": 0, "fins": 0, "aqjet": 0, "lamp": 0, "sonar": 0, "relics": [], "chests": [], "pearls": [], "pinged": [], "knits": [], "wear": {"ant": false, "scarf": false, "charm": "", "warmers": false}, "bottles": 0,
+		"drain": 0, "ref": 0, "portal": 0, "relay": 0, "relayLen": 0, "relayPump": 0, "relayPos": [], "relayBuf": 0.0, "found": [], "fp": 0, "pumps": [], "x": 6.0, "z": EZ(30), "news": 0,
 		"played": 0.0, "started": false, "won": false, "saved": 0, "maxTrap": -1, "music": true, "sfx": true,
 		"vol": {"master": .8, "music": .6, "sfx": .8}, "autoCam": true, "shadows": true, "look": LOOK0.duplicate(), "tab": "tools",
 		"orderAt": 0.0, "firstBubble": false, "day": 0, "dry": false, "dropWin": 0.0, "firstDropPaid": false, "encT": 0.0, "evLast": {}, "missed": [], "firstVisit": false, "welcome": false, "quietUntil": 0.0,
-		"claimed": {}, "books": {}, "pinBuy": {}, "showProject": true, "reduceMotion": false}
+		"claimed": {}, "books": {}, "partied": false, "pinBuy": {}, "showProject": true, "reduceMotion": false}
 
 ## Who owns what, for co-op later (the director's brief, Phase E): shared state is the world and the
 ## crew's joint project (one copy, owned by the host); personal state belongs to each robot (its own
@@ -732,13 +759,13 @@ func fresh() -> Dictionary:
 const SHARED_KEYS := ["ver", "profile", "D", "R", "oceanGone", "order", "orderAt", "bubblePopped", "firstBubble", "chDone", "chSeen", "taskPaid",
 	"regions", "regionsCleared", "boat", "boatPos", "boatHull", "boatEng", "boatTank", "boatWater", "boatIntake", "boatDriven", "zipRides", "slideRides", "fpCleared", "pumpNet", "firstWreck", "coins", "gems", "own",
 	"drops", "nextDrop", "dropWin", "firstDropPaid", "nextEvent", "encT", "nextVisit", "nextWeather", "evLast", "missed", "firstVisit", "welcome", "quietUntil",
-	"tod", "day", "relics", "chests", "pearls", "pinged", "found", "drain", "ref", "fp", "pumps", "news", "played", "started", "won", "dry", "saved", "maxTrap",
+	"mUp", "tod", "day", "relics", "chests", "pearls", "pinged", "found", "drain", "ref", "relay", "relayLen", "relayPump", "relayPos", "relayBuf", "fp", "pumps", "news", "played", "started", "won", "dry", "saved", "maxTrap",
 	"claimed", "books"]
 const PERSONAL_KEYS := ["carry", "arm", "armMax", "tank", "tankMax", "armUp", "tankUp", "jet", "jThrust", "jVec", "jFuel", "jRech", "claws", "reach", "spout",
-	"subTab", "toolCat", "robCat", "funCat", "song", "maxDepth", "tapes", "servo", "spring", "dbl", "turbo", "jets", "slick", "prop", "skim", "magnet",
+	"subTab", "toolCat", "robCat", "funCat", "machCat", "recCat", "song", "maxDepth", "tapes", "servo", "spring", "dbl", "turbo", "jets", "slick", "prop", "skim", "magnet", "wallrun", "gulp",
 	"ballast", "floaty", "cannon", "luck", "compound", "bubbleVal", "rainbow", "duck", "petCrab", "petSlug", "pet", "duckPaddle", "duckNose", "hats", "hat",
 	"trails", "trail", "fins", "aqjet", "lamp", "sonar", "knits", "wear", "bottles", "portal", "x", "z", "music", "sfx", "vol", "autoCam", "shadows",
-	"look", "tab", "pin", "pinBuy", "showProject", "reduceMotion"]
+	"look", "tab", "pin", "partied", "pinBuy", "showProject", "reduceMotion"]
 const TRANSIENT_KEYS := ["migrated", "migratedIsland"]
 
 ## the save, split the way a host and its crew would hold it
@@ -776,13 +803,32 @@ func load_game() -> bool:
 	var own: Array = []
 	for i in AUTO.size(): own.append(int(o.S.own[i]) if o.S.has("own") and i < o.S.own.size() else 0)
 	f.own = own
+	if not o.S.has("mUp"):
+		var mu: Array = []
+		for i in AUTO.size():
+			var capk: int = AUTO_CAP[i] if i < AUTO_CAP.size() else 1
+			var n: int = own[i]
+			var lv := 0
+			if n > capk:
+				var old_m := 1.0
+				for b in BONUS.size():
+					if n >= BONUS[b]: old_m *= [1.5, 1.5, 1.5, 1.5, 2.0][b]
+				lv = clampi(ceili(log(n * old_m / capk) / log(2.0)), 0, 8)
+				own[i] = capk
+			mu.append({"motor": lv, "intake": 0})
+		f.mUp = mu
+	if not o.S.has("gulp"): # Lucky Gulp was a part on each pump: it's one robot upgrade now
+		var best := 0
+		for d in o.S.get("armUp", []):
+			if d is Dictionary: best = maxi(best, int(d.get("crit", 0)))
+		f.gulp = mini(best, 5)
 	var v: Dictionary = fresh().vol
 	for k in f.vol: v[k] = f.vol[k]
 	f.vol = v
 	var lk := LOOK0.duplicate()
 	for k in f.look: lk[k] = f.look[k]
 	f.look = lk
-	for k in ["armMax", "arm", "tank", "tankMax", "jet", "jThrust", "jVec", "jFuel", "jRech", "claws", "reach", "spout", "song", "servo", "spring", "dbl", "turbo", "jets", "slick", "prop", "skim", "magnet", "ballast", "floaty", "cannon", "luck", "bubbleVal", "rainbow", "duck", "compound", "petCrab", "petSlug", "duckPaddle", "duckNose", "gems", "fins", "aqjet", "lamp", "sonar", "drain", "ref", "portal", "fp", "news", "maxTrap"]:
+	for k in ["armMax", "arm", "tank", "tankMax", "jet", "jThrust", "jVec", "jFuel", "jRech", "claws", "reach", "spout", "song", "servo", "spring", "dbl", "turbo", "jets", "slick", "prop", "skim", "magnet", "wallrun", "gulp", "ballast", "floaty", "cannon", "luck", "bubbleVal", "rainbow", "duck", "compound", "petCrab", "petSlug", "duckPaddle", "duckNose", "gems", "fins", "aqjet", "lamp", "sonar", "drain", "ref", "portal", "relay", "relayLen", "relayPump", "fp", "news", "maxTrap"]:
 		f[k] = int(f[k])
 	for k in ["boatHull", "boatEng", "boatTank"]: f[k] = int(f[k])
 	if not o.S.has("boatHull"): # the boat used to cost money: everyone has one now
@@ -844,7 +890,7 @@ func delete_save() -> void:
 
 func auto_rate() -> float:
 	var r := 0.0
-	for k in AUTO.size(): r += AUTO[k].r * S.own[k] * mult(S.own[k])
+	for k in AUTO.size(): r += auto_out(k)
 	return r
 
 func coin_mult() -> float: return relic("cash") * (1.0 + .25 * S.ref) * (1 + .1 * parts_of("arm", S.arm).filt) * bx("cash")
@@ -854,23 +900,31 @@ func parts_of(line: String, i: int) -> Dictionary:
 	var arr: Array = S.armUp if line == "arm" else S.tankUp
 	while arr.size() <= i: arr.append({})
 	var d: Dictionary = arr[i] if arr[i] is Dictionary else {}
-	var base := {"imp": 0, "crit": 0, "wide": 0, "filt": 0} if line == "arm" else {"liner": 0, "comp": 0, "valve": 0}
-	if line == "arm" and d.has("motor") and not d.has("crit"): d["crit"] = mini(4, int(d.motor)) # older saves had a second speed part
+	var base := {"imp": 0, "wide": 0, "filt": 0} if line == "arm" else {"liner": 0, "comp": 0, "valve": 0}
 	for k in base:
 		base[k] = int(d.get(k, 0))
 	arr[i] = base
 	return base
 
+## each part level multiplies by a step sized so the next pump (or tank) beats this one at about 80%
+## of its upgrades: the next pump's rate ÷ 1.1 is four impellers' worth
+func imp_step(i: int) -> float:
+	var ratio: float = float(ARMS[i + 1].r) / float(ARMS[i].r) if i + 1 < ARMS.size() else pow(1.5, 4) * 1.1
+	return pow(maxf(ratio, 1.2) / 1.1, .25)
+## tanks: liner + compressor are 8 levels; six of them reach the next tank
+func tank_step(i: int) -> float:
+	var ratio: float = float(TANKS[i + 1].cap) / float(TANKS[i].cap) if i + 1 < TANKS.size() else pow(1.25, 6) * 1.1
+	return pow(maxf(ratio, 1.2) / 1.1, 1.0 / 6)
 func cap_of(i: int) -> float:
 	var p := parts_of("tank", i)
-	return TANKS[i].cap * (1 + .25 * p.liner) * (1 + .25 * p.comp)
+	return TANKS[i].cap * pow(tank_step(i), int(p.liner) + int(p.comp))
 
 func rate_of(i: int) -> float:
 	var p := parts_of("arm", i)
-	return ARMS[i].r * pow(1.5, p.imp)
+	return ARMS[i].r * pow(imp_step(i), p.imp)
 
 func cap() -> float: return relic("tank") * cap_of(S.tank) * (1 + .12 * parts_of("arm", S.arm).wide) * bx("tank")
-func crit_chance() -> float: return [0.0, .05, .09, .14, .2][parts_of("arm", S.arm).crit] # per second of pumping
+func crit_chance() -> float: return .02 * clampi(int(S.get("gulp", 0)), 0, 5) # per second of pumping, any pump (10% at most)
 var duck_helping := false # Quackers is paddling beside you (set by Fun)
 func fill_rate() -> float: return relic("pump") * rate_of(S.arm) * bx("pump") * (1 + .1 * S.duckPaddle if duck_helping else 1.0)
 func pour_time() -> float: return .6 * (1 - .3 * parts_of("tank", S.tank).valve)
@@ -905,8 +959,8 @@ func j_up_max() -> float: return 9.0 + 7 * S.jThrust
 func j_h_mult() -> float: return 1.25 + .45 * S.jVec
 func j_recharge() -> float: return j_fuel_max() * (.35 + .25 * S.jRech)
 func pump_rate() -> float: return maxf(3.0, .25 * auto_rate())
-## a field pump empties its lake in a minute or two, whatever stage of the game it is
-const FIELD_SECS := 75.0
+## a field pump empties its lake in a quarter of an hour or so, whatever stage of the game it is
+const FIELD_SECS := 750.0
 func field_pump_liters(lk: Lake, dt: float) -> float:
 	var m3 := maxf(lk.vol / FIELD_SECS, A * 1.5) * dt
 	return m3 * ledger_density(depth_of(lk.L), depth_of(lk.L) + 1.0)
@@ -921,6 +975,7 @@ func stage_idx() -> int:
 func credit(c: float, src := "hand") -> void:
 	if c <= 0: return
 	S.D = minf(TOTAL, S.D + c)
+	_book("liters", "machine" if src == "machine" else "hand", c)
 	earn(c * (machine_mult() if src == "machine" else coin_mult()), "machines" if src == "machine" else "water")
 
 # ---------------------------------------------------------------- the money gateway
@@ -975,6 +1030,12 @@ func _book(ledger: String, key: String, v: float) -> void:
 	d[key] = float(d.get(key, 0.0)) + v
 	b[ledger] = d
 	S.books = b
+## is there a lake cut off from the ocean worth a field pump? (field pumps stay hidden until then)
+func has_trapped_lake() -> bool:
+	for lk in lakes:
+		if not lk.ocean and lk.vol > A * 20: return true
+	return false
+
 func machine_mult() -> float: return relic("cash") * (1.0 + .25 * S.ref)
 
 func income() -> float: return maxf(auto_rate(), .2) * machine_mult()
@@ -1004,7 +1065,8 @@ func overflow(liters: float, pay := 1.0) -> void:
 	if liters <= 0: return
 	credit(liters)
 	earn(liters * coin_mult() * (pay - 1), "overflow bonus")
-	popup("Overflow%s! +%s to the depot · +%s%s" % [" ×%d" % int(pay) if pay > 1 else "", vol(liters), RD, money(liters * coin_mult() * pay)])
+	popup("%s! +%s to the depot · +%s%s" % ["Lucky gulp" if pay > 1 else "Overflow", vol(liters), RD, money(liters * coin_mult() * pay)])
+	if depot: depot.money_pop(liters * coin_mult() * pay)
 	if fx: fx.siphon(liters)
 
 ## ---------------------------------------------------------------- exploring
@@ -1251,6 +1313,7 @@ func key(k: Key) -> bool:
 var ui_fonts = null
 var fun = null
 var drops = null
+var relay = null  # Relay
 var events = null
 var main = null
 

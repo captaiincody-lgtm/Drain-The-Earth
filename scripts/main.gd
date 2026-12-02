@@ -67,7 +67,7 @@ func _ready() -> void:
 		var node = G.models.build(n, G.keys)
 		add_child(node)
 		if n.t == "im" and int(n.n) == 2200 and node is MultiMeshInstance3D: _clear_beach(node, gone)
-		if n.t == "im" and int(n.n) == 44 and node is MultiMeshInstance3D: G.boardwalk = node
+		if n.t == "im" and String(n.get("k", "")) == "boardwalk" and node is MultiMeshInstance3D: G.boardwalk = node
 		if n.t == "im" and int(n.n) == 190 and node is MultiMeshInstance3D: _palm_material(node, int(n.mt))
 	for c in G.models.D.colStatic:
 		var k := Vector2i(floori(c.x), floori(c.z))
@@ -105,6 +105,7 @@ func _ready() -> void:
 	add_child(Finale.new())
 	add_child(Rides.new())
 	add_child(Boat.new())
+	add_child(Relay.new())
 	cam = Camera3D.new()
 	cam.fov = 55
 	cam.near = .5
@@ -561,6 +562,7 @@ func _process(delta: float) -> void:
 		tp = _pt("chapters+rides", tp)
 		fun.update(dt, P)
 		drops.update(dt, P)
+		if G.relay: G.relay.update(dt, P)
 		tp = _pt("fun+drops", tp)
 		events.update(dt, P)
 		tp = _pt("events", tp)
