@@ -50,6 +50,10 @@ func _ready() -> void:
 	for i in SR: noise[i] = rng.randf() * 2 - 1
 	bus_music = _bus("Music")
 	bus_wet = _bus("MusicVerb", "Music")
+	track = AudioStreamPlayer.new()
+	track.bus = "Music"
+	track.volume_db = -3.0
+	add_child(track)
 	var rv := AudioEffectReverb.new()
 	rv.room_size = .55
 	rv.damping = .5
@@ -682,6 +686,17 @@ func _pad(notes: Array, dur: float, v: float) -> void:
 	var nn := notes.duplicate()
 	_play(_cached(key, func(): return _r_pad(nn, dur)), v, "MusicVerb")
 
+var track: AudioStreamPlayer
+var track_id := ""
+var recorded := {}
+func _recorded(id: String) -> AudioStream:
+	if not recorded.has(id):
+		var path := "res://music/%s.ogg" % id
+		var st: AudioStream = load(path) if ResourceLoader.exists(path) else null
+		if st is AudioStreamOggVorbis: (st as AudioStreamOggVorbis).loop = true
+		recorded[id] = st
+	return recorded[id]
+
 func _step_music(t_off: float) -> void:
 	var S: Dictionary = G.S
 	var song: Dictionary = SONGS[cur_song_i()]
@@ -693,6 +708,22 @@ func _step_music(t_off: float) -> void:
 	var bi := bar % nb
 	var ch := chord_notes(song, song.ch[bi])
 	if not (S.music and S.vol.music > .01): return
+	# a recorded arrangement (tools/music: sampled instruments, mixed, a seamless loop) plays in place of
+	# the note-by-note one; the sprint/dive shaker still rides on top, in time with it
+	var rec := _recorded(String(song.id))
+	if rec:
+		if track_id != String(song.id):
+			track_id = String(song.id)
+			track.stream = rec
+			track.play()
+		var pos := track.get_playback_position() + AudioServer.get_time_since_last_mix()
+		var rst := int(pos / sp) % 16
+		if energy > .3 and rst % 2 == 1: _noise(.03, .045 * energy * (1 - .6 * G.night), "highpass", 9000)
+		if energy > .6 and (rst == 4 or rst == 12): _tone("sine", 160, .12, .12 * energy, .002, 90)
+		return
+	elif track_id != "":
+		track.stop()
+		track_id = ""
 	# an extra shaker layer while you're sprinting, sliding or diving (fades in and out)
 	if energy > .3 and st % 2 == 1: _noise(.03, .045 * energy * (1 - .6 * G.night), "highpass", 9000)
 	if energy > .6 and (st == 4 or st == 12): _tone("sine", 160, .12, .12 * energy, .002, 90)

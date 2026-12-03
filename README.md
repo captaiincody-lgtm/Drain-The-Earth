@@ -223,3 +223,14 @@ the sunken galleon reuses the shipwreck).
 It also makes the event pickups (the parcel, the fallen star, the message bottle), the sand castles, the
 Speed Boat's wheel and propeller, the intake drain's grate and kerb, the big screen's posts and frame, and
 the tsunami: a curling wave with foam along its lip (scaled by `events.gd` as it rolls in).
+
+## Music
+
+Songs can be recorded arrangements instead of note-by-note synthesis: `tools/music/<song>.py` writes one MIDI
+file per instrument (melody, harmony, bass, guitar skank, marimba, pad, hand percussion), and
+`python3 tools/music/render.py island` plays them through a SoundFont with FluidSynth, mixes them with
+Pedalboard (per-instrument EQ, reverb, delay, chorus, compression; a gentle master chain and limiter),
+evens the loudness to -16 LUFS and writes `music/<song id>.ogg` as a seamless loop (cut from a second pass,
+so tails wrap round). `audio.gd` plays a song's OGG when there is one, with the sprint/dive shaker still
+layered on top in time; songs without one keep the synthesized version.
+Instruments: GeneralUser GS by S. Christian Collins (free to use; https://github.com/mrbumpy409/GeneralUser-GS).
