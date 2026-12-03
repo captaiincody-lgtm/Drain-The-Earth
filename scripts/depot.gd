@@ -56,6 +56,7 @@ func _ready() -> void:
 	for s in M.D.secrets:
 		var d: Dictionary = s.duplicate()
 		d.mesh = G.keys.get("sec." + str(int(s.id)))
+		_dress_secret(int(s.id), d.mesh)
 		d.found = false
 		secrets.append(d)
 	# gulls
@@ -506,6 +507,23 @@ func animate(dt: float) -> void:
 			G.fx.emit(Vector3(v[0] + (randf() - .5) * .4, v[1], v[2] + (randf() - .5) * .4), Vector3((randf() - .5) * .4, 2.0 if wet else 3.0, (randf() - .5) * .4), 3.5, .6, Fx.BUBBLE if wet else Fx.SMOKE, .6 if wet else .4, .5, 2)
 
 # ---------------------------------------------------------------- secrets + field pumps
+## the biggest secrets' one-off landmarks, remodelled (tools/blender/build_extras.py): the old pieces are
+## hidden and the model goes in their place (the mixtapes keep their glowing pink disc)
+const SECRET_MODELS := {0: "sec_ring", 1: "sec_ducks", 2: "wreck", 3: "sec_sub", 4: "sec_atlantis", 5: "sec_cafe",
+	6: "sec_cable", 7: "sec_vent_city", 8: "sec_kraken", 9: "sec_probe", 10: "sec_note", 11: "sec_lighthouse",
+	12: "sec_mixtape", 13: "sec_mixtape", 14: "sec_mixtape"}
+func _dress_secret(id: int, n) -> void:
+	if not SECRET_MODELS.has(id) or not (n is Node3D) or not ResourceLoader.exists("res://models/%s.glb" % SECRET_MODELS[id]): return
+	var g: Node3D = n
+	var kids := g.find_children("*", "MeshInstance3D", true, false)
+	for i in kids.size():
+		if id >= 12 and i == kids.size() - 1: continue # (the mixtape's disc)
+		(kids[i] as MeshInstance3D).visible = false
+	var m := Assets.instance(SECRET_MODELS[id])
+	if id == 2: # the galleon: the shipwreck model, turned to lie along x and a little smaller
+		m.rotation.y = PI / 2
+		m.scale = Vector3.ONE * .75
+	g.add_child(m)
 const SECRET_VALUE := [1.0, 5.0, 20.0, 100.0, 200.0]
 const SECRET_MULT := [20.0, 60.0, 180.0, 400.0, 900.0]
 func update_secrets(dt: float, P) -> void:

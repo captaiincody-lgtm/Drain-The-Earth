@@ -215,3 +215,8 @@ cladding, corner posts, a ladder to a railed roof walk, an inflow pipe and a two
 The zip-line towers stack 4 m leg sections (`zip_leg`) on concrete footings, with painted beams and
 X-braces at every storey; the cliff slides are striped (vertex colours) with a rolled yellow lip along both
 edges, stand on stilts with a cradle under the chute, and start from a little plank landing.
+
+`tools/blender/build_extras.py` adds Granny's knits (the ribbed scarf and its swinging ends, the antenna
+mitten, the heart, fish and star charms, the leg warmers), the beach-chair drink's hurricane glass and
+garnish, and the biggest secrets' one-off landmarks (`sec_*`, swapped in by `depot.gd`'s `SECRET_MODELS`;
+the sunken galleon reuses the shipwreck).

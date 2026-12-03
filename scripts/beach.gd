@@ -245,43 +245,18 @@ func _umbrella(p: Vector3, col: Color) -> void:
 ## the drink: a glass with a straw, a coloured drink and a tiny umbrella, held in his right hand
 func _build_drink() -> void:
 	drink = Node3D.new()
-	var glass := MeshInstance3D.new()
-	var gm := CylinderMesh.new()
-	gm.top_radius = .065; gm.bottom_radius = .05; gm.height = .17; gm.radial_segments = 12
-	glass.mesh = gm
-	var gmat := StandardMaterial3D.new()
-	gmat.albedo_color = Color(.85, .95, 1.0, .35)
-	gmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	gmat.roughness = .05
-	glass.material_override = gmat
-	drink.add_child(glass)
+	drink.add_child(Assets.instance("drink_glass")) # a hurricane glass (build_extras.py)
 	var liq := MeshInstance3D.new()
 	var lm := CylinderMesh.new()
-	lm.top_radius = .058; lm.bottom_radius = .045; lm.height = .12; lm.radial_segments = 12
+	lm.top_radius = .044; lm.bottom_radius = .04; lm.height = .1; lm.radial_segments = 12
 	liq.mesh = lm
 	drink_liquid = StandardMaterial3D.new()
 	drink_liquid.albedo_color = DRINKS[0]
 	drink_liquid.roughness = .2
 	liq.material_override = drink_liquid
-	liq.position.y = -.02
+	liq.position.y = .005
 	drink.add_child(liq)
-	var straw := MeshInstance3D.new()
-	var sm := CylinderMesh.new()
-	sm.top_radius = .008; sm.bottom_radius = .008; sm.height = .26
-	straw.mesh = sm
-	var smat := StandardMaterial3D.new()
-	smat.albedo_color = Color("ffffff")
-	straw.material_override = smat
-	straw.position = Vector3(.02, .1, 0)
-	straw.rotation.z = -.3
-	drink.add_child(straw)
-	var stick := MeshInstance3D.new()
-	var stm := CylinderMesh.new()
-	stm.top_radius = .004; stm.bottom_radius = .004; stm.height = .16
-	stick.mesh = stm
-	stick.position = Vector3(-.03, .12, .01)
-	stick.rotation.z = .35
-	drink.add_child(stick)
+	drink.add_child(Assets.instance("drink_garnish")) # a bendy striped straw, a lime wheel, a cherry pick
 	var umb := MeshInstance3D.new()
 	var um := CylinderMesh.new()
 	um.top_radius = 0; um.bottom_radius = .06; um.height = .035; um.radial_segments = 8
@@ -290,7 +265,7 @@ func _build_drink() -> void:
 	drink_umb.albedo_color = Color("ff4f8b")
 	drink_umb.cull_mode = BaseMaterial3D.CULL_DISABLED
 	umb.material_override = drink_umb
-	umb.position = Vector3(-.058, .19, .01)
+	umb.position = Vector3(-.03, .19, .03)
 	umb.rotation.z = .35
 	drink.add_child(umb)
 	drink.visible = false

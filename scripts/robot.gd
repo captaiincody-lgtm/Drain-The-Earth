@@ -254,70 +254,31 @@ func _build_knits(w: Dictionary) -> void:
 	add_child(knit_node)
 	var red := Color("e8465a")
 	var cream := Color("f4efe6")
-	var blue := Color("3d8bd8")
 	if w.get("ant", false): # a tiny mitten on the antenna tip
 		var tip := part("tip")
 		var mit := Node3D.new()
 		tip.add_child(mit)
 		mit.scale = Vector3.ONE / maxf(tip.scale.x, .01) # (the tip blinks and scales; the mitten shouldn't)
-		var hand := _m(_sph(.085), red, Vector3(0, .07, 0), 1.0)
-		hand.scale = Vector3(1, 1.4, .8)
-		mit.add_child(hand)
-		mit.add_child(_m(_sph(.04), red, Vector3(.08, .04, 0), 1.0))
-		mit.add_child(_m(_cyl(.075, .08, .05, 12), cream, Vector3(0, -.04, 0), 1.0))
+		mit.add_child(Assets.instance("knit_mitten")) # (build_extras.py)
 	if w.get("scarf", false): # a striped scarf around the neck, two ends hanging and flapping
 		var torso := part("torso")
 		var sc := Node3D.new()
 		sc.position = Vector3(0, .7, 0)
 		torso.add_child(sc)
-		for i in 3:
-			var ring := MeshInstance3D.new()
-			var tm := TorusMesh.new()
-			tm.inner_radius = .34; tm.outer_radius = .46; tm.rings = 16; tm.ring_segments = 6
-			ring.mesh = tm
-			ring.material_override = _yarn([red, cream, blue][i])
-			ring.scale = Vector3(1.1, .75, 1.0)
-			ring.position.y = -.035 + i * .035
-			sc.add_child(ring)
+		sc.add_child(Assets.instance("knit_scarf")) # three ribbed, striped rolls and a knot (build_extras.py)
 		for s in [-1, 1]:
 			var end := Node3D.new()
-			var cloth := _m(BoxMesh.new(), red, Vector3(0, -.12, 0), 1.0)
-			(cloth.mesh as BoxMesh).size = Vector3(.12, .26, .03)
-			end.add_child(cloth)
-			var stripe := _m(BoxMesh.new(), cream, Vector3(0, -.2, .001), 1.0)
-			(stripe.mesh as BoxMesh).size = Vector3(.125, .04, .032)
-			end.add_child(stripe)
+			end.add_child(Assets.instance("knit_scarf_end"))
 			_dangle(torso, Vector3(.14 * s, .7, .38), .06, end, red)
 	var charm: String = w.get("charm", "")
 	if charm != "": # a knitted charm on a string, hanging from his hip
 		var bob := Node3D.new()
-		match charm:
-			"heart":
-				for s in [-1, 1]: bob.add_child(_m(_sph(.05), red, Vector3(s * .035, -.02, 0), 1.0))
-				var tipm := _m(_cyl(0, .07, .09, 8), red, Vector3(0, -.075, 0), 1.0)
-				tipm.rotation.z = PI
-				bob.add_child(tipm)
-			"fish":
-				var body := _m(_sph(.06), blue, Vector3(0, -.06, 0), 1.0)
-				body.scale = Vector3(1.6, .9, .6)
-				bob.add_child(body)
-				var tail := _m(_cyl(0, .05, .06, 3), blue.lightened(.2), Vector3(-.12, -.06, 0), 1.0)
-				tail.rotation.z = PI / 2
-				bob.add_child(tail)
-				bob.add_child(_m(_sph(.012), Color("15181e"), Vector3(.06, -.045, .03), .4))
-			_:
-				for k in 5:
-					var a := k * TAU / 5
-					var arm := _m(_cyl(0, .035, .07, 6), Color("ffd23c"), Vector3(sin(a) * .04, -.07 + cos(a) * .04, 0), 1.0)
-					arm.rotation.z = -a
-					bob.add_child(arm)
-				bob.add_child(_m(_sph(.035), Color("ffd23c"), Vector3(0, -.07, 0), 1.0))
+		bob.add_child(Assets.instance({"heart": "knit_heart", "fish": "knit_fish"}.get(charm, "knit_star"))) # (build_extras.py)
 		_dangle(part("torso"), Vector3(.39, .2, .2), .2, bob, cream)
 	if w.get("warmers", false): # stripy leg warmers
 		for lg in ["legs.0", "legs.1"]:
 			var L := part(lg)
-			for i in 4:
-				L.add_child(_m(_cyl(.105, .105, .045, 14), [red, cream][i % 2], Vector3(0, -.22 - i * .045, 0), 1.0))
+			L.add_child(Assets.instance("knit_warmer")) # ribbed stripes with a blue cuff (build_extras.py)
 
 func build_hat() -> void:
 	var h: String = G.S.hat

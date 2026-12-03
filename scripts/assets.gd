@@ -53,6 +53,8 @@ const PALETTE := {
 	"palm_trunk": Color("a0784e"), "party_pink": Color("ff5b7a"), "party_blue": Color("4f6bff"), "party_purple": Color("c86bff"),
 	"knit_red": Color("e8465a"), "knit_cream": Color("f4efe6"), "knit_blue": Color("3d8bd8"), "navy": Color("1d2533"),
 	"vent_rock": Color("4a4440"), "vent_glow": Color("d9772e"), "radio_teal": Color("2f9e96"),
+	# the extras (build_extras.py)
+	"beak_dark": Color("3a3026"), "cable_band": Color("f2c14e"), "cable_black": Color("25272c"), "cafe_cream": Color("fbf3e4"), "cafe_green": Color("3f9a7a"), "cafe_green_dark": Color("2c7058"), "cassette": Color("2a2d35"), "container": Color("c8452e"), "container_dark": Color("8f2f20"), "coral": Color("ff7a8a"), "diamond": Color("dff6ff"), "duck": Color("ffd23c"), "knit_blue_light": Color("7ab8f0"), "knit_red_dark": Color("c23447"), "knit_yellow": Color("ffd23c"), "lime": Color("9fd84a"), "lime_dark": Color("4f9a2a"), "marble": Color("efe7d6"), "marble_dark": Color("cfc4ad"), "paper": Color("f2e8cc"), "pearl": Color("f6efe6"), "probe": Color("16181d"), "probe_glow": Color("6ff2ff"), "rust": Color("a5532a"), "socket_grey": Color("9aa6b2"), "sub_dark": Color("3a3f4a"), "sub_glass": Color("7fd8ff"), "sub_yellow": Color("f2b62a"), "tape_brown": Color("5a3a22"), "window_lit": Color("ffd27a"),
 }
 
 static var _meshes := {}
