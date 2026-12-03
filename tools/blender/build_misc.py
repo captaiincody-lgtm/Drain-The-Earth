@@ -113,6 +113,59 @@ def slide_arch(bm, M):  # node-local: x along the slide's side, z along its run;
         ball(bm, (-1.4 + 2.8 * t, 2.62 + 0.35 * math.sin(t * math.pi), 0.06), 0.06, M("coping"), 8, 0.5)
 
 
+def zip_leg(bm, M):  # a 4 m section of tower leg (origin at its foot): a white steel post, an orange collar, bolts
+    lathe(bm, (0, 0, 0), [(0, 0.0), (0.17, 0.0), (0.17, 3.7), (0.0, 3.7)], M("coping"), 12)
+    lathe(bm, (0, 0, 0), [(0.0, 3.7), (0.21, 3.7), (0.23, 3.78), (0.23, 3.92), (0.21, 4.0), (0.0, 4.0)], M("pontoon"), 12)
+    for k in range(6):
+        a = k / 6 * TAU
+        ball(bm, (math.cos(a) * 0.23, 3.85, math.sin(a) * 0.23), 0.03, M("strap"), 5)
+
+
+def zip_foot(bm, M):  # a concrete footing for a leg, with a base plate and four bolts (origin at ground level)
+    rbox(bm, (-0.42, -0.6, -0.42), (0.42, 0.25, 0.42), 0.08, M("stone"))
+    rbox(bm, (-0.3, 0.25, -0.3), (0.3, 0.31, 0.3), 0.02, M("strap"))
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            lathe(bm, (sx * 0.2, 0, sz * 0.2), disc(0.035, 0.3, 0.37), M("chrome"), 6)
+
+
+def zip_brace(bm, M):  # one side of a tower storey: an X of painted beams between two legs (1.7 apart, 4 m up)
+    for a, b in (((-0.82, 0.15), (0.82, 3.85)), ((0.82, 0.15), (-0.82, 3.85))):
+        tube(bm, [(a[0], a[1], 0.0), (b[0], b[1], 0.0)], 0.06, M("pontoon"), 6)
+    lathe(bm, (0, 2.0, 0), disc(0.1, -0.06, 0.06), M("strap"), 8, axis="z")
+
+
+def zip_beam(bm, M):  # a horizontal beam between two legs (1.8 long), with end plates
+    rbox(bm, (-0.9, -0.08, -0.08), (0.9, 0.08, 0.08), 0.03, M("pontoon"))
+    for x in (-0.82, 0.82):
+        rbox(bm, (x - 0.03, -0.13, -0.13), (x + 0.03, 0.13, 0.13), 0.01, M("strap"))
+
+
+def slide_post(bm, M):  # a 1 m slide stilt (stretched to its height in the game; origin at its foot)
+    lathe(bm, (0, 0, 0), [(0, 0.0), (0.2, 0.0), (0.16, 0.08), (0.15, 1.0), (0.0, 1.0)], M("coping"), 12)
+
+
+def slide_cradle(bm, M):  # a U-bracket under the chute (chute-local: x across, y up, z along; the tube centre at y = R)
+    R = 1.7
+    pts = [(math.sin(a) * (R + 0.08), R - math.cos(a) * (R + 0.08), 0.0) for a in [-1.75 + 3.5 * k / 12 for k in range(13)]]
+    tube(bm, pts, 0.07, M("hull_trim"), 6)
+    for sx in (-1.1, 1.1):
+        rbox(bm, (sx - 0.12, -0.35, -0.12), (sx + 0.12, 0.25, 0.12), 0.03, M("hull_trim"))
+    rbox(bm, (-1.3, -0.4, -0.1), (1.3, -0.25, 0.1), 0.03, M("hull_trim"))
+
+
+def slide_deck(bm, M):  # the landing at the top of a slide (node-local, like the arch: x across, z along the run)
+    for k in range(6):
+        z = -2.6 + k * 0.42
+        rbox(bm, (-2.3, -0.12, z - 0.2), (2.3, 0.0, z + 0.2), 0.03, M("wood" if k % 2 else "wood_light"))
+    for sx in (-2.1, 2.1):
+        rbox(bm, (sx - 0.06, -0.45, -2.85), (sx + 0.06, -0.12, 0.0), 0.02, M("wood_dark"))
+        for z in (-2.7, -1.4):
+            rbox(bm, (sx - 0.07, -1.6, z - 0.07), (sx + 0.07, -0.12, z + 0.07), 0.02, M("wood_dark"))
+        rbox(bm, (sx - 0.05, 0.0, -2.75), (sx + 0.05, 1.0, -2.65), 0.02, M("wood_dark"))
+        rbox(bm, (sx - 0.04, 0.9, -2.75), (sx + 0.04, 0.98, 0.0), 0.015, M("wood"))
+
+
 # ------------------------------------------------------------------ beach crabs and gulls
 def beach_crab(bm, M):  # body-local (the old shell: r .13 at y .1, squashed)
     lathe(bm, (0, 0.06, 0), [(0.0, 0.0), (0.15, 0.0), (0.17, 0.025), (0.14, 0.065), (0.07, 0.09), (0.0, 0.095)], M("crab_shell"), 16, xf=scale(1.05, 1, 0.75))

@@ -212,3 +212,6 @@ ending's hatch doors, button pedestal and UFO saucer; the alien bottle's frame; 
 lanterns, planters and benches; the robot's headlamp housings and six hats; the secrets' little chests and
 gems; the vents' chimneys; and the shack's radio. The Reservoir Tank (`build_stages.py 6`) has board
 cladding, corner posts, a ladder to a railed roof walk, an inflow pipe and a two-tone roof.
+The zip-line towers stack 4 m leg sections (`zip_leg`) on concrete footings, with painted beams and
+X-braces at every storey; the cliff slides are striped (vertex colours) with a rolled yellow lip along both
+edges, stand on stilts with a cradle under the chute, and start from a little plank landing.

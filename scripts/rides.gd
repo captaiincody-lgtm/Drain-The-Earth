@@ -291,30 +291,41 @@ func _build_tower(i: int) -> void:
 	g.position = b
 	add_child(g)
 	var legs := [Vector3(-1, 0, -1), Vector3(1, 0, -1), Vector3(1, 0, 1), Vector3(-1, 0, 1)]
+	# the legs: 4 m steel sections stacked to the tower's height on concrete footings; painted beams
+	# at every storey and X-braces between them (Blender models: build_misc.py)
 	for l in legs:
-		var leg := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = .12; cm.bottom_radius = .2; cm.height = H + 1
-		leg.mesh = cm
-		leg.material_override = mat.post
-		leg.position = l * .85 + Vector3(0, (H + 1) / 2 - .5, 0)
-		leg.rotation = Vector3(-l.z * .05, 0, l.x * .05)
+		var foot := Assets.instance("zip_foot")
+		foot.position = l * .85
+		g.add_child(foot)
+		var leg := Node3D.new()
+		leg.position = l * .85 + Vector3(0, .25, 0)
+		leg.rotation = Vector3(-l.z * .02, 0, l.x * .02)
 		g.add_child(leg)
+		var L := H + .25
+		var y := 0.0
+		while y < L - .05:
+			var sec := Assets.instance("zip_leg")
+			sec.position.y = y
+			sec.scale.y = minf(1.0, (L - y) / 4.0)
+			leg.add_child(sec)
+			y += 4.0
 	var hs: Array = []
 	var hh := 3.0
 	while hh < H - 1.5:
 		hs.append(hh)
 		hh += 4.0
-	for h in hs: # cross braces, painted
+	for h in hs:
 		for k in 4:
-			var br := MeshInstance3D.new()
-			var bm := BoxMesh.new()
-			bm.size = Vector3(1.8, .14, .14)
-			br.mesh = bm
-			br.material_override = mat.paint
-			br.position = Vector3(0, h, 0) + Vector3(0, 0, .82).rotated(Vector3.UP, k * PI / 2)
+			var at := Vector3(0, h, 0) + Vector3(0, 0, .85).rotated(Vector3.UP, k * PI / 2)
+			var br := Assets.instance("zip_beam")
+			br.position = at
 			br.rotation.y = k * PI / 2
 			g.add_child(br)
+			if h + 4.0 <= H - .6:
+				var x := Assets.instance("zip_brace")
+				x.position = at
+				x.rotation.y = k * PI / 2
+				g.add_child(x)
 	# the deck (boards, rails, a pennant) and the pulley: Blender models (build_misc.py)
 	var deck := Assets.instance("zip_deck")
 	deck.position.y = H - .6
@@ -389,29 +400,51 @@ func _build_slide(s: Dictionary) -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var sw := SurfaceTool.new()
 	sw.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var ring := 9
+	var ring := 19
 	var n := pts.size()
+	# a rolled lip along both edges of the chute
+	var lip := SurfaceTool.new()
+	lip.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const LS := 8
 	for i in n:
 		var fr := _frame(s, i)
 		var c: Vector3 = pts[i] + fr[2] * CHUTE_R
+		# the chute: teal, with a pale stripe every couple of metres (vertex colours)
+		var band := int(floorf(float(s.cum[i]) / 1.6)) % 3 == 0
+		var col := Color("f4f1ea") if band else Color("2a93a8")
 		for k in ring:
 			var a := lerpf(-1.75, 1.75, k / float(ring - 1))
 			st.set_uv(Vector2(k / float(ring - 1), float(s.cum[i]) / 6.0))
+			st.set_color(col if absf(a) > .45 else col.lerp(Color("bfe9f0"), .35)) # (paler where the water runs)
 			st.set_normal(-(fr[1] * sin(a) - fr[2] * cos(a)))
 			st.add_vertex(c + fr[1] * sin(a) * CHUTE_R - fr[2] * cos(a) * CHUTE_R)
+		for sd in [-1.0, 1.0]:
+			var a: float = 1.75 * sd
+			var out: Vector3 = (fr[1] * sin(a) - fr[2] * cos(a)).normalized()
+			var rim: Vector3 = c + out * (CHUTE_R + .06)
+			var t: Vector3 = fr[0]
+			var e1 := out
+			var e2 := t.cross(out).normalized()
+			for q in LS:
+				var b := q * TAU / LS
+				var nrm := e1 * cos(b) + e2 * sin(b)
+				lip.set_normal(nrm)
+				lip.add_vertex(rim + nrm * .12)
 		for k in 3: # the water running down the middle
 			var a := lerpf(-.5, .5, k / 2.0)
 			sw.set_uv(Vector2(k / 2.0, float(s.cum[i]) / 4.0))
 			sw.add_vertex(c + fr[1] * sin(a) * (CHUTE_R - .06) - fr[2] * cos(a) * (CHUTE_R - .06))
-		if i % 8 == 4 and pts[i].y - G.ground_at(pts[i].x, pts[i].z) > 1.2: # stilts
-			var h: float = pts[i].y - G.ground_at(pts[i].x, pts[i].z) + .5
+		if i % 8 == 4 and pts[i].y - G.ground_at(pts[i].x, pts[i].z) > 1.2: # stilts, with a cradle under the chute
+			var cr := Assets.instance("slide_cradle")
+			cr.basis = Basis(fr[1], fr[2], fr[1].cross(fr[2]))
+			cr.position = pts[i]
+			g.add_child(cr)
 			for sd in [-1.0, 1.0]:
-				var post := MeshInstance3D.new()
-				var cm := CylinderMesh.new()
-				cm.top_radius = .14; cm.bottom_radius = .2; cm.height = h
-				post.mesh = cm
-				post.material_override = mat.post
-				post.position = pts[i] + fr[1] * sd * 1.1 - Vector3(0, h / 2 - .3, 0)
+				var top: Vector3 = pts[i] + fr[1] * sd * 1.1 - fr[2] * .3
+				var gy := G.ground_at(top.x, top.z) - .3
+				var post := Assets.instance("slide_post")
+				post.position = Vector3(top.x, gy, top.z)
+				post.scale.y = maxf(.2, top.y - gy)
 				g.add_child(post)
 	for i in n - 1:
 		for k in ring - 1:
@@ -422,12 +455,27 @@ func _build_slide(s: Dictionary) -> void:
 			var a := i * 3 + k
 			sw.add_index(a); sw.add_index(a + 3); sw.add_index(a + 1)
 			sw.add_index(a + 1); sw.add_index(a + 3); sw.add_index(a + 4)
+	for i in n - 1:
+		for sd in 2:
+			for q in LS:
+				var a := (i * 2 + sd) * LS + q
+				var b := (i * 2 + sd) * LS + (q + 1) % LS
+				var a2 := a + 2 * LS
+				var b2 := b + 2 * LS
+				lip.add_index(a); lip.add_index(a2); lip.add_index(b)
+				lip.add_index(b); lip.add_index(a2); lip.add_index(b2)
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	var cm2: StandardMaterial3D = mat.chute.duplicate()
 	cm2.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cm2.albedo_color = Color.WHITE
+	cm2.vertex_color_use_as_albedo = true
 	mi.material_override = cm2
 	g.add_child(mi)
+	var lm := MeshInstance3D.new()
+	lm.mesh = lip.commit()
+	lm.material_override = mat.chute_out
+	g.add_child(lm)
 	var wi := MeshInstance3D.new()
 	wi.mesh = sw.commit()
 	wi.material_override = mat.water
@@ -451,6 +499,10 @@ func _build_slide(s: Dictionary) -> void:
 	arch.basis = Basis(side, Vector3.UP, side.cross(Vector3.UP))
 	arch.position = pts[0]
 	g.add_child(arch)
+	var landing := Assets.instance("slide_deck") # a little plank landing behind the arch
+	landing.basis = arch.basis.rotated(Vector3.UP, PI) # (it reaches back, away from the drop)
+	landing.position = pts[0] + Vector3(0, .05, 0)
+	g.add_child(landing)
 
 ## tangent, side and up at a chute point
 func _frame(s: Dictionary, i: int) -> Array:
