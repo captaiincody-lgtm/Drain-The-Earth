@@ -92,30 +92,11 @@ func _build() -> void:
 	wheel.position = Vector3(0, DECK_Y + .95, .3)
 	wheel.rotation.x = -1.0
 	hull.add_child(wheel)
-	var tor := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = .17; tm.outer_radius = .23
-	tor.mesh = tm
-	tor.material_override = _m(Color("262a33"))
-	wheel.add_child(tor)
-	var spoke := MeshInstance3D.new()
-	var sm := BoxMesh.new()
-	sm.size = Vector3(.4, .03, .03)
-	spoke.mesh = sm
-	spoke.material_override = tor.material_override
-	wheel.add_child(spoke)
+	wheel.add_child(Assets.instance("boat_wheel")) # a spoked wheel with grips (build_extras.py)
 	prop = Node3D.new()
 	prop.position = Vector3(0, -.5, -3.2)
 	hull.add_child(prop)
-	for k in 3:
-		var bl := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(.06, .34, .04)
-		bl.mesh = bm
-		bl.material_override = _m(Color("c8ccd4"), .3, .8)
-		bl.rotation.z = k * TAU / 3
-		bl.position = Vector3(0, .17, 0).rotated(Vector3(0, 0, 1), k * TAU / 3)
-		prop.add_child(bl)
+	prop.add_child(Assets.instance("boat_prop")) # three bronze blades on a hub
 	var name_l := Label3D.new()
 	name_l.text = "SPLASH 1"
 	name_l.font_size = 36

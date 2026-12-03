@@ -193,12 +193,6 @@ func _clear_beach(node: MultiMeshInstance3D, gone: Dictionary) -> void:
 
 ## a few sand castles along the beach
 func _sand_castles() -> void:
-	var sand := StandardMaterial3D.new()
-	sand.albedo_color = Color("e9cf96")
-	sand.roughness = 1.0
-	var wet := StandardMaterial3D.new()
-	wet.albedo_color = Color("d4b47a")
-	wet.roughness = 1.0
 	var placed := 0
 	for i in 200:
 		if placed >= 9: break
@@ -211,51 +205,7 @@ func _sand_castles() -> void:
 		g.rotation.y = G.hash2(i, 3) * TAU
 		g.scale = Vector3.ONE * (.8 + G.hash2(i, 4) * .6)
 		add_child(g)
-		var base := MeshInstance3D.new()
-		var bm := CylinderMesh.new()
-		bm.top_radius = .7; bm.bottom_radius = .85; bm.height = .35; bm.radial_segments = 14
-		base.mesh = bm
-		base.material_override = wet
-		base.position.y = .17
-		g.add_child(base)
-		var keep := MeshInstance3D.new()
-		var km := BoxMesh.new()
-		km.size = Vector3(.6, .5, .6)
-		keep.mesh = km
-		keep.material_override = sand
-		keep.position.y = .6
-		g.add_child(keep)
-		for t in 4:
-			var a := t * TAU / 4 + PI / 4
-			var tw := MeshInstance3D.new()
-			var tm := CylinderMesh.new()
-			tm.top_radius = .14; tm.bottom_radius = .17; tm.height = .55; tm.radial_segments = 8
-			tw.mesh = tm
-			tw.material_override = sand
-			tw.position = Vector3(cos(a) * .5, .62, sin(a) * .5)
-			g.add_child(tw)
-			var cone := MeshInstance3D.new()
-			var cm := CylinderMesh.new()
-			cm.top_radius = 0; cm.bottom_radius = .17; cm.height = .25; cm.radial_segments = 8
-			cone.mesh = cm
-			cone.material_override = sand
-			cone.position = Vector3(cos(a) * .5, 1.02, sin(a) * .5)
-			g.add_child(cone)
-		var pole := MeshInstance3D.new()
-		var pm := CylinderMesh.new()
-		pm.top_radius = .012; pm.bottom_radius = .012; pm.height = .5
-		pole.mesh = pm
-		pole.position.y = 1.1
-		g.add_child(pole)
-		var flag := MeshInstance3D.new()
-		var fm := BoxMesh.new()
-		fm.size = Vector3(.01, .14, .22)
-		flag.mesh = fm
-		var fc := StandardMaterial3D.new()
-		fc.albedo_color = [Color("e8463c"), Color("2aa3e6"), Color("ffd23c")][i % 3]
-		flag.material_override = fc
-		flag.position = Vector3(0, 1.28, .11)
-		g.add_child(flag)
+		g.add_child(Assets.instance("sand_castle")) # keep, towers, gate, shells and a flag (build_extras.py)
 		G.add_col({"x": x, "z": z, "r": .8 * g.scale.x, "y0": gy, "top": gy + .9 * g.scale.x}, G.col_static)
 		placed += 1
 

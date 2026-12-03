@@ -220,3 +220,6 @@ edges, stand on stilts with a cradle under the chute, and start from a little pl
 mitten, the heart, fish and star charms, the leg warmers), the beach-chair drink's hurricane glass and
 garnish, and the biggest secrets' one-off landmarks (`sec_*`, swapped in by `depot.gd`'s `SECRET_MODELS`;
 the sunken galleon reuses the shipwreck).
+It also makes the event pickups (the parcel, the fallen star, the message bottle), the sand castles, the
+Speed Boat's wheel and propeller, the intake drain's grate and kerb, the big screen's posts and frame, and
+the tsunami: a curling wave with foam along its lip (scaled by `events.gd` as it rolls in).

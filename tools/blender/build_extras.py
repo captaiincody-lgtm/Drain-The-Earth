@@ -348,7 +348,158 @@ def sec_mixtape(bm, M):  # a big cassette (the old one: 2 x 0.3 x 1.3), with ree
             lathe(bm, (x, 0.3, z), disc(0.04, 0.0, 0.012), M("chrome"), 8)
 
 
-ALL = {nm: fn for nm, fn in globals().items() if callable(fn) and nm.split("_")[0] in ("knit", "drink", "sec") and fn.__module__ == "__main__"}
+# ------------------------------------------------------------------ the last small props
+def pickup_parcel(bm, M):  # a cardboard parcel (.7 x .5 x .55, origin at its bottom), pink tape, a label
+    rbox(bm, (-0.35, 0.0, -0.275), (0.35, 0.5, 0.275), 0.03, M("cardboard"))
+    rbox(bm, (-0.36, 0.48, -0.06), (0.36, 0.505, 0.06), 0.005, M("party_pink"))
+    rbox(bm, (-0.06, 0.48, -0.285), (0.06, 0.505, 0.285), 0.005, M("party_pink"))
+    for sx in (-1, 1):
+        rbox(bm, (sx * 0.355 - 0.005, 0.0, -0.06), (sx * 0.355 + 0.005, 0.5, 0.06), 0.0, M("party_pink"))
+    rbox(bm, (0.08, 0.15, 0.275), (0.28, 0.32, 0.285), 0.005, M("paper"))
+    for k in range(3):
+        rbox(bm, (0.1, 0.2 + k * 0.035, 0.284), (0.24 - 0.04 * k, 0.21 + k * 0.035, 0.287), 0.0, M("strap"))
+    tube(bm, bez((-0.1, 0.5, 0.0), (0.0, 0.62, 0.0), (0.1, 0.5, 0.0), 6), 0.02, M("party_pink"), 5)  # a bow
+
+
+def pickup_star(bm, M):  # a puffy five-point fallen star (centred; it glows in the game)
+    b = bmesh.new()
+    pts = []
+    for k in range(10):
+        a = k / 10 * TAU
+        r = 0.42 if k % 2 == 0 else 0.2
+        pts.append((math.sin(a) * r, math.cos(a) * r))
+    top = [b.verts.new(g2b(x, y, 0.0)) for x, y in pts]
+    f = b.verts.new(g2b(0, 0, 0.16))
+    k2 = b.verts.new(g2b(0, 0, -0.16))
+    for i in range(10):
+        j = (i + 1) % 10
+        b.faces.new((top[i], top[j], f))
+        b.faces.new((top[j], top[i], k2))
+    merge_bm(bm, b, M("part"))
+
+
+def pickup_bottle(bm, M):  # a message bottle (along y, centred like the old one), a cork, a rolled note
+    lathe(bm, (0, 0, 0), [(0.0, -0.21), (0.09, -0.21), (0.1, -0.19), (0.1, 0.16), (0.07, 0.25), (0.045, 0.33), (0.045, 0.37), (0.0, 0.37)], M("glass"), 16)
+    lathe(bm, (0, 0, 0), ring(0.045, 0.35, 0.02, 0.008), M("glass"), 12, closed=True)
+    lathe(bm, (0, 0, 0), [(0.0, 0.35), (0.04, 0.35), (0.046, 0.44), (0.0, 0.45)], M("wood_light"), 10)
+    lathe(bm, (0, 0, 0), [(0.04, -0.15), (0.06, -0.14), (0.065, 0.14), (0.045, 0.15)], M("paper"), 12, closed=True)
+    tube(bm, [(0.065, 0.0, 0.0), (0.07, 0.0, 0.03)], 0.012, M("roof_a"), 5)
+
+
+def sand_castle(bm, M):  # a sand castle on its mound: a crenellated keep, four towers with cones, a moat line, a flag
+    lathe(bm, (0, 0, 0), [(0.0, -0.05), (0.92, -0.05), (0.86, 0.12), (0.72, 0.33), (0.0, 0.35)], M("sand_wet"), 18)
+    rbox(bm, (-0.3, 0.33, -0.3), (0.3, 0.82, 0.3), 0.04, M("sand"))
+    for sx in (-1, 0, 1):
+        for sz in (-1, 1):
+            rbox(bm, (sx * 0.22 - 0.06, 0.82, sz * 0.27 - 0.03), (sx * 0.22 + 0.06, 0.92, sz * 0.27 + 0.03), 0.015, M("sand"))
+            rbox(bm, (sz * 0.27 - 0.03, 0.82, sx * 0.22 - 0.06), (sz * 0.27 + 0.03, 0.92, sx * 0.22 + 0.06), 0.015, M("sand"))
+    rbox(bm, (-0.09, 0.33, 0.29), (0.09, 0.56, 0.31), 0.03, M("sand_wet"))  # the gate
+    for t in range(4):
+        a = t * TAU / 4 + math.pi / 4
+        x, z = math.cos(a) * 0.5, math.sin(a) * 0.5
+        lathe(bm, (x, 0, z), [(0.0, 0.33), (0.18, 0.33), (0.16, 0.88), (0.2, 0.9), (0.0, 0.92)], M("sand"), 10, xf=rib(10, 0.05))
+        lathe(bm, (x, 0, z), [(0.0, 0.9), (0.19, 0.9), (0.0, 1.18)], M("sand"), 10)
+        ball(bm, (x + math.cos(a) * 0.17, 0.62, z + math.sin(a) * 0.17), 0.025, M("seashell"), 5, 0.6)
+    tube(bm, [(0, 0.82, 0), (0, 1.38, 0)], 0.012, M("wood_light"), 4)
+    slab(bm, [(0.0, 1.36, 0.0), (0.22, 1.29, 0.0), (0.0, 1.22, 0.0)], 0.01, M("roof_a"))
+    lathe(bm, (0, 0, 0), ring(0.86, 0.02, 0.05, 0.02), M("sand_wet"), 24, closed=True)
+    for k in range(5):  # little shells pressed into the mound
+        a = k * 1.3
+        ball(bm, (math.cos(a) * 0.8, 0.1, math.sin(a) * 0.8), 0.035, M("seashell"), 6, 0.5)
+
+
+def boat_wheel(bm, M):  # the Speed Boat's steering wheel (in the wheel node: the rim lies in the x-y plane... axis z)
+    lathe(bm, (0, 0, 0), [(0.17, -0.025), (0.2, -0.03), (0.23, 0.0), (0.2, 0.03), (0.17, 0.025)], M("strap"), 24, axis="y", closed=True)
+    lathe(bm, (0, 0, 0), disc(0.05, -0.04, 0.04), M("chrome"), 12)
+    for k in range(3):
+        a = k / 3 * TAU
+        tube(bm, [(math.cos(a) * 0.04, 0, math.sin(a) * 0.04), (math.cos(a) * 0.18, 0, math.sin(a) * 0.18)], 0.015, M("chrome"), 5)
+    for k in range(8):  # grips round the rim
+        a = (k + 0.5) / 8 * TAU
+        ball(bm, (math.cos(a) * 0.2, 0.0, math.sin(a) * 0.2), 0.028, M("strap"), 6)
+
+
+def boat_prop(bm, M):  # the Speed Boat's propeller: three twisted bronze blades on a hub (axis z, spins about z)
+    lathe(bm, (0, 0, 0), [(0.0, -0.08), (0.06, -0.06), (0.07, 0.04), (0.0, 0.12)], M("brass"), 12, axis="z")
+    for k in range(3):
+        a = k / 3 * TAU
+        rbox(bm, (-0.06, 0.05, -0.012), (0.06, 0.33, 0.012), 0.02, M("brass"), xf=lambda p, a=a: rot_z(a)(rot_y(0.5)(p)))
+
+
+def drain_grate(bm, M):  # the depot's intake drain (node-local; the dark pit and the swirling water are the game's)
+    HX, HZ = 2.2, 1.6
+    rbox(bm, (-HX - 0.3, -0.5, -HZ - 0.3), (HX + 0.3, 0.02, -HZ + 0.02), 0.06, M("stone"))
+    rbox(bm, (-HX - 0.3, -0.5, HZ - 0.02), (HX + 0.3, 0.02, HZ + 0.3), 0.06, M("stone"))
+    rbox(bm, (-HX - 0.3, -0.5, -HZ), (-HX + 0.02, 0.02, HZ), 0.06, M("stone"))
+    rbox(bm, (HX - 0.02, -0.5, -HZ), (HX + 0.3, 0.02, HZ), 0.06, M("stone"))
+    for (a, b) in (((-HX - 0.05, -HZ - 0.07), (HX + 0.05, -HZ + 0.07)), ((-HX - 0.05, HZ - 0.07), (HX + 0.05, HZ + 0.07)),
+                   ((-HX - 0.07, -HZ), (-HX + 0.07, HZ)), ((HX - 0.07, -HZ), (HX + 0.07, HZ))):
+        rbox(bm, (a[0], -0.03, a[1]), (b[0], 0.05, b[1]), 0.015, M("drain_steel"))
+    for i in range(15):
+        x = -HX + (i + 0.5) * HX * 2 / 15
+        rbox(bm, (x - 0.045, -0.03, -HZ), (x + 0.045, 0.04, HZ), 0.012, M("drain_steel"))
+    rbox(bm, (-HX, -0.04, -0.05), (HX, 0.03, 0.05), 0.01, M("drain_steel"))
+    for sx in (-1, 1):  # bolts at the corners, and a stencilled drop on the kerb
+        for sz in (-1, 1):
+            ball(bm, (sx * (HX + 0.15), 0.03, sz * (HZ + 0.15)), 0.05, M("drain_steel"), 6, 0.5)
+    lathe(bm, (0, 0.025, HZ + 0.16), [(0.0, -0.005), (0.09, -0.005), (0.0, 0.006)], M("drop_blue"), 12)
+
+
+def screen_frame(bm, M):  # the big screen's two carved posts, its frame and a little palm-leaf crest (W 8, H 4.5, y0 2.6)
+    W, H, y0 = 8.0, 4.5, 2.6
+    for s in (-1, 1):
+        x = s * (W * 0.5 - 0.6)
+        lathe(bm, (x, 0, -0.25), [(0.0, -0.3), (0.24, -0.3), (0.2, 0.0)] + [(0.18 if k % 2 else 0.2, 0.6 * k) for k in range(1, 9)] + [(0.0, 5.3)], M("wood_dark"), 10)
+        lathe(bm, (x, 0, -0.25), disc(0.3, -0.35, 0.05), M("stone"), 10)
+    rbox(bm, (-W / 2 - 0.25, y0 - 0.25, -0.24), (W / 2 + 0.25, y0 + H + 0.25, 0.02), 0.1, M("screen_frame"))
+    rbox(bm, (-W / 2 - 0.32, y0 - 0.32, -0.1), (W / 2 + 0.32, y0 - 0.17, 0.06), 0.04, M("wood"))
+    rbox(bm, (-W / 2 - 0.32, y0 + H + 0.17, -0.1), (W / 2 + 0.32, y0 + H + 0.32, 0.06), 0.04, M("wood"))
+    for k in range(5):  # palm fronds fanned over the top
+        a = (k - 2) * 0.35
+        tip = (math.sin(a) * 1.6, y0 + H + 0.3 + math.cos(a) * 1.1, -0.1)
+        P = bez((0.0, y0 + H + 0.3, -0.1), ((tip[0]) * 0.5, tip[1] + 0.3, -0.1), tip, 4)
+        b = bmesh.new()
+        L = [b.verts.new(g2b(p[0] - 0.12 * (1 - i / 4) * math.cos(a), p[1] + 0.12 * (1 - i / 4) * math.sin(a), p[2])) for i, p in enumerate(P)]
+        R = [b.verts.new(g2b(p[0] + 0.12 * (1 - i / 4) * math.cos(a), p[1] - 0.12 * (1 - i / 4) * math.sin(a), p[2])) for i, p in enumerate(P)]
+        for i in range(4):
+            b.faces.new((L[i], L[i + 1], R[i + 1], R[i]))
+        merge_bm(bm, b, M("frond"))
+    ball(bm, (0, y0 + H + 0.35, -0.05), 0.18, M("coconut"), 8)
+
+
+def tsunami_wave(bm, M):  # the tsunami: a curling wave along x (220 m), its section about 1 unit (the game scales it)
+    sec = [(-0.35, -1.8), (0.1, -1.2), (0.6, -0.6), (1.05, 0.0), (1.3, 0.45), (1.25, 0.8), (1.05, 1.05), (0.88, 1.08), (0.82, 0.9), (0.85, 0.72), (0.6, 0.62), (0.2, 0.64), (-0.35, 0.8)]
+    N = 44
+    b = bmesh.new()
+    rows = []
+    for i in range(N + 1):
+        x = -110 + 220 * i / N
+        e = min(1.0, (110 - abs(x)) / 25)  # it tapers at the ends
+        w = 1 + 0.08 * math.sin(x * 0.11) + 0.05 * math.sin(x * 0.37)
+        rows.append([b.verts.new(g2b(x, y * e * w, z * (0.6 + 0.4 * e))) for y, z in sec])
+    n = len(sec)
+    for i in range(N):
+        for k in range(n):
+            b.faces.new((rows[i][k], rows[i][(k + 1) % n], rows[i + 1][(k + 1) % n], rows[i + 1][k]))
+    b.faces.new(rows[0])
+    b.faces.new(list(reversed(rows[-1])))
+    merge_bm(bm, b, M("part"))
+
+
+def tsunami_foam(bm, M):  # the foam along the wave's lip and its back, as lumpy white tubes
+    for line, (y, z, r) in enumerate(((1.12, 0.95, 0.16), (1.3, 0.5, 0.1), (1.05, 0.1, 0.07))):
+        pts = []
+        for i in range(45):
+            x = -108 + 216 * i / 44
+            e = min(1.0, (110 - abs(x)) / 25)
+            pts.append((x, y * e + 0.05 * math.sin(x * 0.5 + line), z * (0.6 + 0.4 * e)))
+        tube(bm, pts, r, M("foam"), 7)
+        for i in range(0, 45, 2):
+            x = pts[i][0]
+            ball(bm, (x, pts[i][1] + 0.04, pts[i][2]), r * (1.2 + 0.5 * math.sin(i * 2.3 + line)), M("foam"), 6, 0.8)
+
+
+ALL = {nm: fn for nm, fn in globals().items() if callable(fn) and nm.split("_")[0] in ("knit", "drink", "sec", "pickup", "sand", "boat", "drain", "screen", "tsunami") and fn.__module__ == "__main__"}
 
 if __name__ == "__main__":
     for nm in (sys.argv[1:] or sorted(ALL)):

@@ -130,27 +130,15 @@ func start(k := "") -> void:
 			data.paid = false
 			var g := Node3D.new()
 			add_child(g)
-			var wave := MeshInstance3D.new()
-			var cy := CylinderMesh.new()
-			cy.top_radius = 1; cy.bottom_radius = 1; cy.height = 220; cy.radial_segments = 20
-			wave.mesh = cy
+			var wave := Assets.instance("tsunami_wave") # a curling wave and its foam (build_extras.py)
 			var wm := StandardMaterial3D.new()
 			wm.albedo_color = Color(.12, .55, .62, .85)
 			wm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			wm.roughness = .1
 			wm.metallic = .2
 			wave.material_override = wm
-			wave.rotation.z = PI / 2
 			g.add_child(wave)
-			var crest := MeshInstance3D.new()
-			var cc := CylinderMesh.new()
-			cc.top_radius = .45; cc.bottom_radius = .45; cc.height = 222; cc.radial_segments = 10
-			crest.mesh = cc
-			var fm := StandardMaterial3D.new()
-			fm.albedo_color = Color(.95, .98, 1)
-			fm.roughness = .9
-			crest.material_override = fm
-			crest.rotation.z = PI / 2
+			var crest := Assets.instance("tsunami_foam")
 			g.add_child(crest)
 			data.node = g
 			data.wave = wave
@@ -287,9 +275,8 @@ func _tsunami(dt: float) -> void:
 	var g: Node3D = data.node
 	g.position = Vector3(p.x, L + r * .35, p.y)
 	g.rotation.y = atan2(dir.x, dir.y)
-	data.wave.scale = Vector3(r * 1.4, 1, r * 1.6) # tall, and stretched toward the shore: a steep front
-	data.crest.position = Vector3(0, r * 1.3, r * .5)
-	data.crest.scale = Vector3(1 + r * .25, 1, 1 + r * .25)
+	data.wave.scale = Vector3(1, r * 1.4, r * 1.6) # tall, and stretched toward the shore: a curling front
+	data.crest.scale = data.wave.scale
 	for sprays in 3:
 		if u >= 1 or randf() > dt * 30: continue
 		var side := (randf() - .5) * 200
@@ -988,78 +975,21 @@ func _wash_up_bottles() -> void:
 func _pickup(at: Vector3, what: String, value: float) -> void:
 	var n := Node3D.new()
 	add_child(n)
+	# Blender models (build_extras.py)
 	if what == "parcel":
-		var box := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(.7, .5, .55)
-		box.mesh = bm
-		var bmat := StandardMaterial3D.new()
-		bmat.albedo_color = Color("c8935a")
-		box.material_override = bmat
-		box.position.y = .25
-		n.add_child(box)
-		for r in [0.0, PI / 2]:
-			var tape := MeshInstance3D.new()
-			var tm := BoxMesh.new()
-			tm.size = Vector3(.74, .52, .1)
-			tape.mesh = tm
-			var tmat := StandardMaterial3D.new()
-			tmat.albedo_color = Color("ff5b7a")
-			tape.material_override = tmat
-			tape.position.y = .25
-			tape.rotation.y = r
-			n.add_child(tape)
+		n.add_child(Assets.instance("pickup_parcel"))
 	elif what == "star":
-		var m := MeshInstance3D.new()
-		var pm := PrismMesh.new()
-		pm.size = Vector3(.5, .7, .5)
-		m.mesh = pm
+		var m := Assets.instance("pickup_star")
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = Color(1, .85, .4)
 		mat.emission_enabled = true
 		mat.emission = Color(1, .75, .3)
 		mat.emission_energy_multiplier = 2.0
 		m.material_override = mat
+		m.position.y = -.15
 		n.add_child(m)
-		var m2 := m.duplicate()
-		m2.rotation.x = PI
-		m2.position.y = -.35
-		n.add_child(m2)
 	else:
-		var glass := StandardMaterial3D.new()
-		glass.albedo_color = Color(.4, .75, .5, .55)
-		glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		glass.roughness = .1
-		var b := MeshInstance3D.new()
-		var c := CylinderMesh.new()
-		c.top_radius = .1; c.bottom_radius = .1; c.height = .42
-		b.mesh = c
-		b.material_override = glass
-		n.add_child(b)
-		var neck := MeshInstance3D.new()
-		var nc := CylinderMesh.new()
-		nc.top_radius = .04; nc.bottom_radius = .1; nc.height = .16
-		neck.mesh = nc
-		neck.material_override = glass
-		neck.position.y = .29
-		n.add_child(neck)
-		var cork := MeshInstance3D.new()
-		var ck := CylinderMesh.new()
-		ck.top_radius = .045; ck.bottom_radius = .04; ck.height = .07
-		cork.mesh = ck
-		var cm := StandardMaterial3D.new()
-		cm.albedo_color = Color("a0703c")
-		cork.material_override = cm
-		cork.position.y = .4
-		n.add_child(cork)
-		var paper := MeshInstance3D.new()
-		var pc := CylinderMesh.new()
-		pc.top_radius = .05; pc.bottom_radius = .05; pc.height = .3
-		paper.mesh = pc
-		var pmm := StandardMaterial3D.new()
-		pmm.albedo_color = Color("f1e3c0")
-		paper.material_override = pmm
-		n.add_child(paper)
+		n.add_child(Assets.instance("pickup_bottle"))
 		n.rotation = Vector3(PI / 2 - .2, randf() * TAU, 0)
 	pickups.append({"node": n, "pos": at, "what": what, "value": value, "t": 0.0})
 

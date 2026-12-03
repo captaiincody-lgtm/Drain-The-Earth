@@ -629,10 +629,6 @@ func update_drain() -> void:
 	drain_top = gy + .05
 	drain_node.position = Vector3(DRAIN_C.x, gy, DRAIN_C.y)
 	drain_node.rotation = Vector3(atan(g.y), 0, -atan(g.x))
-	var steel := StandardMaterial3D.new()
-	steel.albedo_color = Color("7d8790")
-	steel.metallic = .8
-	steel.roughness = .35
 	var dark := StandardMaterial3D.new()
 	dark.albedo_color = Color("141a20")
 	dark.roughness = 1.0
@@ -643,19 +639,12 @@ func update_drain() -> void:
 	water.metallic = .2
 	# the concrete kerb, the dark pit under the bars, and the bars themselves
 	var top := .05 # (relative to the node, which sits on the sand)
-	_dbox(Vector3(DRAIN_HX * 2 + .5, .5, DRAIN_HZ * 2 + .5), Vector3(0, top - .27, 0), _mat_c(Color("c9c3b5")))
+	var grate := Assets.instance("drain_grate") # the kerb, frame, bars and bolts (build_extras.py)
+	grate.position.y = top - .02
+	drain_node.add_child(grate)
 	_dbox(Vector3(DRAIN_HX * 2 - .1, .05, DRAIN_HZ * 2 - .1), Vector3(0, top - .25, 0), dark)
 	var wpl := _dbox(Vector3(DRAIN_HX * 2 - .2, .02, DRAIN_HZ * 2 - .2), Vector3(0, top - .2, 0), water)
 	wpl.name = "swirl"
-	_dbox(Vector3(DRAIN_HX * 2 + .1, .08, .14), Vector3(0, top - .04, -DRAIN_HZ), steel)
-	_dbox(Vector3(DRAIN_HX * 2 + .1, .08, .14), Vector3(0, top - .04, DRAIN_HZ), steel)
-	_dbox(Vector3(.14, .08, DRAIN_HZ * 2), Vector3(-DRAIN_HX, top - .04, 0), steel)
-	_dbox(Vector3(.14, .08, DRAIN_HZ * 2), Vector3(DRAIN_HX, top - .04, 0), steel)
-	var nb := 15
-	for i in nb:
-		var x := -DRAIN_HX + (i + .5) * DRAIN_HX * 2 / nb
-		_dbox(Vector3(.09, .07, DRAIN_HZ * 2), Vector3(x, top - .04, 0), steel)
-	_dbox(Vector3(DRAIN_HX * 2, .06, .1), Vector3(0, top - .05, 0), steel)
 	# the pipe to the depot, half buried in the sand
 	var dp := dump_point()
 	var a := Vector3(DRAIN_C.x - DRAIN_HX, gy - .05, DRAIN_C.y)
@@ -669,7 +658,7 @@ func update_drain() -> void:
 		pts.append(p)
 	var pm := MeshInstance3D.new()
 	pm.mesh = _tube(pts, .22)
-	pm.material_override = steel
+	pm.material_override = Assets.material("drain_steel")
 	add_child(pm)
 	drain_node.set_meta("pipe", pm)
 
@@ -770,30 +759,13 @@ func _make_screen() -> void:
 	screen_node.position = Vector3(SCREEN_C.x, gy, SCREEN_C.y)
 	var look := Vector2(4.0, 30.0) - SCREEN_C # it faces the boardwalk
 	screen_node.rotation.y = atan2(look.x, look.y)
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color("1d2026")
-	dark.roughness = .35
-	dark.metallic = .3
-	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color("6e4a2c")
-	wood.roughness = .9
 	var W := 8.0
 	var H := 4.5
 	var y0 := 2.6
-	for s in [-1, 1]: # two thick posts, bamboo-ish
-		var p := MeshInstance3D.new()
-		var cm := CylinderMesh.new(); cm.top_radius = .16; cm.bottom_radius = .2; cm.height = y0 + H * .6
-		p.mesh = cm
-		p.material_override = wood
-		p.position = Vector3(s * (W * .5 - .6), cm.height * .5 - .3, -.25)
-		screen_node.add_child(p)
+	# carved posts, a chunky frame and a palm-leaf crest (build_extras.py); the colliders stay
+	screen_node.add_child(Assets.instance("screen_frame"))
+	for s in [-1, 1]:
 		G.add_col({"x": SCREEN_C.x + cos(screen_node.rotation.y) * s * (W * .5 - .6), "z": SCREEN_C.y - sin(screen_node.rotation.y) * s * (W * .5 - .6), "r": .25, "y0": gy, "top": gy + y0 + H}, G.col_static)
-	var bez := MeshInstance3D.new()
-	var bm := BoxMesh.new(); bm.size = Vector3(W + .3, H + .3, .25)
-	bez.mesh = bm
-	bez.material_override = dark
-	bez.position = Vector3(0, y0 + H * .5, -.1)
-	screen_node.add_child(bez)
 	screen_vp = SubViewport.new()
 	screen_vp.size = Vector2i(1024, 576)
 	screen_vp.transparent_bg = false
