@@ -785,7 +785,7 @@ func fresh() -> Dictionary:
 		"vol": {"master": .8, "music": .6, "sfx": .8}, "autoCam": true, "shadows": true, "look": LOOK0.duplicate(), "tab": "tools",
 		"orderAt": 0.0, "firstBubble": false, "day": 0, "dry": false, "dropWin": 0.0, "firstDropPaid": false, "encT": 0.0, "evLast": {}, "missed": [], "firstVisit": false, "welcome": false, "quietUntil": 0.0,
 		"claimed": {}, "books": {}, "partied": false, "pinBuy": {}, "showProject": true, "reduceMotion": false,
-		"mode": mode, "cleanGot": {}, "cleanPay": 0.0, "cleanKg": 0.0, "cleanPcs": 0, "cleanFacts": [], "cleanMile": []}
+		"mode": mode, "cleanGot": {}, "cleanPay": 0.0, "cleanKg": 0.0, "cleanPcs": 0, "cleanFacts": [], "cleanMile": [], "crew": {}, "cleanFreed": [], "cleanSpill": {}}
 
 ## Who owns what, for co-op later (the director's brief, Phase E): shared state is the world and the
 ## crew's joint project (one copy, owned by the host); personal state belongs to each robot (its own
@@ -795,7 +795,7 @@ const SHARED_KEYS := ["ver", "profile", "D", "R", "oceanGone", "order", "orderAt
 	"regions", "regionsCleared", "boat", "boatPos", "boatHull", "boatEng", "boatTank", "boatWater", "boatIntake", "boatDriven", "zipRides", "slideRides", "fpCleared", "pumpNet", "firstWreck", "coins", "gems", "own",
 	"drops", "nextDrop", "dropWin", "firstDropPaid", "nextEvent", "encT", "nextVisit", "nextWeather", "evLast", "missed", "firstVisit", "welcome", "quietUntil",
 	"mUp", "tod", "day", "relics", "chests", "pearls", "trinkets", "sights", "pinged", "found", "drain", "ref", "relay", "relayLen", "relayPump", "relayPos", "relayBuf", "fp", "pumps", "news", "played", "started", "won", "dry", "saved", "maxTrap",
-	"claimed", "books", "mode", "cleanGot", "cleanKg", "cleanPcs", "cleanFacts", "cleanMile"]
+	"claimed", "books", "mode", "cleanGot", "cleanKg", "cleanPcs", "cleanFacts", "cleanMile", "crew", "cleanFreed", "cleanSpill"]
 const PERSONAL_KEYS := ["carry", "arm", "armMax", "tank", "tankMax", "armUp", "tankUp", "jet", "jThrust", "jVec", "jFuel", "jRech", "claws", "reach", "spout",
 	"subTab", "toolCat", "robCat", "funCat", "machCat", "recCat", "song", "maxDepth", "tapes", "servo", "spring", "dbl", "turbo", "jets", "slick", "prop", "skim", "magnet", "wallrun", "gulp",
 	"ballast", "floaty", "cannon", "luck", "compound", "bubbleVal", "rainbow", "duck", "petCrab", "petSlug", "pet", "duckPaddle", "duckNose", "hats", "hat",

@@ -137,7 +137,15 @@ The trash sits in 48 m cells (128 × 128 of them tile the wrapping world exactly
 
 How dirty a place is shows: the `sick` shader global (the zone you're in) turns the water murky olive with oily slicks, browns the seagrass and bleaches the coral (`flora.gdshader`), thickens and darkens the underwater fog, and thins out the fish (`life.gd` spawns at 20% where it's filthy, 100% where it's clean). Real facts come up as cards with their sources: the first time you pick up each kind of trash, when you first recycle, and when you restore some zones.
 
-Still to come (see the design doc): drones and machines for the deep, shipwrecks and toxic spills with pipes and tanks, rescues, and the ending with people back on a clean beach.
+The world around the trash is `scripts/clean_world.gd` (models: `tools/blender/build_people.py`):
+
+- **People** come back to the beach as the beach and shallows get cleaner (none below 20%, all 36 by 95%): sunbathers on towels, people standing about and swimming, kids with buckets. The ones standing turn and wave when the robot comes near, and each says hello once.
+- **The Cleanup Crew** (the Workshop's Cleanup Crew tab, in place of Machines): Beach Rake, Skimmer, Reef Diver, Shelf Crawler, Twilight Sub, Deep ROV and Trench Lander, up to five of each. Each works its own zones at a few pieces a minute, taking real pieces from the same finite pool (only what it can lift), and pays you 60% of what they'd fetch by hand. The rakes and skimmers can be seen at work near the depot.
+- **Rescues**: ten sea turtles tangled in ghost nets, from the shallows to the shelf, always in the same places. Hold E beside one to cut it free; it swims off.
+- **Leaking wrecks**: a coastal tanker on the shelf, a cargo ship of corroding chemical drums in the twilight zone and a wartime tanker in the midnight zone, each with a plume rising from a gash in the hull and a slick on the surface above. Hold E at the leak to pump it into your tank (it's recycled like the rest); each wreck is worth 12% of its zone's health, and the slick shrinks as you go.
+- **The end**: when every zone is restored, the beach fills up, the ending theme plays, the credits roll (with where the facts came from), and you can keep playing in the clean ocean or start a new, filthy world.
+
+Still to come: pipes and surface tanks for the spills (instead of carrying them), and more kinds of animals to rescue.
 
 ## Saves
 

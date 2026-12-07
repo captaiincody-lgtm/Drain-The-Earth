@@ -4,6 +4,7 @@ class_name Assets
 ## everything else.
 
 const PALETTE := {
+	"reef": Color.WHITE, # (the build_v2 models: their colours are all in the vertex colours)
 	"bamboo": Color("d6ad5c"), "bamboo_ring": Color("9a7232"),
 	"wood": Color("b0723f"), "wood_light": Color("c98a4e"), "wood_dark": Color("75462a"),
 	"thatch": Color("d9ae5c"), "thatch_light": Color("e8c477"), "thatch_dark": Color("7d5a2e"),

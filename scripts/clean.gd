@@ -73,6 +73,8 @@ const FACTS := {
 	"kind:drum": ["From 1946 to 1993, thirteen countries dumped radioactive waste at sea, mostly low-level waste sealed in drums. An amendment to the London Convention banned it in 1993.", "IAEA inventory of radioactive waste disposals at sea"],
 	"kind:foam": ["Plastic production grew from 2 million metric tons a year in 1950 to over 400 million in 2015, outgrowing almost every other man-made material.", "Geyer, Jambeck & Law, Science Advances (2017)"],
 	"zone:patch": ["The Great Pacific Garbage Patch holds at least 79,000 tonnes of floating plastic over 1.6 million km², about three times the size of France. Almost half of it by weight is fishing nets.", "Lebreton et al., Scientific Reports (2018)"],
+	"rescue": ["Every one of the seven species of sea turtle has been found entangled in marine debris, along with nearly a third of seabird species and nearly 40% of marine mammals: over 350 species in all.", "NOAA Marine Debris Program, citing Kühn & van Franeker (2020)"],
+	"wreck": ["There are around 8,500 \"potentially polluting wrecks\" on the sea floor, about 1,600 of them tankers, most sunk in the two World Wars. As their steel corrodes, the oil still inside them leaks out.", "Michel et al., International Oil Spill Conference (2005); IUCN (2023)"],
 	"zone:hadal": ["The deepest piece of trash on record is a plastic bag, found 10,898 m down in the Mariana Trench. Of the debris logged in the deep sea, a third was large plastic, and 89% of that was single-use.", "Chiba et al., Marine Policy (2018)"],
 }
 
@@ -96,6 +98,11 @@ var heavy_t := 0.0
 var full_t := 0.0
 var sick := 1.0
 var _hp_t := 0.0
+var world: CleanWorld # people, the crew, rescues, leaking wrecks (clean_world.gd)
+var wreck_xz: Array = [] # where the wrecks lie
+var spill_h: Array = [] # per zone: the harm of one leaking wreck there (0 if none)
+var dirty := false # a piece went from a cell near you (the crew): redraw
+var _dirty_t := 0.0
 
 func _ready() -> void:
 	shader = Shader.new()
@@ -179,6 +186,14 @@ func _survey() -> void:
 			for e in items:
 				tot_h[z] += float(INFO[KINDS[e[0]]].harm)
 				tot_n[z] += int(INFO[KINDS[e[0]]].pcs)
+	# the leaking wrecks: each adds to its zone's harm, and pumping it out counts toward the health
+	wreck_xz = CleanWorld.wreck_spots()
+	spill_h.clear()
+	for i in ZONES.size(): spill_h.append(0.0)
+	for w in CleanWorld.WRECKS:
+		var zi: int = w.zi
+		spill_h[zi] = tot_h[zi] * CleanWorld.WRECK_HARM
+		tot_h[zi] += spill_h[zi]
 
 ## a cell's pieces: [kind index, position, yaw, depth, floats]. Without `full`, only the kinds
 ## (the same random draws either way, so the survey and what you see always agree)
@@ -229,7 +244,7 @@ func _gen(k: Vector2i, full: bool) -> Array:
 			var w := G.water_at(x, z)
 			if w.size() and w[0] > gy + .3: y = w[0] - .02
 			else: floats = false
-		out.append([ki, Vector3(x, y, z), yaw, -gy, floats])
+		out.append([ki, Vector3(x, y, z), yaw, 30.0 if floats else -gy, floats])
 	return out
 
 const LITTER := ["butt", "wrapper", "bottle", "cup", "can", "bag", "rings", "foam"]
@@ -279,7 +294,11 @@ func recount() -> void:
 			if m & (1 << i):
 				got_h[zi] += float(INFO[KINDS[items[i][0]]].harm)
 				got_n[zi] += int(INFO[KINDS[items[i][0]]].pcs)
+	var sp: Dictionary = G.S.get("cleanSpill", {})
+	for w in CleanWorld.WRECKS:
+		got_h[w.zi] += spill_h[w.zi] * clampf(float(sp.get(w.id, 0.0)) / float(w.kg), 0, 1)
 	cur = Vector2i(1 << 20, 0)
+	if world: world.refresh()
 
 func _mask(k: Vector2i) -> int: return int(G.S.cleanGot.get("%d,%d" % [k.x, k.y], 0))
 
@@ -307,9 +326,16 @@ func restored(zi: int) -> bool: return tot_h[zi] <= 0 or health(zi) >= RESTORED
 func _process(dt: float) -> void:
 	var P: Player = G.player
 	if P == null: return
+	if world == null and G.depot and G.state != "": # (after the depot's set up)
+		world = CleanWorld.new()
+		add_child(world)
+		world.setup(wreck_xz)
 	var ck := Vector2i(floori(P.x / TC), floori(P.z / TC))
-	if ck != cur:
+	_dirty_t -= dt
+	if ck != cur or (dirty and _dirty_t <= 0):
 		cur = ck
+		dirty = false
+		_dirty_t = .5
 		_fill()
 	if G.state == "play" and not G.main.ui.paused:
 		_pickups(P)
@@ -401,13 +427,7 @@ func _take(P: Player, e: Array, uk: Vector2i) -> void:
 	var kind: String = KINDS[e[1]]
 	var wk: Vector2i = e[4]
 	var info: Dictionary = INFO[kind]
-	var key := "%d,%d" % [wk.x, wk.y]
-	G.S.cleanGot[key] = int(G.S.cleanGot.get(key, 0)) | (1 << int(e[0]))
-	var zi: int = cell_zone.get(wk, -1)
-	var was := restored(zi) if zi >= 0 else true
-	if zi >= 0:
-		got_h[zi] += float(info.harm)
-		got_n[zi] += int(info.pcs)
+	var zi := _collect(wk, int(e[0]), kind)
 	G.S.carry = float(G.S.carry) + float(info.kg)
 	G.S.cleanPay = float(G.S.get("cleanPay", 0.0)) + pay(kind, float(e[3]))
 	G.S.cleanPcs = int(G.S.get("cleanPcs", 0)) + int(info.pcs)
@@ -417,9 +437,59 @@ func _take(P: Player, e: Array, uk: Vector2i) -> void:
 	G.popup("%s · %s" % [info.n, kg_txt(float(info.kg))])
 	if G.robot: G.robot.AN.happy = .6
 	fact("kind:" + kind)
-	if zi >= 0 and not was and restored(zi): _restored(zi)
-	_milestones()
 	_fill()
+
+## a piece is gone from the world (you, or the crew): mark it, count it, and celebrate what that finishes
+func _collect(wk: Vector2i, q: int, kind: String) -> int:
+	var key := "%d,%d" % [wk.x, wk.y]
+	G.S.cleanGot[key] = int(G.S.cleanGot.get(key, 0)) | (1 << q)
+	var zi: int = cell_zone.get(wk, -1)
+	if zi >= 0:
+		var was := restored(zi)
+		got_h[zi] += float(INFO[kind].harm)
+		got_n[zi] += int(INFO[kind].pcs)
+		if not was and restored(zi): _restored(zi)
+	_milestones()
+	return zi
+
+## progress on a leaking wreck (clean_world.gd)
+func spill_harm(zi: int) -> float: return spill_h[zi]
+func spill_progress(zi: int, h: float) -> void:
+	var was := restored(zi)
+	got_h[zi] += h
+	if not was and restored(zi): _restored(zi)
+	_milestones()
+
+## one piece for the crew: from their zones, light enough for them to lift. Returns what it paid,
+## or -1 when there's nothing left they can take
+var _crew_scan := {}
+func crew_take(zones: Array, lift: float, share: float) -> float:
+	for zi in zones:
+		if left_n(zi) <= 0: continue
+		var cells: PackedInt32Array = zone_cells[zi]
+		if cells.is_empty(): continue
+		var start: int = _crew_scan.get(zi, randi() % cells.size())
+		for step in mini(cells.size(), 300):
+			var ci := (start + step) % cells.size()
+			var k := unpack(cells[ci])
+			var m := _mask(k)
+			var n: int = cell_n.get(k, 0)
+			if m == (1 << n) - 1: continue
+			var items := _gen(k, false)
+			for q in items.size():
+				if m & (1 << q): continue
+				var kind: String = KINDS[items[q][0]]
+				if float(INFO[kind].kg) > lift: continue
+				_crew_scan[zi] = ci
+				_collect(k, q, kind)
+				var d := 30.0 if zi == 3 else maxf(0.0, -G.ground_at((k.x + .5) * TC, (k.y + .5) * TC))
+				var paid := pay(kind, d) * share * G.coin_mult()
+				G.earn(paid, "crew")
+				G.S.cleanPcs = int(G.S.get("cleanPcs", 0)) + int(INFO[kind].pcs)
+				if absi(wrapi_c(k.x - cur.x)) <= TR and absi(wrapi_c(k.y - cur.y)) <= TR: dirty = true
+				return paid
+		_crew_scan[zi] = (start + 300) % cells.size()
+	return -1.0
 
 func pay(kind: String, d: float) -> float:
 	return float(INFO[kind].pay) * (1.0 + maxf(d, 0.0) / 40.0)
@@ -439,6 +509,7 @@ func _restored(zi: int) -> void:
 	G.earn(bonus, "cleanup", "clean-zone:" + String(Z.id))
 	G.main.ui.reward(3, "You restored %s!" % Z.n, "+%s%s · +%s%d · the wildlife is coming back" % [G.RD, G.money(bonus), G.GM, gems])
 	fact("zone:" + String(Z.id))
+	if current_zone() < 0 and world: world.finale()
 
 func _milestones() -> void:
 	var o := overall()
@@ -493,6 +564,7 @@ func entries(P) -> Array:
 		var sub := "%d%% clean · %s pieces left" % [floori(h * 100), G.fmt_int(left_n(zi))] if not dn else ""
 		out.append({"key": "zone:" + String(Z.id), "t": "Restore " + String(Z.n), "sub": sub, "done": dn, "check": true,
 			"target": target(zi, P) if not dn and zi == cz else null, "kind": "clean", "dim": zi != cz and not dn, "bar": h})
+	if world: out.append_array(world.leads(P))
 	if heavy_seen != "" and INFO[heavy_seen].kg > G.cap():
 		out.append({"key": "lead:heavy", "t": "%s is too heavy (%s)" % [INFO[heavy_seen].n, kg_txt(INFO[heavy_seen].kg)], "sub": "A bigger tank can lift it", "done": false, "check": false, "target": null, "kind": "lead"})
 	return out
@@ -542,6 +614,16 @@ func debug_nearest(P) -> Vector3:
 	return t[0] if t != null else Vector3(P.x, P.y, P.z)
 func debug_patch() -> Vector3:
 	return Vector3(patch_c.x, 0, patch_c.y)
+func debug_clean_all() -> void:
+	for zi in ZONES.size():
+		for pk in zone_cells[zi]:
+			var k := unpack(pk)
+			G.S.cleanGot["%d,%d" % [k.x, k.y]] = (1 << int(cell_n[k])) - 1
+	var sp := {}
+	for w in CleanWorld.WRECKS: sp[w.id] = w.kg
+	G.S.cleanSpill = sp
+	recount()
+	if world: world.finale()
 func debug_clean_zone(zi: int) -> void:
 	for pk in zone_cells[zi]:
 		var k := unpack(pk)

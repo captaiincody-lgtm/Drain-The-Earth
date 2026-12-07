@@ -77,6 +77,7 @@ const TAB_SVG := {
 	"tools": "<path d='M12 3 C12 3 5 11 5 15 a7 7 0 0 0 14 0 C19 11 12 3 12 3 Z'/><path d='M9 15 a3 3 0 0 0 3 3'/>",
 	"upgrades": "<circle cx='12' cy='12' r='9'/><path d='M12 17 V7 M7.5 11.5 L12 7 L16.5 11.5'/>",
 	"robot": "<rect x='5' y='8' width='14' height='11' rx='2'/><path d='M12 8 V4'/><circle cx='12' cy='3.5' r='1.2'/><circle cx='9' cy='13' r='1.3'/><circle cx='15' cy='13' r='1.3'/><path d='M9.5 16.5 H14.5'/>",
+	"crew": "<rect x='4' y='10' width='16' height='8' rx='2'/><path d='M8 10 V7 H16 V10'/><circle cx='8' cy='19' r='1.6'/><circle cx='16' cy='19' r='1.6'/><path d='M12 7 V4'/>",
 	"machines": "<circle cx='12' cy='12' r='3.2'/><path d='M12 2.5 V5.5 M12 18.5 V21.5 M2.5 12 H5.5 M18.5 12 H21.5 M5.3 5.3 L7.4 7.4 M16.6 16.6 L18.7 18.7 M5.3 18.7 L7.4 16.6 M16.6 7.4 L18.7 5.3'/><circle cx='12' cy='12' r='6.5'/>",
 	"depot": "<ellipse cx='12' cy='6' rx='7' ry='2.5'/><path d='M5 6 V18 a7 2.5 0 0 0 14 0 V6'/><path d='M5 12 a7 2.5 0 0 0 14 0'/>",
 	"explore": "<circle cx='12' cy='12' r='9'/><path d='M15.5 8.5 L13.4 13.4 L8.5 15.5 L10.6 10.6 Z'/>",
@@ -594,7 +595,8 @@ func _hud_clean(P: Player, cam: Camera3D) -> void:
 	else: ptxt.text = "Recycled so far: %s · %s pieces" % [Clean.kg_txt(float(S.get("cleanKg", 0.0))), G.fmt_int(int(S.get("cleanPcs", 0)))]
 	sub.text = "Recycled %s · %s pieces picked up" % [Clean.kg_txt(float(S.get("cleanKg", 0.0))), G.fmt_int(int(S.get("cleanPcs", 0)))]
 	coins.text = G.RD + G.money(S.coins) + ("    %s%d" % [G.GM, S.gems] if S.gems > 0 else "")
-	rate.text = _boost_text().strip_edges()
+	var cw: CleanWorld = C.world
+	rate.text = (("+" + G.RD + G.money(cw.crew_pay_min) + "/min from your crew") if cw and cw.crew_pay_min > 0 else "") + _boost_text()
 	Achievements.update()
 	_update_project()
 	_update_boost_list()
@@ -627,6 +629,8 @@ func _hud_clean(P: Player, cam: Camera3D) -> void:
 	elif G.events.uncle_near(P): msg = "E: talk to " + G.events.visitor_name()
 	elif P.onG and G.beach.near_chair(P) != null: msg = "E: kick back in the beach chair"
 	elif G.depot.near_radio(P): msg = "E: change the radio station · now: " + String(G.sfx.SONGS[S.song].n)
+	elif cw and cw.rescue_hint(P) != "": msg = cw.rescue_hint(P)
+	elif cw and cw.wreck_hint(P) != "": msg = cw.wreck_hint(P)
 	elif P.dump > 0: msg = "Recycling…"
 	elif P.slide: msg = "Wheee! Space to hop up"
 	elif P.climb: msg = "Climbing · push into the wall to go up · Space to wall-jump · pull away to let go"
@@ -671,7 +675,8 @@ func show_fact(text: String, src: String) -> void:
 
 ## the Workshop's tabs (Clean the Earth has no machines draining anything)
 func tabs_list() -> Array:
-	return TABS.filter(func(t): return t[0] != "machines") if G.clean else TABS
+	if not G.clean: return TABS
+	return TABS.map(func(t): return ["crew", "Cleanup Crew"] if t[0] == "machines" else t)
 
 func _boost_text() -> String:
 	var ev: String = G.events.active_text() if G.events else ""
@@ -1318,6 +1323,7 @@ func render_menu() -> void:
 		"upgrades": body.add_child(_tab_upgrades())
 		"robot": body.add_child(_tab_robot())
 		"machines": opts_narrow = false; _tab_machines(body)
+		"crew": opts_narrow = false; _tab_crew(body)
 		"depot": opts_narrow = false; _tab_depot(body)
 		"records": body.add_child(_tab_records())
 		"explore": _tab_explore(body)
@@ -1543,6 +1549,25 @@ func _buy_mpart(k: int, q: String, cost: float) -> void:
 	if not _pay(cost): return
 	G.mparts(k)[q] += 1
 	_done_buy()
+
+## Clean the Earth: the cleanup crew, a machine per zone (clean_world.gd)
+func _tab_crew(body: VBoxContainer) -> void:
+	body.add_child(intro_p("Machines that clean while you do. Each works its own zones, picks up real pieces from the same trash you're after (so they never run forever), and recycles them for you at %d%% of the price. Big things need a crew that can lift them." % roundi(CleanWorld.CREW_SHARE * 100)))
+	var cards: Array = []
+	var C: Clean = G.clean
+	for c in CleanWorld.CREW:
+		var n := CleanWorld.crew_n(c.id)
+		var zn: Array = c.zones.map(func(z): return String(Clean.ZONES[z].n))
+		var left := 0
+		for z in c.zones: left += C.left_n(z)
+		var eff := "%d pieces a minute each · lifts up to %s · works %s" % [roundi(c.rate), Clean.kg_txt(c.lift), " and ".join(zn)]
+		if left == 0: eff += " · nothing left there"
+		var full := n >= CleanWorld.CREW_MAX
+		var cost := CleanWorld.crew_cost(c)
+		var cc: Dictionary = c
+		cards.append(card(String(c.n) + (" · %d of %d" % [n, CleanWorld.CREW_MAX] if n else ""), String(c.d), {"eff": eff, "lv": n, "max": CleanWorld.CREW_MAX,
+			"btn": "All %d hired" % CleanWorld.CREW_MAX if full else buy_btn(cost, func(): if C.world and C.world.buy_crew(cc): render_menu()), "cls": "done" if full else ""}))
+	body.add_child(grid(cards))
 
 func _tab_depot(body: VBoxContainer) -> void:
 	var S: Dictionary = G.S
@@ -2246,6 +2271,23 @@ const CREDITS := [
 	["gap", ""],
 	["title", "Thanks for playing!"],
 ]
+const CREDITS_CLEAN := [
+	["title", "Clean the Earth"],
+	["head", "A game by"], ["name", "Cody"],
+	["head", "Built with"], ["name", "Claude, by Anthropic"],
+	["head", "Engine"], ["name", "Godot 4.7"],
+	["head", "Models"], ["name", "Made in Blender"],
+	["head", "Fonts"], ["name", "Baloo 2 by Ek Type · Inter by Rasmus Andersson"],
+	["gap", ""],
+	["head", "Starring"], ["name", "Your Robot as himself"],
+	["head", "With"], ["name", "The Beach Rakes, Skimmers, Divers, Crawlers, Subs, ROVs and Landers"], ["name", "Every sea turtle you cut free"], ["name", "Everybody back on the beach"],
+	["gap", ""],
+	["head", "The facts came from"], ["small", "Ocean Conservancy · NOAA Marine Debris Program · Pew Charitable Trusts & SYSTEMIQ · Geyer, Jambeck & Law · Wilcox, Van Sebille & Hardesty · Lamb et al. · Lebreton et al. · Chiba et al. · Richardson et al. · Schuyler et al. · the IAEA · Michel et al. · the IUCN"],
+	["head", "Trash removed"], ["name", "All of it"],
+	["small", "In the game, anyway."],
+	["gap", ""],
+	["title", "Thanks for playing!"],
+]
 var credits_done := false
 ## the ending: the credits roll (with the theme) and then the ending card; loading a finished game skips to the card
 func show_ending(roll := true) -> void:
@@ -2260,14 +2302,14 @@ func show_ending(roll := true) -> void:
 	bg.color = Color(0, 0, 0, 0)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ov.add_child(bg)
-	create_tween().tween_property(bg, "color:a", .72, 2.5) # dim the view of space, don't hide it
+	create_tween().tween_property(bg, "color:a", .45 if G.clean else .72, 2.5) # dim the view (of space, or the beach), don't hide it
 	var vp := root.get_viewport_rect().size
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	v.custom_minimum_size.x = 720
 	v.position = Vector2((vp.x - 720) / 2, vp.y)
 	ov.add_child(v)
-	for e in CREDITS:
+	for e in (CREDITS_CLEAN if G.clean else CREDITS):
 		var l: Label
 		match e[0]:
 			"title": l = lbl(e[1], 56, C_SAND, F.baloo800)
@@ -2295,6 +2337,16 @@ func _credits_end() -> void:
 
 func _ending_card() -> void:
 	var S: Dictionary = G.S
+	if G.clean:
+		var hc := floori(S.played / 3600)
+		var mc := floori(fmod(S.played, 3600) / 60)
+		var vc := _overlay("%dh %dm · %s recycled · %s pieces · %d turtles freed" % [hc, mc, Clean.kg_txt(float(S.get("cleanKg", 0.0))), G.fmt_int(int(S.get("cleanPcs", 0))), S.get("cleanFreed", []).size()], "The ocean is clean.", [
+			"From the beach to the bottom of the trench, every zone is restored. The water's clear, the coral has its colour back, the fish have come home, and the beach is full of people again.",
+			"It's a game, so it ends here. The real one doesn't: around 11 million tonnes of plastic still go into the sea every year. Less of it in the first place is the part we all get to help with."], [], "", "Keep enjoying the clean ocean", func(): G.sfx.ending_theme(false); G.state = "play"; hide_overlay())
+		var again := btn("Start a new, filthy world", "ghost", func(): G.sfx.ending_theme(false); G.main.new_world(); G.state = "play"; hide_overlay())
+		again.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vc.add_child(again)
+		return
 	var hh := floori(S.played / 3600)
 	var m := floori(fmod(S.played, 3600) / 60)
 	var v := _overlay("%dh %dm · %d secrets · %d relics" % [hh, m, S.found.size(), S.get("relics", []).size()], "The Earth is dry.", [
