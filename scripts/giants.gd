@@ -85,11 +85,34 @@ func _maxhh(k: String) -> float:
 	return best
 
 func update(dt: float, P: Player) -> void:
-	for w in whales: _whale(w, dt, P)
-	for pod in pods: _pod(pod, dt, P)
-	for d in dolphins: _dolphin(d, dt, P)
+	for w in whales:
+		if not _back("whale%d" % w.id, .2 + .1 * w.id, WHALE_NAMES[w.k]):
+			w.node.visible = false
+			continue
+		_whale(w, dt, P)
+	for pi in pods.size():
+		pods[pi].off = not _back("pod%d" % pi, .3 + .3 * pi, "a pod of dolphins")
+		if not pods[pi].off: _pod(pods[pi], dt, P)
+	for d in dolphins:
+		if d.pod.get("off", false) and ride != d:
+			d.node.visible = false
+			continue
+		d.node.visible = true
+		_dolphin(d, dt, P)
 	_leviathan(dt, P)
 	G.mobs_done()
+
+## (Clean the Earth) the big animals come back as the ocean recovers: each one once the ocean's
+## health passes its mark (in Drain the Earth they're always here)
+func _back(id: String, need: float, nm: String) -> bool:
+	if G.clean == null: return true
+	var back: Array = G.S.get("cleanBack", [])
+	if back.has(id): return true
+	if G.clean.overall() < need: return false
+	back.append(id)
+	G.S.cleanBack = back
+	if G.state == "play": G.main.ui.reward(2, "Wildlife's back: %s!" % nm, "The ocean is %d%% healthy, and it's noticed." % floori(G.clean.overall() * 100))
+	return true
 
 # ---------------------------------------------------------------- whales
 func _whale(w: Dictionary, dt: float, P: Player) -> void:

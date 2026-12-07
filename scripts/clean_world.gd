@@ -211,53 +211,111 @@ func _people(dt: float, P: Player) -> void:
 			G.popup(HELLO[(i * 7 + int(p.ph * 10)) % HELLO.size()])
 
 # ---------------------------------------------------------------- rescues
-const RESCUE_PLAN := [[1, 2], [2, 3], [3, 2], [4, 3]] # [zone, how many]
-var rescues: Array = [] # [{id, pos, node, body, flips, net, zi, free_t}]
+## [kind, zone, how many]: turtles in ghost nets on the sea floor, gulls in six-pack rings and seals
+## with net round their necks on the beach, dolphins caught in nets at the surface
+const RESCUE_PLAN := [["turtle", 1, 2], ["turtle", 2, 3], ["turtle", 3, 2], ["turtle", 4, 3],
+	["gull", 0, 3], ["seal", 0, 3], ["dolphin", 3, 1], ["dolphin", 4, 1]]
+const RESCUE_NAMES := {"turtle": "A sea turtle, tangled in a ghost net", "gull": "A gull with six-pack rings round its neck", "seal": "A seal with a loop of net cutting into its neck", "dolphin": "A dolphin caught in a drifting net"}
+const RESCUE_LEAD := {"turtle": "A sea turtle is tangled in a net", "gull": "A gull is caught in plastic rings", "seal": "A seal is caught in a net", "dolphin": "A dolphin is caught in a net"}
+var rescues: Array = [] # [{id, kind, pos, node, body, flips, net, zi, free_t, done}]
 var cut_t := 0.0
-var cut_id := ""
+
+func _rescue_spot(kind: String, zi: int, r: int) -> Vector3:
+	var C: Clean = G.clean
+	var cells: PackedInt32Array = C.zone_cells[zi]
+	for t in 40:
+		var k := Clean.unpack(cells[int(G.hash2(zi * 17 + r * 5 + t * 101, 31 + absi(kind.hash()) % 997) * cells.size()) % cells.size()])
+		var x := (k.x + .5) * Clean.TC
+		var z := (k.y + .5) * Clean.TC
+		var g := G.ground_at(x, z)
+		var w := G.surface_at(x, z)
+		var sea: float = float(w[0]) if w.size() else 0.0
+		match kind:
+			"turtle": if zi != 3: return Vector3(x, g + 1.3, z)
+			"dolphin": if sea - g > 6: return Vector3(x, sea - .4, z)
+			_: # on the sand, near the water's edge
+				for q in 12:
+					var x2 := x + (G.hash2(t, q) - .5) * 44
+					var z2 := z + (G.hash2(q, t + 3) - .5) * 44
+					var g2 := G.ground_at(x2, z2)
+					if g2 > .4 and g2 < 1.6 and G.slope_at(x2, z2) < .3 and not Props.near_depot(x2, z2): return Vector3(x2, g2, z2)
+		if kind == "turtle" and zi == 3: return Vector3(x, sea - .5, z)
+	return Vector3.INF
 
 func _build_rescues() -> void:
 	var C: Clean = G.clean
+	var freed: Array = G.S.get("cleanFreed", [])
 	for pl in RESCUE_PLAN:
-		var zi: int = pl[0]
-		var cells: PackedInt32Array = C.zone_cells[zi]
-		if cells.is_empty(): continue
-		for r in int(pl[1]):
-			var id := "turtle:%d:%d" % [zi, r]
-			var k := Clean.unpack(cells[int(G.hash2(zi * 17 + r, 31) * cells.size()) % cells.size()])
-			var x := (k.x + .5) * Clean.TC
-			var z := (k.y + .5) * Clean.TC
-			var g := G.ground_at(x, z)
-			var y := g + 1.3
-			if zi == 3:
-				var w := G.surface_at(x, z)
-				y = (float(w[0]) if w.size() else 0.0) - .5
+		var kind: String = pl[0]
+		var zi: int = pl[1]
+		if C.zone_cells[zi].is_empty(): continue
+		for r in int(pl[2]):
+			var id := ("turtle:%d:%d" if kind == "turtle" else kind + ":%d:%d") % [zi, r]
+			var pos := _rescue_spot(kind, zi, r)
+			if pos == Vector3.INF: continue
 			var root := Node3D.new()
-			root.position = Vector3(x, y, z)
-			root.rotation.y = G.hash2(zi, r) * TAU
+			root.position = pos
+			root.rotation.y = G.hash2(zi + kind.length(), r) * TAU
 			add_child(root)
 			var body := Node3D.new()
 			root.add_child(body)
-			body.add_child(Assets.instance("turtle_body"))
 			var fl := []
-			for s in [-1, 1]:
-				for fwd in [1, -1]:
-					var f := Node3D.new()
-					f.position = Vector3(s * .42, .04, .3 * fwd)
-					body.add_child(f)
-					var fm := Assets.instance("turtle_fin_f" if fwd > 0 else "turtle_fin_b")
-					fm.scale.x = s
-					fm.rotation.y = s * (.4 if fwd > 0 else .9)
-					f.add_child(fm)
-					fl.append([f, s, fwd])
 			var net := Node3D.new()
-			net.add_child(Assets.instance("trash_net"))
-			net.scale = Vector3(.85, .6, .85)
-			net.position = Vector3(0, -.3, 0)
+			match kind:
+				"turtle":
+					body.add_child(Assets.instance("turtle_body"))
+					for sd in [-1, 1]:
+						for fwd in [1, -1]:
+							var f := Node3D.new()
+							f.position = Vector3(sd * .42, .04, .3 * fwd)
+							body.add_child(f)
+							var fm := Assets.instance("turtle_fin_f" if fwd > 0 else "turtle_fin_b")
+							fm.scale.x = sd
+							fm.rotation.y = sd * (.4 if fwd > 0 else .9)
+							f.add_child(fm)
+							fl.append([f, sd, fwd])
+					net.add_child(Assets.instance("trash_net"))
+					net.scale = Vector3(.85, .6, .85)
+					net.position = Vector3(0, -.3, 0)
+				"gull":
+					body.add_child(Assets.instance("gull_body"))
+					var head := Node3D.new()
+					head.position = Vector3(0, .4, .26)
+					head.add_child(Assets.instance("gull_head"))
+					body.add_child(head)
+					for sd in [-1, 1]:
+						var wg := Node3D.new()
+						wg.position = Vector3(sd * .1, .32, 0)
+						var wm := Assets.instance("gull_wing")
+						wm.scale.x = sd
+						wg.add_child(wm)
+						body.add_child(wg)
+						fl.append([wg, sd, 0])
+					net.add_child(Assets.instance("trash_rings"))
+					net.position = Vector3(0, .42, .2)
+					net.rotation.x = 1.2
+					net.scale = Vector3.ONE * 1.3
+				"seal":
+					body.add_child(Assets.instance("seal"))
+					net.add_child(Assets.instance("trash_line"))
+					net.position = Vector3(0, .5, .62)
+					net.rotation.x = 1.3
+					net.scale = Vector3.ONE * 1.4
+				"dolphin":
+					var dm := MeshInstance3D.new()
+					dm.mesh = Life._fish_mesh("dolphin", true)
+					var mat := StandardMaterial3D.new()
+					mat.vertex_color_use_as_albedo = true
+					mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+					dm.material_override = mat
+					body.add_child(dm)
+					net.add_child(Assets.instance("trash_net"))
+					net.scale = Vector3(1.2, .7, 1.6)
+					net.position = Vector3(0, -.5, 0)
 			root.add_child(net)
-			var done: bool = G.S.get("cleanFreed", []).has(id)
+			var done := freed.has(id)
 			root.visible = not done
-			rescues.append({"id": id, "pos": Vector3(x, y, z), "node": root, "body": body, "flips": fl, "net": net, "zi": zi, "free_t": -1.0, "done": done})
+			rescues.append({"id": id, "kind": kind, "pos": pos, "node": root, "body": body, "flips": fl, "net": net, "zi": zi, "free_t": -1.0, "done": done})
 
 func _rescue_tick(dt: float, P: Player) -> void:
 	var t := G.time
@@ -267,19 +325,44 @@ func _rescue_tick(dt: float, P: Player) -> void:
 		if r.done and r.free_t < 0: continue
 		var d := Vector3(P.x - r.pos.x, P.y + .5 - r.pos.y, P.z - r.pos.z).length()
 		if d > 160: continue
-		if r.free_t >= 0: # swimming off, free
+		var body: Node3D = r.body
+		if r.free_t >= 0: # off it goes, free
 			r.free_t += dt
-			nd.position += Vector3(sin(nd.rotation.y), .25, cos(nd.rotation.y)) * 3.0 * dt
-			for f in r.flips: f[0].rotation = Vector3(0, sin(t * 6) * .5 * f[2], sin(t * 6 + (0.0 if f[2] > 0 else 1.5)) * .7 * f[1])
-			if r.free_t > 6:
+			var fwd := Vector3(sin(nd.rotation.y), 0, cos(nd.rotation.y))
+			match String(r.kind):
+				"gull":
+					nd.position += (fwd * 5.0 + Vector3(0, 3.0, 0)) * dt
+					for f in r.flips: f[0].rotation.z = sin(t * 14) * .8 * f[1]
+				"seal":
+					nd.position += fwd * 1.4 * dt
+					nd.position.y = G.ground_at(nd.position.x, nd.position.z) + absf(sin(t * 4)) * .08
+					var w := G.surface_at(nd.position.x, nd.position.z)
+					if w.size() and float(w[0]) > nd.position.y + .3: nd.position.y = float(w[0]) - .3
+				"dolphin":
+					nd.position += fwd * 8.0 * dt
+					nd.position.y = r.pos.y + sin(r.free_t * 3) * 1.2
+					body.rotation.x = -cos(r.free_t * 3) * .5
+				_:
+					nd.position += (fwd * 3.0 + Vector3(0, .75, 0)) * dt
+					for f in r.flips: f[0].rotation = Vector3(0, sin(t * 6) * .5 * f[2], sin(t * 6 + (0.0 if f[2] > 0 else 1.5)) * .7 * f[1])
+			if r.free_t > 7:
 				nd.visible = false
 				r.free_t = -1.0
 			continue
-		# struggling in the net
-		var body: Node3D = r.body
-		body.rotation = Vector3(sin(t * 2.3) * .12, sin(t * 1.1) * .2, sin(t * 3.1) * .1)
-		for f in r.flips: f[0].rotation = Vector3(0, sin(t * 7 + f[1]) * .25 * f[2], sin(t * 7) * .35 * f[1])
-		if d < 3.6: near_one = r
+		# struggling
+		match String(r.kind):
+			"gull":
+				body.rotation = Vector3(sin(t * 3.1) * .15, sin(t * .9) * .4, sin(t * 2.3) * .1)
+				for f in r.flips: f[0].rotation.z = (.3 + sin(t * 11) * .5) * f[1] if fmod(t, 3.0) < 1.0 else .1 * f[1]
+			"seal":
+				body.rotation = Vector3(sin(t * 1.3) * .08, sin(t * .7) * .25, 0)
+			"dolphin":
+				body.rotation = Vector3(sin(t * 2.0) * .15, sin(t * 1.3) * .3, sin(t * 2.7) * .2)
+				nd.position.y = r.pos.y + sin(t * 1.7) * .15
+			_:
+				body.rotation = Vector3(sin(t * 2.3) * .12, sin(t * 1.1) * .2, sin(t * 3.1) * .1)
+				for f in r.flips: f[0].rotation = Vector3(0, sin(t * 7 + f[1]) * .25 * f[2], sin(t * 7) * .35 * f[1])
+		if d < (4.5 if r.kind == "dolphin" else 3.6): near_one = r
 	if near_one == null:
 		cut_t = 0.0
 		return
@@ -300,35 +383,39 @@ func _free(r: Dictionary) -> void:
 	var pay := 15.0 * pow(2.5, int(r.zi))
 	G.earn(pay, "rescues", "rescue:" + String(r.id))
 	G.S.gems = int(G.S.gems) + 1
+	var what := {"turtle": "a sea turtle", "gull": "a gull", "seal": "a seal", "dolphin": "a dolphin"}
+	G.main.ui.reward(2, "You cut %s free!" % what[r.kind], "+%s%s · +%s1" % [G.RD, G.money(pay), G.GM])
 	G.sfx.fanfare(false)
-	G.main.ui.reward(2, "You cut a sea turtle free!", "+%s%s · +%s1" % [G.RD, G.money(pay), G.GM])
-	for q in 20: G.fx.emit(r.pos + Vector3(0, .5, 0), Vector3(randf_range(-2, 2), 1 + randf() * 2, randf_range(-2, 2)), 1.0, .16, Fx.BUBBLE, 1.0, 1.0)
-	G.clean.fact("rescue")
+	for q in 20: G.fx.emit(r.pos + Vector3(0, .5, 0), Vector3(randf_range(-2, 2), 1 + randf() * 2, randf_range(-2, 2)), 1.0, .16, Fx.BUBBLE if r.kind in ["turtle", "dolphin"] else Fx.GOLD, 1.0 if r.kind in ["turtle", "dolphin"] else -4.0, 1.0)
+	G.clean.fact("rescue" if r.kind == "turtle" else "rescue:" + String(r.kind))
 
 func rescue_hint(P) -> String:
 	for r in rescues:
 		if r.done: continue
-		if Vector3(P.x - r.pos.x, P.y + .5 - r.pos.y, P.z - r.pos.z).length() < 3.6:
-			return ("Cutting the net… keep holding E" if cut_t > 0 else "A sea turtle, tangled in a ghost net! Hold E to cut it free")
+		if Vector3(P.x - r.pos.x, P.y + .5 - r.pos.y, P.z - r.pos.z).length() < (4.5 if r.kind == "dolphin" else 3.6):
+			return ("Cutting it free… keep holding E" if cut_t > 0 else RESCUE_NAMES[r.kind] + "! Hold E to cut it free")
 	return ""
 
 # ---------------------------------------------------------------- leaking wrecks
-## [id, model, zone, depth range, kg in it, leak (local), colour, what's leaking, what it was]
+## Each wreck leaks from a gash in its hull, with a plume rising and a slick spreading on the surface.
+## Hold E at the leak to fit a hot tap (the way it's really done: a valve drilled into the hull); a
+## hose runs up from it to a recovery barge on the surface, which pumps it out on its own, and the
+## fluid goes into its own tank by the depot (oil black, chemicals green), sold as it comes in.
 const WRECKS := [
-	{"id": "tanker1", "model": "wreck_tanker", "zi": 4, "d": [60.0, 180.0], "kg": 300.0, "leak": Vector3(6, 4.5, 5.6), "col": [.04, .035, .03], "what": "fuel oil", "ws": "fuel oil", "sn": "The tanker", "n": "a coastal tanker, sunk in a storm"},
-	{"id": "freighter", "model": "wreck_freighter", "zi": 5, "d": [250.0, 900.0], "kg": 800.0, "leak": Vector3(10, 3.5, 6.2), "col": [.55, .7, .12], "what": "chemicals from its cargo of drums", "ws": "chemicals", "sn": "The cargo ship", "n": "a cargo ship, her holds full of corroding drums"},
-	{"id": "tanker2", "model": "wreck_tanker", "zi": 6, "d": [1100.0, 3500.0], "kg": 2000.0, "leak": Vector3(6, 4.5, 5.6), "col": [.04, .035, .03], "what": "fuel oil", "ws": "fuel oil", "sn": "The wartime tanker", "n": "a wartime tanker, torpedoed"},
+	{"id": "tanker1", "model": "wreck_tanker", "zi": 4, "d": [60.0, 180.0], "kg": 3000.0, "leak": Vector3(6, 4.5, 5.6), "col": [.04, .035, .03], "what": "fuel oil", "ws": "fuel oil", "sn": "The tanker", "n": "a coastal tanker, sunk in a storm"},
+	{"id": "freighter", "model": "wreck_freighter", "zi": 5, "d": [250.0, 900.0], "kg": 8000.0, "leak": Vector3(10, 3.5, 6.2), "col": [.55, .7, .12], "what": "chemicals from its cargo of drums", "ws": "chemicals", "sn": "The cargo ship", "n": "a cargo ship, her holds full of corroding drums"},
+	{"id": "tanker2", "model": "wreck_tanker", "zi": 6, "d": [1100.0, 3500.0], "kg": 20000.0, "leak": Vector3(6, 4.5, 5.6), "col": [.04, .035, .03], "what": "fuel oil", "ws": "fuel oil", "sn": "The wartime tanker", "n": "a wartime tanker, torpedoed"},
 ]
 const WRECK_HARM := .12 # each wreck is worth this share of its zone's harm, on top of the trash
-var wrecks: Array = [] # [{w, pos, leak, node, slick, zi}]
-var pump_t := 0.0
+const PUMP_SECS := 150.0 # a tapped wreck is pumped dry in about this long
+var wrecks: Array = [] # [{w, pos, leak, node, slick, zi, sea, hose, barge, tank}]
+var tap_t := 0.0
 
-## where each wreck lies: the nearest spot to the depot in its depth band (the same every game)
+## where each wreck lies: the flattest spot near the depot in its depth band (the same every game)
 static func wreck_spots() -> Array:
 	var out: Array = []
 	var dp := Vector2(6.0, G.EZ(30))
 	for w in WRECKS:
-		# the flattest spot it can find near the depot (a ship needs somewhere to lie)
 		var best := Vector2.ZERO
 		var bs := 1e18
 		var minr: float = 300.0 if int(w.zi) == 4 else 600.0
@@ -359,7 +446,6 @@ func _build_wrecks(spots: Array) -> void:
 		add_child(root)
 		var yaw := root.rotation.y
 		var L := 60.0 if w.model == "wreck_tanker" else 70.0
-		# colliders: the hull as boxes along its length
 		for k in 7:
 			var t := (k / 6.0 - .5) * L * .9
 			G.add_col({"x": s.x + cos(yaw) * t, "z": s.y - sin(yaw) * t, "r": 5.5, "y0": g - 2, "top": g + 6.0}, G.col_static)
@@ -369,71 +455,177 @@ func _build_wrecks(spots: Array) -> void:
 		var sl := Assets.instance("oil_patch")
 		sl.position = Vector3(s.x, sea_y + .03, s.y)
 		add_child(sl)
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(w.col[0], w.col[1], w.col[2], .82)
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.roughness = .15
-		mat.metallic = .4
-		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		_set_mat(sl, mat)
-		wrecks.append({"w": w, "pos": Vector3(s.x, g, s.y), "leak": leak, "node": root, "slick": sl, "zi": int(w.zi), "sea": sea_y})
+		_set_mat(sl, _fluid_mat(w.col, .82))
+		# the recovery barge (once tapped) floats over the leak, the hose between them
+		var barge := Node3D.new()
+		barge.add_child(Assets.instance("recovery_barge"))
+		barge.position = Vector3(leak.x + 6, sea_y - .1, leak.z)
+		barge.visible = false
+		add_child(barge)
+		var hose := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = .18
+		cyl.bottom_radius = .18
+		cyl.height = 1.0
+		cyl.radial_segments = 8
+		hose.mesh = cyl
+		var hm := StandardMaterial3D.new()
+		hm.albedo_color = Color("ff8a1f")
+		hose.material_override = hm
+		var top := barge.position + Vector3(-1.6, .4, 1.2)
+		hose.position = (leak + top) * .5
+		hose.look_at_from_position(hose.position, top, Vector3.RIGHT if absf((top - leak).normalized().y) > .99 else Vector3.UP)
+		hose.rotate_object_local(Vector3.RIGHT, PI / 2)
+		hose.scale = Vector3(1, (top - leak).length(), 1)
+		hose.visible = false
+		add_child(hose)
+		wrecks.append({"w": w, "pos": Vector3(s.x, g, s.y), "leak": leak, "node": root, "slick": sl, "zi": int(w.zi), "sea": sea_y, "hose": hose, "barge": barge})
+	_build_tanks()
 	_update_slicks()
+
+func _fluid_mat(col: Array, a: float) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(col[0], col[1], col[2], a)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.roughness = .15
+	mat.metallic = .4
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return mat
 
 func _set_mat(n: Node, m: Material) -> void:
 	if n is MeshInstance3D: (n as MeshInstance3D).material_override = m
 	for c in n.get_children(): _set_mat(c, m)
 
+## the recovery tanks by the depot: one per wreck, glass, filling with what came out of it
+var tanks: Array = [] # [fluid MeshInstance3D, height]
+func _build_tanks() -> void:
+	var dp: Vector2 = G.depot.dump_point()
+	var spot := dp + Vector2(16, -4)
+	for t in 80:
+		var x := dp.x + (G.hash2(t, 71) - .5) * 60
+		var z := dp.y + (G.hash2(t, 72) - .5) * 40
+		var g := G.ground_at(x, z)
+		if g > .8 and g < 4 and G.slope_at(x, z) < .12 and Vector2(x, z).distance_to(dp) > 12 and not Props.near_depot(x, z) and not Fx.on_boardwalk(x, z):
+			spot = Vector2(x, z)
+			break
+	var gy := G.ground_at(spot.x, spot.y)
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(.8, .95, 1, .22)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.roughness = .05
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color("6c7785")
+	for i in WRECKS.size():
+		var w: Dictionary = WRECKS[i]
+		var base := Vector3(spot.x + (i - 1) * 3.4, gy, spot.y)
+		var H := 3.6
+		var shell := MeshInstance3D.new()
+		var c1 := CylinderMesh.new()
+		c1.top_radius = 1.3; c1.bottom_radius = 1.3; c1.height = H
+		shell.mesh = c1
+		shell.material_override = glass
+		shell.position = base + Vector3(0, H * .5 + .3, 0)
+		add_child(shell)
+		for yy in [.15, H + .4]:
+			var ring := MeshInstance3D.new()
+			var c2 := CylinderMesh.new()
+			c2.top_radius = 1.4; c2.bottom_radius = 1.4; c2.height = .3
+			ring.mesh = c2
+			ring.material_override = steel
+			ring.position = base + Vector3(0, yy, 0)
+			add_child(ring)
+		var fl := MeshInstance3D.new()
+		var c3 := CylinderMesh.new()
+		c3.top_radius = 1.22; c3.bottom_radius = 1.22; c3.height = 1.0
+		fl.mesh = c3
+		fl.material_override = _fluid_mat(w.col, .92)
+		add_child(fl)
+		var lb := Label3D.new()
+		lb.text = "%s\n%s" % [String(w.ws).capitalize(), String(w.sn).substr(4)]
+		lb.font_size = 40
+		lb.pixel_size = .006
+		lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lb.outline_size = 10
+		lb.position = base + Vector3(0, H + 1.2, 0)
+		add_child(lb)
+		G.add_col({"x": base.x, "z": base.z, "r": 1.4, "y0": gy - 1, "top": gy + H + .5}, G.col_static)
+		tanks.append([fl, H, base])
+
 func pumped(id: String) -> float: return float(G.S.get("cleanSpill", {}).get(id, 0.0))
 func left_kg(w: Dictionary) -> float: return maxf(0.0, float(w.kg) - pumped(String(w.id)))
+func tapped(id: String) -> bool: return G.S.get("cleanTap", []).has(id)
 
 func _update_slicks() -> void:
-	for wr in wrecks:
+	for i in wrecks.size():
+		var wr: Dictionary = wrecks[i]
 		var f := left_kg(wr.w) / float(wr.w.kg)
 		var sl: Node3D = wr.slick
 		sl.visible = f > .01
 		sl.scale = Vector3(1, 1, 1) * (8.0 + 32.0 * f)
+		var on := tapped(String(wr.w.id)) and f > 0
+		(wr.hose as Node3D).visible = on
+		(wr.barge as Node3D).visible = tapped(String(wr.w.id))
+		if i < tanks.size():
+			var fl: MeshInstance3D = tanks[i][0]
+			var H: float = tanks[i][1]
+			var h := maxf(.02, (1.0 - f) * H)
+			fl.scale = Vector3(1, h, 1)
+			fl.position = tanks[i][2] + Vector3(0, .3 + h * .5, 0)
+			fl.visible = f < .999
 
 func _wreck_tick(dt: float, P: Player) -> void:
 	var near = null
+	var C: Clean = G.clean
 	for wr in wrecks:
 		var w: Dictionary = wr.w
 		if left_kg(w) <= 0: continue
 		var lk: Vector3 = wr.leak
 		var dh := Vector2(P.x - lk.x, P.z - lk.z).length()
 		var d := dh if absf(P.y + .5 - lk.y) < 7 else 99.0
-		# the plume: blobs rising from the gash (seen from nearby), and sheen on the surface above
-		if dh < 180 and randf() < dt * 10:
+		var on := tapped(String(w.id))
+		# the plume (thinner once it's tapped: what's left drips out of the gash)
+		if dh < 180 and randf() < dt * (3.0 if on else 10.0):
 			G.fx.emit(lk + Vector3(randf_range(-1, 1), randf_range(-.5, .5), randf_range(-1, 1)), Vector3(randf_range(-.2, .2), 1.6 + randf(), randf_range(-.2, .2)), 6.0, .35 + randf() * .3, w.col, .2, .3)
-		if d < 7.0: near = wr
+		if on:
+			# the barge pumps it out on its own, wherever you are; it's sold as it reaches the tank
+			var a := minf(float(w.kg) / PUMP_SECS * dt, left_kg(w))
+			var sp: Dictionary = G.S.get("cleanSpill", {})
+			sp[w.id] = pumped(String(w.id)) + a
+			G.S.cleanSpill = sp
+			G.S.cleanKg = float(G.S.get("cleanKg", 0.0)) + a
+			G.earn(a * .25 * (1 + (-float(wr.pos.y)) / 200.0) * G.coin_mult(), "wrecks")
+			C.spill_progress(int(wr.zi), a / float(w.kg) * C.spill_harm(int(wr.zi)))
+			var bg: Node3D = wr.barge
+			bg.position.y = float(wr.sea) - .1 + sin(G.time * 1.2) * .08
+			bg.rotation.z = sin(G.time * .9) * .03
+			if left_kg(w) <= 0:
+				var pay := 40.0 * pow(4.0, int(wr.zi) - 3)
+				G.earn(pay, "wrecks", "wreck:" + String(w.id))
+				G.S.gems = int(G.S.gems) + 3
+				G.main.ui.reward(3, "%s is empty and sealed!" % w.sn, "No more %s leaking from %s. +%s%s · +%s3" % [w.ws, w.n, G.RD, G.money(pay), G.GM])
+			_slick_t -= dt
+			if _slick_t <= 0:
+				_slick_t = .5
+				_update_slicks()
+		elif d < 7.0: near = wr
 	if near == null:
-		pump_t = 0.0
+		tap_t = 0.0
 		return
 	if G.key(KEY_E) and not G.menu_open:
-		var room := G.cap() - float(G.S.carry)
-		if room <= 1e-6:
-			if pump_t >= 0: G.say("Your tank's full. Take it back to the depot to recycle it, then come back for the rest.", 4)
-			pump_t = -1.0
-			return
-		var w: Dictionary = near.w
-		var rate := maxf(5.0, G.fill_rate())
-		var a := minf(minf(rate * dt, room), left_kg(w))
-		G.S.carry = float(G.S.carry) + a
-		G.S.cleanPay = float(G.S.get("cleanPay", 0.0)) + a * .8 * (1 + (-float(near.pos.y)) / 40.0)
-		var sp: Dictionary = G.S.get("cleanSpill", {})
-		sp[w.id] = pumped(String(w.id)) + a
-		G.S.cleanSpill = sp
-		G.clean.spill_progress(int(near.zi), a / float(w.kg) * G.clean.spill_harm(int(near.zi)))
-		pump_t += dt
-		if randf() < dt * 6: G.sfx.play_at("scoop", .5, .6 + randf() * .2)
-		if randf() < dt * 20: G.fx.emit(near.leak, (Vector3(P.x, P.y + .6, P.z) - near.leak) * 2.0, .5, .2, w.col, 0, .5)
-		_update_slicks()
-		if left_kg(w) <= 0:
-			var pay := 40.0 * pow(4.0, near.zi - 3)
-			G.earn(pay, "wrecks", "wreck:" + String(w.id))
-			G.S.gems = int(G.S.gems) + 3
-			G.main.ui.reward(3, "Wreck emptied and sealed!", "No more %s leaking from %s. +%s%s · +%s3" % [w.what, w.n, G.RD, G.money(pay), G.GM])
+		tap_t += dt
+		if randf() < dt * 10: G.sfx.play_at("click", .6, .7 + randf() * .3)
+		if randf() < dt * 20: G.fx.emit(near.leak, Vector3(randf_range(-2, 2), randf_range(-1, 2), randf_range(-2, 2)), .4, .1, Fx.GOLD, 0, 1)
+		if tap_t >= 2.5:
+			tap_t = 0.0
+			var tl: Array = G.S.get("cleanTap", [])
+			tl.append(near.w.id)
+			G.S.cleanTap = tl
+			G.sfx.play("buy")
+			G.main.ui.reward(2, "Hot tap fitted!", "The recovery barge is pumping it out. It goes into its own tank by the depot.")
 			G.clean.fact("wreck")
-	else: pump_t = 0.0
+			_update_slicks()
+	else: tap_t = 0.0
+var _slick_t := 0.0
 
 func wreck_hint(P) -> String:
 	for wr in wrecks:
@@ -441,7 +633,9 @@ func wreck_hint(P) -> String:
 		if left_kg(w) <= 0: continue
 		var lk: Vector3 = wr.leak
 		if Vector2(P.x - lk.x, P.z - lk.z).length() < 7.0 and absf(P.y + .5 - lk.y) < 7:
-			return "%s is leaking %s · hold E to pump it out (%s left)" % [w.sn, w.ws, Clean.kg_txt(left_kg(w))]
+			if tapped(String(w.id)): return "%s is being pumped out: %s left" % [w.sn, Clean.kg_txt(left_kg(w))]
+			if tap_t > 0: return "Drilling in the hot tap… keep holding E"
+			return "%s is leaking %s · hold E to fit a hot tap and pump it out (%s inside)" % [w.sn, w.ws, Clean.kg_txt(left_kg(w))]
 	return ""
 
 # ---------------------------------------------------------------- Notebook leads
@@ -456,16 +650,23 @@ func leads(P) -> Array:
 			bd = d
 			best = r
 	if best != null:
-		out.append({"key": "lead:rescue", "t": "A sea turtle is tangled in a net", "sub": Notebook._far(bd) + " away", "done": false, "check": false, "target": [best.pos + Vector3(0, 1.5, 0), "Turtle"], "kind": "lead"})
+		out.append({"key": "lead:rescue", "t": RESCUE_LEAD[best.kind], "sub": Notebook._far(bd) + " away", "done": false, "check": false, "target": [best.pos + Vector3(0, 1.5, 0), String(best.kind).capitalize()], "kind": "lead"})
 	var C: Clean = G.clean
 	var cz := C.current_zone()
 	for wr in wrecks:
-		if left_kg(wr.w) <= 0: continue
+		if left_kg(wr.w) <= 0 or tapped(String(wr.w.id)): continue
 		var d := Vector2(P.x - wr.pos.x, P.z - wr.pos.z).length()
 		if d > 1500 and absi(int(wr.zi) - cz) > 1: continue
 		out.append({"key": "lead:" + String(wr.w.id), "t": "A wreck is leaking " + String(wr.w.ws), "sub": "%s down · %s away" % [G.fmt_int(roundi(-float(wr.pos.y))), Notebook._far(d)], "done": false, "check": false, "target": [wr.leak + Vector3(0, 2, 0), "Leak"], "kind": "lead"})
 		break
 	return out
+
+# ---------------------------------------------------------------- (for the test scripts)
+func debug_rescue(kind: String) -> Vector3:
+	for r in rescues:
+		if r.kind == kind and not r.done: return r.pos
+	return Vector3.ZERO
+func debug_tanks() -> Vector3: return tanks[1][2] if tanks.size() > 1 else Vector3.ZERO
 
 # ---------------------------------------------------------------- the end
 func finale() -> void:
@@ -473,6 +674,10 @@ func finale() -> void:
 	G.S.won = true
 	G.sfx.ending_theme(true)
 	G.say("Every zone of the ocean is restored. Look who's come back.", 8)
+	# the beach puts on a show
+	var fw = G.world_life.get("fw") if G.world_life else null
+	if fw:
+		for i in 14: fw.launch_ahead(150, 260, 60, 110, 1.0 + i * .6 + randf() * .3)
 	var tw := get_tree().create_timer(6.0)
 	tw.timeout.connect(func():
 		G.state = "end"

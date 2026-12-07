@@ -646,8 +646,10 @@ func _hud_clean(P: Player, cam: Camera3D) -> void:
 ## a real fact, as its own card on the right: the fact, and where it comes from
 var fact_panel: PanelContainer
 var fact_t := 0.0
+var fact_tw: Tween
 func show_fact(text: String, src: String) -> void:
-	if fact_panel: fact_panel.queue_free()
+	if fact_tw: fact_tw.kill()
+	if is_instance_valid(fact_panel): fact_panel.queue_free()
 	fact_panel = PanelContainer.new()
 	fact_panel.add_theme_stylebox_override("panel", sbox(Color(.03, .13, .12, .92), 14, Color("6ee7b7"), 2, Vector4(16, 12, 16, 12)))
 	fact_panel.custom_minimum_size.x = 360
@@ -666,11 +668,11 @@ func show_fact(text: String, src: String) -> void:
 	fact_panel.position = Vector2(vp.x - 360 - 18, vp.y * .34)
 	fact_panel.modulate.a = 0.0
 	var tw := create_tween()
+	fact_tw = tw
 	tw.tween_property(fact_panel, "modulate:a", 1.0, .5)
 	tw.tween_interval(16.0)
 	tw.tween_property(fact_panel, "modulate:a", 0.0, 1.2)
-	var fp := fact_panel
-	tw.tween_callback(func(): if is_instance_valid(fp): fp.queue_free())
+	tw.tween_callback(fact_panel.queue_free)
 	G.sfx.play("blip")
 
 ## the Workshop's tabs (Clean the Earth has no machines draining anything)
@@ -1626,13 +1628,49 @@ func _tab_records() -> Control:
 	var cat: String = S.get("recCat", "stats")
 	var secrets: Array = G.depot.secrets
 	var got_ach: Array = S.get("ach", [])
-	var cats := [{"k": "achievements", "label": "Achievements", "sub": "%d of %d" % [got_ach.size(), Achievements.LIST.size()]},
+	var cats := [{"k": "achievements", "label": "Achievements", "sub": "%d of %d" % [Achievements.list().filter(func(a): return got_ach.has(a.id)).size(), Achievements.list().size()]},
 		{"k": "stats", "label": "Stats", "sub": "Money, water, time"},
 		{"k": "ladder", "label": "Depot Ladder", "sub": G.STAGES[G.stage_idx()][1]},
 		{"k": "relics", "label": "Relics", "sub": "%d of %d" % [S.relics.size(), G.RELICS.size()]},
 		{"k": "treasure", "label": "Sunken Treasure", "sub": "%d chests · %d pearls" % [S.chests.size(), S.pearls.size()]},
 		{"k": "secrets", "label": "Secrets", "sub": "%d of %d found" % [S.found.size(), secrets.size()]}]
 	var body: Array = []
+	if G.clean: # (Clean the Earth: its own stats, and the facts you've found)
+		var seen: Array = S.get("cleanFacts", [])
+		cats = [{"k": "achievements", "label": "Achievements", "sub": "%d of %d" % [Achievements.list().filter(func(a): return got_ach.has(a.id)).size(), Achievements.list().size()]},
+			{"k": "stats", "label": "Stats", "sub": "Trash, money, time"},
+			{"k": "facts", "label": "Real Facts", "sub": "%d of %d found" % [seen.filter(func(f): return Clean.FACTS.has(f)).size(), Clean.FACTS.size()]},
+			{"k": "zones", "label": "Ocean Health", "sub": "%d%%" % floori(G.clean.overall() * 100)}]
+		if cat in ["ladder", "relics", "treasure", "secrets"]: cat = "stats"
+		if cat == "facts":
+			var fl: Array = []
+			for id in Clean.FACTS:
+				var f: Array = Clean.FACTS[id]
+				if seen.has(id): fl.append(card(String(f[1]), String(f[0]), {}))
+				else: fl.append(card("Not found yet", "Keep cleaning: " + ("pick up %s" % String(Clean.INFO[id.substr(5)].n).to_lower() if id.begins_with("kind:") else ("restore " + String(Clean.ZONES[Clean.ZONES.map(func(z): return z.id).find(id.substr(5))].n) if id.begins_with("zone:") else ("free a trapped animal" if id.begins_with("rescue") else ("fit a hot tap to a leaking wreck" if id == "wreck" else ("recycle something at the depot" if id == "recycle" else "it'll turn up"))))), {"cls": "locked"}))
+			return side_layout(cats, cat, func(k): S.recCat = k; render_menu(), [h3("Real facts"), intro_p("Everything here is real, with where it comes from."), grid(fl)])
+		if cat == "zones":
+			var zl: Array = []
+			for zi in Clean.ZONES.size():
+				var Z: Dictionary = Clean.ZONES[zi]
+				zl.append(card(String(Z.n).capitalize(), "%d%% clean · %s pieces left" % [floori(G.clean.health(zi) * 100), G.fmt_int(G.clean.left_n(zi))], {"cls": "done" if G.clean.restored(zi) else ""}))
+			return side_layout(cats, cat, func(k): S.recCat = k; render_menu(), [h3("Ocean health"), intro_p("A zone is restored at %d%% clean. The ocean's health is the average of them all." % roundi(Clean.RESTORED * 100)), grid(zl)])
+		if cat == "stats":
+			var bk: Dictionary = S.get("books", {}).get("earned", {})
+			var totc := 0.0
+			for v in bk.values(): totc += float(v)
+			var rows_c := [["Robo-Dollars earned", G.RD + G.money(totc)], ["  recycling what you carried", G.RD + G.money(float(bk.get("recycling", 0)))], ["  your crew", G.RD + G.money(float(bk.get("crew", 0)))], ["  the wrecks", G.RD + G.money(float(bk.get("wrecks", 0)))],
+				["Recycled", Clean.kg_txt(float(S.get("cleanKg", 0.0)))], ["Pieces picked up", G.fmt_int(int(S.get("cleanPcs", 0)))], ["Animals freed", str(S.get("cleanFreed", []).size())],
+				["Wrecks tapped", str(S.get("cleanTap", []).size())], ["Deepest you've been", "−%s m" % G.fmt_int(float(S.maxDepth))], ["Time played", _hms(float(S.played))]]
+			var gc := GridContainer.new()
+			gc.columns = 2
+			gc.add_theme_constant_override("h_separation", 30)
+			gc.add_theme_constant_override("v_separation", 6)
+			for r in rows_c:
+				var sb: bool = String(r[0]).begins_with("  ")
+				gc.add_child(lbl(String(r[0]).strip_edges(), 13 if sb else 15, C_MUT if sb else C_INK, F.inter600))
+				gc.add_child(lbl(String(r[1]), 13 if sb else 15, Color("7fd8ff") if sb else C_SAND, F.inter700))
+			return side_layout(cats, cat, func(k): S.recCat = k; render_menu(), [h3("Stats"), gc])
 	match cat:
 		"stats":
 			var b: Dictionary = S.get("books", {})
@@ -1662,7 +1700,7 @@ func _tab_records() -> Control:
 				var bb := Achievements.bonus(k)
 				if bb > 0: sums.append("+%d%% %s" % [roundi(bb * 100), Achievements.STAT_NAMES[k]])
 			var cards_a: Array = []
-			var order: Array = Achievements.LIST.filter(func(a): return got_ach.has(a.id)) + Achievements.LIST.filter(func(a): return not got_ach.has(a.id))
+			var order: Array = Achievements.list().filter(func(a): return got_ach.has(a.id)) + Achievements.list().filter(func(a): return not got_ach.has(a.id))
 			for a in order:
 				var done: bool = got_ach.has(a.id)
 				var p := Achievements.progress(a)
@@ -1675,7 +1713,7 @@ func _tab_records() -> Control:
 						"depth": how = "  ·  %s / %s m" % [G.fmt_int(float(p[0])), G.fmt_int(float(p[1]))]
 						_: how = "  ·  %s / %s" % [G.fmt_int(float(p[0])), G.fmt_int(float(p[1]))]
 				cards_a.append(card(String(a.n), String(a.d) + how, {"eff": "+%d%% %s" % [roundi(float(a.b[1]) * 100), Achievements.STAT_NAMES[a.b[0]]], "cls": "done" if done else "locked"}))
-			body = [h3("Achievements · %d/%d" % [got_ach.size(), Achievements.LIST.size()]),
+			body = [h3("Achievements · %d/%d" % [order.filter(func(a): return got_ach.has(a.id)).size(), order.size()]),
 				intro_p("Each one gives a small permanent boost, on top of your upgrades and relics." + ("  So far: " + ", ".join(sums) + "." if sums.size() else "")), grid(cards_a)]
 		"ladder":
 			var lad: Array = []
@@ -2030,7 +2068,8 @@ func update_menu() -> void:
 		return
 	var S: Dictionary = G.S
 	m_coins.text = G.RD + G.money(S.coins)
-	m_inc.text = "+%s%s/s · %s/s from machines" % [G.RD, G.money(G.auto_rate() * G.coin_mult()), G.vol(G.auto_rate())]
+	if G.clean: m_inc.text = "+%s%s/min from your cleanup crew" % [G.RD, G.money(G.clean.world.crew_pay_min if G.clean.world else 0.0)]
+	else: m_inc.text = "+%s%s/s · %s/s from machines" % [G.RD, G.money(G.auto_rate() * G.coin_mult()), G.vol(G.auto_rate())]
 	for b in buy_buttons:
 		if is_instance_valid(b):
 			if b.has_meta("gems"): b.disabled = S.gems < int(b.get_meta("gems"))

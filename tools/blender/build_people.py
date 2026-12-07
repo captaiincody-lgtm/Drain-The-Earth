@@ -247,7 +247,42 @@ def oil_patch(bm, C):
     lathe(bm, (0, 0, 0), [(0.0, 0.0), (1.0, 0.0), (0.0, 0.001)], o, 40, xf=lambda p: (p[0] * (1 + 0.18 * math.sin(math.atan2(p[2], p[0]) * 5)), p[1], p[2] * (1 + 0.15 * math.cos(math.atan2(p[2], p[0]) * 3))))
 
 
-ALL = {"person_bucket": person_bucket, "crew_rake": crew_rake, "crew_skimmer": crew_skimmer, "crew_rov": crew_rov,
+def seal(bm, C):
+    """a harbour seal hauled out on the sand, head up (about 1.5 m), facing +z"""
+    g = C(lin((0.55, 0.53, 0.5)))
+    d = C(lin((0.35, 0.33, 0.32)))
+    b = C(lin((0.75, 0.72, 0.66)))
+    k = C((0.02, 0.02, 0.02))
+    ttube(bm, [(0, 0.18, -0.75), (0, 0.24, -0.4), (0, 0.28, 0.0), (0, 0.32, 0.35), (0, 0.5, 0.6)], [0.08, 0.2, 0.26, 0.22, 0.13], g, 14)
+    blob(bm, (0, 0.12, -0.05), (0.22, 0.1, 0.4), b, segs=12)  # pale belly
+    for q in range(14):  # spots
+        a = q * 2.4
+        blob(bm, (math.sin(a) * 0.18, 0.4 + math.cos(a * 1.3) * 0.05, -0.5 + q * 0.07), (0.035, 0.02, 0.03), d, segs=6)
+    ball(bm, (0, 0.62, 0.7), 0.15, g, 14)  # head
+    blob(bm, (0, 0.58, 0.83), (0.08, 0.07, 0.07), b, segs=10)  # muzzle
+    for s in (-1, 1):
+        ball(bm, (s * 0.07, 0.68, 0.8), 0.028, k, 8)
+        blob(bm, (s * 0.2, 0.08, 0.3), (0.06, 0.03, 0.14), d, (0, s * 0.5, 0), 8)  # fore flippers
+        blob(bm, (s * 0.07, 0.15, -0.9), (0.05, 0.03, 0.14), d, (0, s * 0.4, 0), 8)  # hind flippers
+    ball(bm, (0, 0.6, 0.88), 0.022, k, 6)  # nose
+
+
+def recovery_barge(bm, C):
+    """a small spill-recovery pontoon: deck, a tank, rails, an orange crane and a hose reel"""
+    w = C(lin((0.9, 0.9, 0.88)))
+    o = C(lin((1.0, 0.5, 0.12)))
+    g = C(lin((0.3, 0.32, 0.36)))
+    y = C(lin((0.98, 0.78, 0.15)))
+    rbox(bm, (-3.0, -0.4, -2.0), (3.0, 0.4, 2.0), 0.2, g)
+    rbox(bm, (-2.9, 0.4, -1.9), (2.9, 0.5, 1.9), 0.05, o)
+    lathe(bm, (-0.6, 0.5, 0), [(0.0, 0.0), (1.2, 0.0), (1.2, 1.8), (0.9, 2.1), (0.0, 2.15)], w, 18)
+    for s in (-1, 1):
+        tube(bm, [(-2.9, 1.2, s * 1.9), (2.9, 1.2, s * 1.9)], 0.04, y, 4)
+    tube(bm, [(2.0, 0.5, 0.0), (2.0, 3.2, 0.0), (3.6, 2.6, 0.0)], 0.12, o, 6)
+    lathe(bm, (1.6, 1.0, 1.2), [(0.0, -0.3), (0.5, -0.3), (0.5, 0.3), (0.0, 0.3)], y, 14, axis="z")
+
+
+ALL = {"seal": seal, "recovery_barge": recovery_barge, "person_bucket": person_bucket, "crew_rake": crew_rake, "crew_skimmer": crew_skimmer, "crew_rov": crew_rov,
        "wreck_tanker": wreck_tanker, "wreck_freighter": wreck_freighter, "oil_patch": oil_patch}
 for _i in range(8):
     ALL["person_stand_%d" % _i] = person_stand(_i)

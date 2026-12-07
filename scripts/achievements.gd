@@ -65,6 +65,23 @@ const LIST := [
 	{"id": "dry_earth", "n": "The Earth Is Dry", "d": "Finish the game", "c": ["won", 1.0], "b": ["cash", .1]},
 	{"id": "dedicated", "n": "Dedicated", "d": "Play for an hour", "c": ["played", 3600.0], "b": ["cash", .02]},
 	{"id": "lifer", "n": "Lifer", "d": "Play for ten hours", "c": ["played", 36000.0], "b": ["cash", .03]},
+	# Clean the Earth only
+	{"id": "c_first", "mode": "clean", "n": "Every Little Bit", "d": "Pick up your first piece of trash", "c": ["cleanPcs", 1.0], "b": ["move", .02]},
+	{"id": "c_100", "mode": "clean", "n": "Bag Full", "d": "Pick up 100 pieces", "c": ["cleanPcs", 100.0], "b": ["tank", .03]},
+	{"id": "c_1000", "mode": "clean", "n": "Beachcomber", "d": "Pick up 1,000 pieces", "c": ["cleanPcs", 1000.0], "b": ["cash", .04]},
+	{"id": "c_10000", "mode": "clean", "n": "Tide Turner", "d": "Pick up 10,000 pieces", "c": ["cleanPcs", 10000.0], "b": ["cash", .06]},
+	{"id": "c_kg100", "mode": "clean", "n": "A Hundredweight", "d": "Recycle 100 kg", "c": ["cleanKg", 100.0], "b": ["tank", .04]},
+	{"id": "c_kg10t", "mode": "clean", "n": "Ten Tonnes", "d": "Recycle 10 tonnes", "c": ["cleanKg", 10000.0], "b": ["tank", .06]},
+	{"id": "c_zone", "mode": "clean", "n": "Breathing Room", "d": "Restore a zone of the ocean", "c": ["zones", 1.0], "b": ["swim", .03]},
+	{"id": "c_zone5", "mode": "clean", "n": "Halfway Home", "d": "Restore five zones", "c": ["zones", 5.0], "b": ["swim", .05]},
+	{"id": "c_free1", "mode": "clean", "n": "Snip", "d": "Cut a trapped animal free", "c": ["freed", 1.0], "b": ["climb", .04]},
+	{"id": "c_freeall", "mode": "clean", "n": "Nobody Left Behind", "d": "Free every trapped animal", "c": ["freed", -1.0], "b": ["jump", .06]},
+	{"id": "c_tap", "mode": "clean", "n": "Hot Tap", "d": "Fit a hot tap to a leaking wreck", "c": ["tapped", 1.0], "b": ["pump", .05]},
+	{"id": "c_tapall", "mode": "clean", "n": "Sealed for Good", "d": "Empty every leaking wreck", "c": ["sealed", 3.0], "b": ["fuel", .06]},
+	{"id": "c_crew", "mode": "clean", "n": "Hired Help", "d": "Hire your first cleanup machine", "c": ["crew", 1.0], "b": ["cash", .03]},
+	{"id": "c_crew7", "mode": "clean", "n": "Full Crew", "d": "Have one of every cleanup machine", "c": ["crewkinds", 7.0], "b": ["cash", .05]},
+	{"id": "c_back", "mode": "clean", "n": "Welcome Back", "d": "See the first whale come home", "c": ["back", 1.0], "b": ["swim", .04]},
+	{"id": "c_facts", "mode": "clean", "n": "Did You Know", "d": "Find every real fact", "c": ["facts", -1.0], "b": ["jump", .04]},
 ]
 
 ## [have, need] for one achievement
@@ -99,7 +116,36 @@ static func progress(a: Dictionary) -> Array:
 		"chapter": return [float(S.get("chDone", 0)), need]
 		"won": return [1.0 if S.get("won", false) else 0.0, 1.0]
 		"played": return [float(S.played), need]
+		"cleanPcs": return [float(S.get("cleanPcs", 0)), need]
+		"cleanKg": return [float(S.get("cleanKg", 0.0)), need]
+		"zones":
+			var n := 0
+			if G.clean:
+				for zi in Clean.ZONES.size(): if G.clean.restored(zi): n += 1
+			return [float(n), need]
+		"freed":
+			var tot := float(G.clean.world.rescues.size()) if G.clean and G.clean.world else 18.0
+			return [float(S.get("cleanFreed", []).size()), tot if need < 0 else need]
+		"tapped": return [float(S.get("cleanTap", []).size()), need]
+		"sealed":
+			var n := 0
+			for w in CleanWorld.WRECKS: if float(S.get("cleanSpill", {}).get(w.id, 0.0)) >= float(w.kg): n += 1
+			return [float(n), need]
+		"crew":
+			var n := 0
+			for v in S.get("crew", {}).values(): n += int(v)
+			return [float(n), need]
+		"crewkinds": return [float(S.get("crew", {}).values().filter(func(v): return int(v) > 0).size()), need]
+		"back": return [float(S.get("cleanBack", []).filter(func(b): return String(b).begins_with("whale")).size()), need]
+		"facts": return [float(S.get("cleanFacts", []).filter(func(f): return Clean.FACTS.has(f)).size()), float(Clean.FACTS.size())]
 	return [0.0, 1.0]
+
+## the ones that belong to the game you're playing (Clean the Earth has no water to drain)
+const DRAIN_ONLY := ["depot", "drained", "surveyed", "cleared", "chapter"]
+static func available(a: Dictionary) -> bool:
+	if a.has("mode"): return String(a.mode) == G.mode
+	return not (G.clean and String(a.c[0]) in DRAIN_ONLY)
+static func list() -> Array: return LIST.filter(func(a): return available(a))
 
 static func has(id: String) -> bool: return G.S.get("ach", []).has(id)
 
@@ -124,7 +170,7 @@ static func update() -> void:
 	for q in 6:
 		_i = (_i + 1) % LIST.size()
 		var a: Dictionary = LIST[_i]
-		if S.ach.has(a.id): continue
+		if S.ach.has(a.id) or not available(a): continue
 		var p := progress(a)
 		if float(p[0]) >= float(p[1]):
 			S.ach.append(a.id)

@@ -141,11 +141,13 @@ The world around the trash is `scripts/clean_world.gd` (models: `tools/blender/b
 
 - **People** come back to the beach as the beach and shallows get cleaner (none below 20%, all 36 by 95%): sunbathers on towels, people standing about and swimming, kids with buckets. The ones standing turn and wave when the robot comes near, and each says hello once.
 - **The Cleanup Crew** (the Workshop's Cleanup Crew tab, in place of Machines): Beach Rake, Skimmer, Reef Diver, Shelf Crawler, Twilight Sub, Deep ROV and Trench Lander, up to five of each. Each works its own zones at a few pieces a minute, taking real pieces from the same finite pool (only what it can lift), and pays you 60% of what they'd fetch by hand. The rakes and skimmers can be seen at work near the depot.
-- **Rescues**: ten sea turtles tangled in ghost nets, from the shallows to the shelf, always in the same places. Hold E beside one to cut it free; it swims off.
-- **Leaking wrecks**: a coastal tanker on the shelf, a cargo ship of corroding chemical drums in the twilight zone and a wartime tanker in the midnight zone, each with a plume rising from a gash in the hull and a slick on the surface above. Hold E at the leak to pump it into your tank (it's recycled like the rest); each wreck is worth 12% of its zone's health, and the slick shrinks as you go.
-- **The end**: when every zone is restored, the beach fills up, the ending theme plays, the credits roll (with where the facts came from), and you can keep playing in the clean ocean or start a new, filthy world.
+- **Rescues**: eighteen animals in fixed places: ten sea turtles in ghost nets (shallows to shelf), gulls with six-pack rings round their necks and seals with net cutting into their necks on the beach, and dolphins caught in drifting nets out at sea. Hold E beside one to cut it free; it flies, shuffles or swims off.
+- **Leaking wrecks**: a coastal tanker on the shelf, a cargo ship of corroding chemical drums in the twilight zone and a wartime tanker in the midnight zone, each with a plume rising from a gash in the hull and a slick on the surface above. Hold E at the leak to fit a hot tap: an orange hose runs up to a recovery barge, which pumps it out on its own (about two and a half minutes) into its own glass tank by the depot (oil black, chemicals green), paid as it comes in. Each wreck is worth 12% of its zone's health, and the slick shrinks as it empties.
+- **Wildlife comes back**: in Clean the Earth the whales and dolphin pods are gone at first; each comes home once the ocean's health passes its mark (a pod at 30%, the first humpback at 20%, the last orca at 70%).
+- **Records**: Real Facts (every fact you've found, with its source, and how to find the rest), Ocean Health zone by zone, and Clean the Earth's own stats and sixteen achievements (the drain-only achievements are hidden in this game).
+- **The end**: when every zone is restored, the beach fills up, fireworks go up, the ending theme plays, the credits roll (with where the facts came from), and you can keep playing in the clean ocean or start a new, filthy world.
 
-Still to come: pipes and surface tanks for the spills (instead of carrying them), and more kinds of animals to rescue.
+
 
 ## Saves
 

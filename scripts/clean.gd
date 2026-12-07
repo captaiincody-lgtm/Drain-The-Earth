@@ -75,6 +75,9 @@ const FACTS := {
 	"zone:patch": ["The Great Pacific Garbage Patch holds at least 79,000 tonnes of floating plastic over 1.6 million km², about three times the size of France. Almost half of it by weight is fishing nets.", "Lebreton et al., Scientific Reports (2018)"],
 	"rescue": ["Every one of the seven species of sea turtle has been found entangled in marine debris, along with nearly a third of seabird species and nearly 40% of marine mammals: over 350 species in all.", "NOAA Marine Debris Program, citing Kühn & van Franeker (2020)"],
 	"wreck": ["There are around 8,500 \"potentially polluting wrecks\" on the sea floor, about 1,600 of them tankers, most sunk in the two World Wars. As their steel corrodes, the oil still inside them leaks out.", "Michel et al., International Oil Spill Conference (2005); IUCN (2023)"],
+	"rescue:gull": ["Nearly a third of all seabird species have been found entangled in marine debris: six-pack rings, fishing line, the handles of plastic bags, balloon strings.", "NOAA Marine Debris Program, citing Kühn & van Franeker (2020)"],
+	"rescue:seal": ["Seals and baleen whales are hit hardest by entanglement: it's been recorded in over 70% of their species. A loop of net or packing band round a growing seal's neck cuts in deeper every year.", "NOAA Marine Debris Program, citing Kühn & van Franeker (2020)"],
+	"rescue:dolphin": ["Hundreds of thousands of animals are estimated to die each year caught in fishing nets they were never meant to be in. A lost net can keep on catching for decades.", "CSIRO: Richardson, Hardesty, Vince & Wilcox (2022)"],
 	"zone:hadal": ["The deepest piece of trash on record is a plastic bag, found 10,898 m down in the Mariana Trench. Of the debris logged in the deep sea, a third was large plastic, and 89% of that was single-use.", "Chiba et al., Marine Policy (2018)"],
 }
 
