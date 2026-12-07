@@ -24,6 +24,7 @@ var P_col := PackedColorArray()
 var P_grav := PackedFloat32Array()
 var P_drag := PackedFloat32Array()
 var P_fade := PackedByteArray()
+var P_kind := PackedByteArray() # the particle's cartoon shape (particle.gdshader)
 var p_head := 0
 var p_mm: MultiMesh
 
@@ -54,9 +55,9 @@ var rays: Array = []
 
 func _ready() -> void:
 	G.fx = self
-	P_pos.resize(PMAX); P_vel.resize(PMAX); P_life.resize(PMAX); P_max.resize(PMAX); P_size.resize(PMAX); P_col.resize(PMAX); P_grav.resize(PMAX); P_drag.resize(PMAX); P_fade.resize(PMAX)
+	P_pos.resize(PMAX); P_vel.resize(PMAX); P_life.resize(PMAX); P_max.resize(PMAX); P_size.resize(PMAX); P_col.resize(PMAX); P_grav.resize(PMAX); P_drag.resize(PMAX); P_fade.resize(PMAX); P_kind.resize(PMAX)
 	var quad := QuadMesh.new()
-	p_mm = _mm(quad, PMAX, "res://shaders/particle.gdshader", 4)
+	p_mm = _mm(quad, PMAX, "res://shaders/particle.gdshader", 4, true)
 	var M: Models = G.models
 	rip_mm = _mm(M.mesh(int(M.D.ringGeo)), RIPN, "res://shaders/ripple.gdshader", 3)
 	var fq := PlaneMesh.new()
@@ -117,10 +118,11 @@ func _ready() -> void:
 		add_child(m)
 		rays.append({"m": m, "a": randf() * 6.28, "r": 4 + randf() * 16, "w": 1.5 + randf() * 3, "ph": randf() * 9})
 
-func _mm(mesh: Mesh, n: int, shader: String, prio: int) -> MultiMesh:
+func _mm(mesh: Mesh, n: int, shader: String, prio: int, custom := false) -> MultiMesh:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
+	mm.use_custom_data = custom
 	mm.mesh = mesh
 	mm.instance_count = n
 	mm.visible_instance_count = 0
@@ -136,12 +138,22 @@ func _mm(mesh: Mesh, n: int, shader: String, prio: int) -> MultiMesh:
 	mm.set_meta("mat", mat)
 	return mm
 
-func emit(p: Vector3, v: Vector3, life: float, size: float, col, grav := -14.0, drag := 1.2, fade := 1) -> void:
+func emit(p: Vector3, v: Vector3, life: float, size: float, col, grav := -14.0, drag := 1.2, fade := 1, kind := -1) -> void:
 	var i := p_head
 	p_head = (p_head + 1) % PMAX
 	P_pos[i] = p; P_vel[i] = v; P_life[i] = life; P_max[i] = life; P_size[i] = size
 	P_col[i] = Color(col[0], col[1], col[2])
 	P_grav[i] = grav; P_drag[i] = drag; P_fade[i] = fade
+	P_kind[i] = kind if kind >= 0 else _kind(col)
+
+## which cartoon shape a particle gets, from what it is (its colour constant)
+func _kind(col) -> int:
+	if col == GOLD: return 1
+	if col == SMOKE or col == DUST: return 2
+	if col == BUBBLE: return 3
+	for c in CONF:
+		if col == c: return 4
+	return 0
 
 func _update_parts(dt: float) -> void:
 	var buf := PackedFloat32Array()
@@ -163,9 +175,9 @@ func _update_parts(dt: float) -> void:
 		var a := minf(1, f * 2) if P_fade[i] else 1.0
 		var s := P_size[i] * (1 + (1 - f) * 2 if P_fade[i] == 2 else 1.0) * PART_WORLD
 		var c := P_col[i]
-		buf.append_array([s, 0, 0, p.x, 0, s, 0, p.y, 0, 0, s, p.z, c.r, c.g, c.b, a])
+		buf.append_array([s, 0, 0, p.x, 0, s, 0, p.y, 0, 0, s, p.z, c.r, c.g, c.b, a, P_kind[i], fmod(i * .6180339, 1.0), f, 0])
 		n += 1
-	buf.resize(PMAX * 16)
+	buf.resize(PMAX * 20)
 	p_mm.buffer = buf
 	p_mm.visible_instance_count = n
 
@@ -434,3 +446,11 @@ func update(dt: float, P: Player, uw: bool, depth_below: float, cam: Vector3) ->
 	_update_prints(dt)
 	_update_underwater(dt, uw, depth_below, cam)
 	_update_parts(dt)
+
+## a sampler of every particle shape around a point (for the test scripts)
+func demo(at: Vector3) -> void:
+	for i in 40: emit(at + Vector3(-3, 1, 0), Vector3(randf_range(-2, 2), randf_range(4, 8), randf_range(-2, 2)), 2.0, randf_range(.6, 1.2), WATER)
+	for i in 30: emit(at + Vector3(0, 2, 0), Vector3(randf_range(-2, 2), randf_range(1, 4), randf_range(-2, 2)), 2.0, randf_range(.4, .7), GOLD, -2.0)
+	for i in 20: emit(at + Vector3(3, 1, 0), Vector3(randf_range(-1, 1), randf_range(1, 2), randf_range(-1, 1)), 3.0, randf_range(1.2, 2), SMOKE, .5, 1.0, 2)
+	for i in 20: emit(at + Vector3(0, 4, 0), Vector3(randf_range(-3, 3), randf_range(2, 4), randf_range(-3, 3)), 2.5, .5, CONF[i % 5], -4.0)
+	for i in 20: emit(at + Vector3(-1, 3, 1), Vector3(randf_range(-.5, .5), randf_range(1, 2), randf_range(-.5, .5)), 2.5, randf_range(.3, .6), BUBBLE, 1.0)

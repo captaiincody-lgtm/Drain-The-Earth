@@ -486,6 +486,30 @@ func _file(name: String, loop := false) -> AudioStream:
 		files[name] = st
 	return files[name]
 
+## robot babble: a burst of syllables for a line of speech, from the speaker (voices: uncle, grandma, prof,
+## dj, mail, squad; tools/sfx/make_sfx.py), its length following the line's
+var voices := {}
+func babble(voice: String, text: String, at: Node3D) -> void:
+	if not active or not G.S.sfx or at == null or not is_instance_valid(at) or _file("voice_%s_0" % voice) == null: return
+	var p: AudioStreamPlayer3D = voices.get(at)
+	if p == null or not is_instance_valid(p):
+		p = AudioStreamPlayer3D.new()
+		p.bus = "SFX"
+		p.unit_size = 6.0
+		p.max_distance = 60.0
+		p.position = Vector3(0, 2.0, 0)
+		at.add_child(p)
+		voices[at] = p
+	var n := clampi(text.length() / 5, 3, 14)
+	var gap: float = {"prof": .085, "mail": .08, "squad": .08, "dj": .1, "grandma": .13, "uncle": .12}.get(voice, .1)
+	for i in n:
+		var k := (hash(text) + i * 7) % 8
+		get_tree().create_timer(i * gap + (.08 if text.substr(mini(i * 5, text.length() - 1), 1) in [",", " "] and i % 4 == 3 else 0.0)).timeout.connect(func():
+			if not is_instance_valid(p): return
+			p.stream = _file("voice_%s_%d" % [voice, absi(k)])
+			p.pitch_scale = randf_range(.94, 1.08) * (1.12 if i == n - 1 and text.ends_with("?") else 1.0)
+			p.play())
+
 func play(name: String) -> void:
 	if not active or not G.S.sfx: return
 	var v = randi() % SFX_VARIANTS.get(name, 1)
@@ -711,6 +735,29 @@ func _pad(notes: Array, dur: float, v: float) -> void:
 
 var track: AudioStreamPlayer
 var track_id := ""
+## the ending theme takes over from the radio (from the button press through the credits)
+var ending_on := false
+var ending_player: AudioStreamPlayer
+func ending_theme(on: bool) -> void:
+	if on == ending_on: return
+	ending_on = on
+	if ending_player == null:
+		ending_player = AudioStreamPlayer.new()
+		ending_player.bus = "Music"
+		ending_player.volume_db = -3.0
+		add_child(ending_player)
+	if on:
+		track.stop()
+		track_id = ""
+		var st := _recorded("ending")
+		if st is AudioStreamOggVorbis: (st as AudioStreamOggVorbis).loop = false
+		if st:
+			ending_player.stream = st
+			ending_player.play()
+	else:
+		var tw := create_tween()
+		tw.tween_property(ending_player, "volume_db", -60.0, 2.0)
+		tw.tween_callback(func(): ending_player.stop(); ending_player.volume_db = -3.0)
 var recorded := {}
 func _recorded(id: String) -> AudioStream:
 	if not recorded.has(id):
@@ -731,6 +778,7 @@ func _step_music(t_off: float) -> void:
 	var bi := bar % nb
 	var ch := chord_notes(song, song.ch[bi])
 	if not (S.music and S.vol.music > .01): return
+	if ending_on: return # (the ending theme is playing)
 	# a recorded arrangement (tools/music: sampled instruments, mixed, a seamless loop) plays in place of
 	# the note-by-note one; the sprint/dive shaker still rides on top, in time with it
 	var rec := _recorded(String(song.id))

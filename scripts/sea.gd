@@ -402,7 +402,7 @@ func _take_relic(r: Dictionary, P: Player) -> void:
 	G.robot.AN.happy = 3
 	G.say("Relic found: %s! %s, for good." % [R.n, R.d], 7)
 	G.popup(R.n + " · " + R.d)
-	for q in 60: G.fx.emit(Vector3(r.x, r.y + 1, r.z), Vector3((randf() - .5) * 5, 2 + randf() * 5, (randf() - .5) * 5), 1.4, .25, [1, .85, .4], -4, 1)
+	for q in 60: G.fx.emit(Vector3(r.x, r.y + 1, r.z), Vector3((randf() - .5) * 5, 2 + randf() * 5, (randf() - .5) * 5), 1.4, .25, [1, .85, .4], -4, 1, 1, 1)
 	built.erase(r)
 	r.node.queue_free()
 	r.erase("node")

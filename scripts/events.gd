@@ -431,6 +431,7 @@ func _squad(dt: float, P) -> void:
 		add_child(l)
 		data.speech = l
 		G.sfx.play("buy")
+		G.sfx.babble("squad", l.text, data.bots[2].g)
 	if data.has("speech") and is_instance_valid(data.speech):
 		var c: Dictionary = data.bots[2]
 		data.speech.global_position = c.g.global_position + Vector3(0, 3.4, 0)
@@ -551,6 +552,9 @@ func _uncle(dt: float, P) -> void:
 	if data.has("speech") and is_instance_valid(data.speech):
 		data.speech.global_position = r.g.global_position + Vector3(0, 3.3, 0)
 		data.speech.visible = to_p.length() < 40
+		if not data.get("greeted", false) and to_p.length() < 14: # he says hello once you're close
+			data.greeted = true
+			G.sfx.babble("uncle", data.speech.text, r.g)
 
 func talk_uncle() -> void:
 	if data.get("offered", true): return
@@ -668,7 +672,7 @@ func _visitor(dt: float, P) -> void:
 				data.fw_t = randf_range(.25, .5) if finale else randf_range(.55, 1.2)
 			if r.t > 60:
 				r.phase = "bye"; r.t = 0
-				data.speech.text = "Peace out, little buddy!"
+				_speak("Peace out, little buddy!")
 				G.sfx.party(false)
 		"bye":
 			r["arms.1"].rotation.x = -2.6 + sin(G.time * 8) * .3 if r.t < 2 else 0.0
@@ -682,6 +686,9 @@ func _visitor(dt: float, P) -> void:
 	if data.has("speech") and is_instance_valid(data.speech):
 		data.speech.global_position = r.g.global_position + Vector3(0, 3.2, 0)
 		data.speech.visible = to_p.length() < 40
+		if not data.get("greeted", false) and to_p.length() < 14:
+			data.greeted = true
+			G.sfx.babble(kind, data.speech.text, r.g)
 
 const FACTS := [
 	"The deepest point in the ocean is about 10,935 metres down. You could stack 24 Empire State Buildings in it!",
@@ -692,6 +699,13 @@ const FACTS := [
 	"Sound travels about four times faster in water than in air.",
 	"The average depth of the ocean is about 3,700 metres.",
 ]
+## a visitor says something: the bubble changes and they babble it
+func _speak(text: String) -> void:
+	if not data.has("speech") or not is_instance_valid(data.speech): return
+	data.speech.text = text
+	var who: Dictionary = data.get("vis", data.get("uncle", {}))
+	if who.has("g"): G.sfx.babble("uncle" if kind == "uncle" else kind, text, who.g)
+
 func _visitor_talk() -> void:
 	var r: Dictionary = data.vis
 	var S: Dictionary = G.S
@@ -704,7 +718,7 @@ func _visitor_talk() -> void:
 			var left := G.KNITS.filter(func(it): return not have.has(it[0]))
 			if left.is_empty():
 				G.earn_gems(5, "visitors")
-				data.speech.text = "I baked you some oil cookies, dear!"
+				_speak("I baked you some oil cookies, dear!")
 				G.say("Granny Gears gave you a tin of oil cookies: +5 gems.", 6)
 			else:
 				var it: Array = left[randi() % left.size()]
@@ -716,19 +730,19 @@ func _visitor_talk() -> void:
 						S.hat = "knit"
 					"charm": S.wear.charm = it[0]
 					_: S.wear[it[3]] = true
-				data.speech.text = "There! Don't you look cozy."
+				_speak("There! Don't you look cozy.")
 				G.say("Granny Gears knitted you a %s! %s (Take it off or put it on in Workshop › Customize.)" % [it[1], it[2]], 8)
-				for q in 30: G.fx.emit(G.robot.global_position + Vector3(0, 2, 0), Vector3((randf() - .5) * 3, 2 + randf() * 2, (randf() - .5) * 3), 1.0, .2, [1, .6, .8], -4, 1)
+				for q in 30: G.fx.emit(G.robot.global_position + Vector3(0, 2, 0), Vector3((randf() - .5) * 3, 2 + randf() * 2, (randf() - .5) * 3), 1.0, .2, [1, .6, .8], -4, 1, 1, 1)
 		"prof":
 			var gems := 3 + randi() % 4
 			G.earn_gems(gems, "visitors")
-			data.speech.text = "Remarkable! Take these samples, for science!"
+			_speak("Remarkable! Take these samples, for science!")
 			G.say("Professor Sprocket: \"%s\" He hands you %d gems for your trouble." % [FACTS[randi() % FACTS.size()], gems], 9)
 		"dj":
 			r.phase = "party"
 			r.t = 0
 			Fun.add_boost("cash", 60)
-			data.speech.text = "DROP THE BASS!"
+			_speak("DROP THE BASS!")
 			G.say("DJ Woofer is throwing a beach party! Double cash for a minute. Everybody dance!", 6)
 			G.sfx.party(true)
 			data.fw_t = 1.5
@@ -741,7 +755,7 @@ func _visitor_talk() -> void:
 			var at := _parcel_spot(G.player)
 			_pickup(at, "parcel", v)
 			pickups[pickups.size() - 1]["welcome"] = welcome
-			data.speech.text = "Oops! It fell off my cart back there!"
+			_speak("Oops! It fell off my cart back there!")
 			G.say(("Postbot: \"Welcome to the beach! The neighbours sent you a parcel... which I dropped on the way. It's just over there!\"" if welcome else "Postbot: \"Parcel for you! It, uh, fell off the cart. It's somewhere back there.\"") + " Follow the marker.", 8)
 	G.main.save()
 	r.phase = "bye"
@@ -785,17 +799,17 @@ func _uncle_offer() -> void:
 		data.uncle.phase = "bye"; data.uncle.t = 0
 		G.say("Uncle Bolt: \"You've got everything already?! That's my kiddo.\"", 5)
 		return
-	data.speech.text = "So, what'll it be?"
+	_speak("So, what'll it be?")
 	G.main.ui.uncle_dialog(opts, func(o):
 		if o == null:
-			data.speech.text = "Suit yourself, kiddo!"
+			_speak("Suit yourself, kiddo!")
 		else:
 			o.do.call()
 			G.spill_excess()
 			G.sfx.play("buy")
 			G.robot.AN.happy = 3
 			G.popup("Uncle Bolt bought you: " + String(o.n) + "!")
-			data.speech.text = "Don't spend it all in one place!"
+			_speak("Don't spend it all in one place!")
 			for q in 50: G.fx.emit(data.uncle.g.global_position + Vector3(0, 2.5, 0), Vector3((randf() - .5) * 6, 3 + randf() * 5, (randf() - .5) * 6), 1.2, .2, Fx.GOLD, -8, 1)
 		G.main.save()
 		data.uncle.phase = "bye"
@@ -941,13 +955,13 @@ func _meteors(dt: float, P) -> void:
 		var m: Dictionary = data.falling[i]
 		m.t += dt / 1.6
 		var p: Vector3 = m.from.lerp(m.to, m.t)
-		for q in 3: G.fx.emit(p + Vector3((randf() - .5) * .4, (randf() - .5) * .4, (randf() - .5) * .4), Vector3(0, 0, 0), .5, .5 - q * .1, [1, .7 + randf() * .3, .3], 0, 1, 2)
+		for q in 3: G.fx.emit(p + Vector3((randf() - .5) * .4, (randf() - .5) * .4, (randf() - .5) * .4), Vector3(0, 0, 0), .5, .5 - q * .1, [1, .7 + randf() * .3, .3], 0, 1, 2, 2)
 		if m.t >= 1:
 			data.falling.remove_at(i)
 			var to: Vector3 = m.to
 			for q in 40:
 				var a := randf() * TAU
-				G.fx.emit(to + Vector3(0, .3, 0), Vector3(cos(a) * 5, 2 + randf() * 5, sin(a) * 5), .8, .25, [1, .8, .35], -8, .8)
+				G.fx.emit(to + Vector3(0, .3, 0), Vector3(cos(a) * 5, 2 + randf() * 5, sin(a) * 5), .8, .45, [1, .8, .35], -8, .8, 1, 1)
 			G.sfx.play("land_3")
 			_pickup(to, "star", 10 + G.ref_income() * 15)
 		i -= 1
@@ -1015,7 +1029,7 @@ func _update_pickups(dt: float, P) -> void:
 		p.node.position = Vector3(at.x, y + (sin(G.time * 2 + at.x) * .15 if p.what == "star" else 0.0), at.z)
 		if p.what == "star":
 			p.node.rotation.y += dt * 2
-			if randf() < dt * 4: G.fx.emit(p.node.position, Vector3(0, .8, 0), .8, .12, [1, .85, .4], 0, 1, 2)
+			if randf() < dt * 4: G.fx.emit(p.node.position, Vector3(0, .8, 0), .8, .12, [1, .85, .4], 0, 1, 2, 1)
 		elif randf() < dt * .8: G.fx.emit(p.node.position + Vector3(0, .3, 0), Vector3(0, .5, 0), .7, .1, Fx.GOLD, 0, 1, 2)
 		var near: bool = Vector2(P.x - at.x, P.z - at.z).length() < 1.8 and absf(P.y - y) < 3
 		if near or (p.t > 240 and p.what != "parcel"):

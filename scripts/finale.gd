@@ -241,6 +241,7 @@ func press(P: Player) -> void:
 	G.state = "cutscene"
 	G.menu_open = false
 	G.sfx.play("click")
+	G.sfx.ending_theme(true) # "Off to the Stars", scored to this cutscene and the credits
 	P.vx = 0; P.vz = 0; P.vy = 0
 
 ## markers: point the way to the button once the Earth is dry

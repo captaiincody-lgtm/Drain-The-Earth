@@ -1993,14 +1993,82 @@ func show_intro() -> void:
 		"Your machines pump from the open ocean. When it drops below a ridge, the water behind it is cut off into a lake, and that's on you.",
 		"Power on", func(): G.main.start_game())
 
-func show_ending() -> void:
+## the credits roll (with the ending theme still playing), then the ending card
+const CREDITS := [
+	["title", "Drain the Earth"],
+	["head", "A game by"], ["name", "Cody"],
+	["head", "Built with"], ["name", "Claude, by Anthropic"],
+	["head", "Engine"], ["name", "Godot 4.7"],
+	["head", "Models"], ["name", "Made in Blender"],
+	["head", "Music"], ["name", "Ten radio songs and \"Off to the Stars\""], ["small", "played on GeneralUser GS by S. Christian Collins"],
+	["head", "Fonts"], ["name", "Baloo 2 by Ek Type · Inter by Rasmus Andersson"],
+	["gap", ""],
+	["head", "Starring"], ["name", "Your Robot as himself"],
+	["head", "With"], ["name", "Uncle Bolt as your rich uncle"], ["name", "Granny Gears, knitwear"], ["name", "Professor Sprocket, science"],
+	["name", "DJ Woofer, the party"], ["name", "Postbot, deliveries"], ["name", "Clawdia & Slimothy, moral support"],
+	["name", "The Interns, unpaid"],
+	["gap", ""],
+	["head", "Water removed"], ["name", "All of it"],
+	["head", "Legal"], ["name", "Every country on Earth (lawsuits pending)"],
+	["small", "No fish were harmed. They're fine. They're in the depot."],
+	["gap", ""],
+	["title", "Thanks for playing!"],
+]
+var credits_done := false
+## the ending: the credits roll (with the theme) and then the ending card; loading a finished game skips to the card
+func show_ending(roll := true) -> void:
+	if not roll:
+		credits_done = true
+		_ending_card()
+		return
+	credits_done = false
+	for c in ov.get_children(): c.queue_free()
+	ov.visible = true
+	var bg := ColorRect.new()
+	bg.color = Color(0, 0, 0, 0)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ov.add_child(bg)
+	create_tween().tween_property(bg, "color:a", .72, 2.5) # dim the view of space, don't hide it
+	var vp := root.get_viewport_rect().size
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	v.custom_minimum_size.x = 720
+	v.position = Vector2((vp.x - 720) / 2, vp.y)
+	ov.add_child(v)
+	for e in CREDITS:
+		var l: Label
+		match e[0]:
+			"title": l = lbl(e[1], 56, C_SAND, F.baloo800)
+			"head": l = lbl(e[1], 15, C_SEA, F.inter600); l.custom_minimum_size.y = 34; l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+			"name": l = lbl(e[1], 24, C_INK, F.baloo800)
+			"small": l = lbl(e[1], 15, C_MUT, F.inter400, true)
+			_: l = lbl("", 10, C_MUT, F.inter400); l.custom_minimum_size.y = 60
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(l)
+	var skip := btn("Skip", "ghost", func(): _credits_end())
+	skip.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	skip.position = vp - Vector2(140, 70)
+	ov.add_child(skip)
+	await get_tree().process_frame
+	if not is_instance_valid(v) or credits_done: return
+	var tw := create_tween()
+	tw.tween_property(v, "position:y", vp.y * .5 - v.size.y + 40, 48.0) # (it stops with "Thanks for playing!" in the middle)
+	tw.tween_interval(3.0)
+	tw.tween_callback(_credits_end)
+
+func _credits_end() -> void:
+	if credits_done: return
+	credits_done = true
+	_ending_card()
+
+func _ending_card() -> void:
 	var S: Dictionary = G.S
 	var hh := floori(S.played / 3600)
 	var m := floori(fmod(S.played, 3600) / 60)
 	var v := _overlay("%dh %dm · %d secrets · %d relics" % [hh, m, S.found.size(), S.get("relics", []).size()], "The Earth is dry.", [
 		"At the bottom of the deepest trench, 10,935 meters down, there was a button. Under the button there was a hatch, and under the hatch there was a ride.",
-		"Your robot is out there now, nose to the glass, off to explore the galaxy. Every country on Earth has filed a lawsuit. He has not checked his messages."], [], "", "Refill the oceans and start over", func(): G.main.new_world(); G.state = "play"; hide_overlay())
-	var keep := btn("Keep exploring the dry Earth", "ghost", func(): G.state = "play"; hide_overlay())
+		"Your robot is out there now, nose to the glass, off to explore the galaxy. Every country on Earth has filed a lawsuit. He has not checked his messages."], [], "", "Refill the oceans and start over", func(): G.sfx.ending_theme(false); G.main.new_world(); G.state = "play"; hide_overlay())
+	var keep := btn("Keep exploring the dry Earth", "ghost", func(): G.sfx.ending_theme(false); G.state = "play"; hide_overlay())
 	keep.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_child(keep)
 

@@ -64,7 +64,9 @@ Walk into a cliff to climb it.
 Soft toon: lit materials use Godot's toon diffuse and specular (soft because they're rough) with a
 rim light, and opaque ones get an inverted-hull outline as a second pass (`scripts/toon.gd`,
 `shaders/outline.gdshader`; the robot's is thicker). The environment adds a little saturation,
-contrast and bloom. The beach sand has wind ripples, grains, shells and a wet band at the waterline
+contrast and bloom. Particles are cartoon shapes (`shaders/particle.gdshader`): rimmed blobs with a highlight for
+water, foam and sand, four-point sparkles for treasure and gold, lobed two-tone clouds for smoke and dust, ringed
+bubbles and fluttering confetti; rain falls in crisp white streaks and the waterspout is cel-banded. The beach sand has wind ripples, grains, shells and a wet band at the waterline
 (`shaders/terrain.gdshader`).
 
 ## How it's put together
@@ -233,6 +235,10 @@ Pedalboard (per-instrument EQ, reverb, delay, chorus, compression; a gentle mast
 evens the loudness to -16 LUFS and writes `music/<song id>.ogg` as a seamless loop (reverb tails and ringing
 notes past the end are folded back onto the start). `audio.gd` plays a song's OGG when there is one, with the sprint/dive shaker still
 layered on top in time; songs without one keep the synthesized version.
+The ending theme, "Off to the Stars" (`tools/music/ending.py`, `music/ending.ogg`), is the Island Time tune
+scored for the launch: a suspense build, a cymbal swell into the full band and choir as the ship climbs, then
+a gentle steel-drum and celesta reprise under the credits roll (`ui.gd` `show_ending`; loading a finished game
+skips straight to the ending card).
 Instruments: GeneralUser GS by S. Christian Collins (free to use; https://github.com/mrbumpy409/GeneralUser-GS).
 
 ## Sound effects
@@ -242,3 +248,8 @@ Instruments: GeneralUser GS by S. Christian Collins (free to use; https://github
 instrument samples from the same SoundFont for the musical ones (coins, secrets, level-ups, the depot
 fanfares), and Pedalboard for filters, saturation and room. `audio.gd` plays a file when there is one and
 falls back to its own synthesis otherwise (and then skips synthesizing what the files cover).
+
+Visitors talk in robot babble: `make_sfx.py` builds eight vowel syllables per voice (a buzzy source through two
+formant filters, ring-modulated for the robot in them; `voice_uncle`, `voice_grandma`, `voice_prof`, `voice_dj`,
+`voice_mail`, `voice_squad`) and `audio.gd` `babble()` strings a burst of them from the speaker, as long as the line,
+rising at a question.

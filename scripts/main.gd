@@ -227,7 +227,7 @@ func _boot() -> void:
 		var w0 := G.water_at(P.x, P.z)
 		if w0.size(): P.y = maxf(P.y, w0[0] - 1)
 		G.state = "end" if G.S.won else "play"
-		if G.S.won: ui.show_ending()
+		if G.S.won: ui.show_ending(false)
 		else:
 			var c := G.apply_offline(Time.get_unix_time_from_system() - float(G.S.saved)) # an hour of machine time at most
 			if c > 0: get_tree().create_timer(.4).timeout.connect(func(): G.say("While you were away, your machines drained %s." % G.vol(c), 8))

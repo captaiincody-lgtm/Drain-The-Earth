@@ -661,6 +661,39 @@ def l_hum():  # under the water: a deep, muffled drone with distant bubbles
     return seamless(fx(mix(d + 1, *parts), Reverb(room_size=0.9, wet_level=0.4)), 1.0)
 
 
+# ------------------------------------------------------------------ voices: robot babble, one syllable per file
+VOWELS = {"a": (800, 1200), "e": (500, 1900), "i": (330, 2300), "o": (500, 900), "u": (350, 800)}
+VOICES = {  # base pitch, formant scale, wobble (Hz of vibrato), robot ring-mod depth, syllable length
+    "uncle": (110, 0.85, 4.5, 0.25, 0.11),
+    "grandma": (240, 1.15, 6.5, 0.15, 0.12),
+    "prof": (190, 1.0, 0.0, 0.3, 0.075),
+    "dj": (120, 0.9, 0.0, 0.35, 0.09),
+    "mail": (300, 1.2, 0.0, 0.3, 0.07),
+    "squad": (210, 1.05, 0.0, 0.5, 0.07),
+}
+
+
+def syllable(voice, k):
+    f0, fs, wob, ring, dur = VOICES[voice]
+    rng = np.random.default_rng(sum(map(ord, voice)) * 31 + k)
+    vw = "aeiou"[k % 5]
+    f1, f2 = VOWELS[vw]
+    t = t_(dur)
+    up = 1 + 0.08 * (rng.random() - 0.5)
+    f = f0 * up * (1 + 0.12 * np.sin(np.pi * t / dur) * (1 if k % 2 else -1)) * (1 + (0.03 * np.sin(2 * np.pi * wob * t) if wob else 0))
+    ph = np.cumsum(f) / SR
+    src = 2 * (ph % 1) - 1  # a buzzy source
+    x = fx(src, LadderFilter(mode=LadderFilter.Mode.BPF12, cutoff_hz=f1 * fs, resonance=0.6))[0] + \
+        0.6 * fx(src, LadderFilter(mode=LadderFilter.Mode.BPF12, cutoff_hz=f2 * fs, resonance=0.6))[0]
+    if ring:  # the robot in them
+        x = x * (1 - ring + ring * np.sin(2 * np.pi * 60 * fs * t))
+    if k % 3 == 0:  # a consonant tick at the front
+        c = hp(noise(0.012, rng) * expdec(int(0.012 * SR), 0.003), 3000)[0]
+        x[:len(c)] += c * 0.5
+    x = x * env(len(t), 0.008, dur * 0.6, 0.5, dur * 0.3, 0.0)
+    return finish(fx(x, HighpassFilter(120), PeakFilter(2500, 3, 1.0)), -9)
+
+
 SFX = {
     "click": s_click, "coin": s_coin, "buy": s_buy, "secret": s_secret, "level": s_level, "jump": s_jump, "flip": s_flip,
     "dive": s_dive, "slide": s_slide, "boing": s_boing, "trapped": s_trapped, "grab": s_grab, "jet": s_jet, "crouch": s_crouch,
@@ -675,6 +708,8 @@ for _i in range(4):
 for _k in ("sand", "wood", "water", "rock"):
     for _s in (1, -1):
         SFX["step_%s_%d" % (_k, _s)] = (lambda k, s: lambda: s_step(k, s))(_k, _s)
+for _v in VOICES:
+    SFX["voice_" + _v] = (lambda v: lambda: [syllable(v, k) for k in range(8)])(_v)
 LOOPS = {"surf": l_surf, "wind": l_wind, "rain": l_rain, "crickets": l_crickets, "fire": l_fire, "engine": l_engine, "zip": l_zip, "rush": l_rush, "hum": l_hum}
 
 
