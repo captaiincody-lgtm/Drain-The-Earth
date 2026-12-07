@@ -66,7 +66,9 @@ rim light, and opaque ones get an inverted-hull outline as a second pass (`scrip
 `shaders/outline.gdshader`; the robot's is thicker). The environment adds a little saturation,
 contrast and bloom. Particles are cartoon shapes (`shaders/particle.gdshader`): rimmed blobs with a highlight for
 water, foam and sand, four-point sparkles for treasure and gold, lobed two-tone clouds for smoke and dust, ringed
-bubbles and fluttering confetti; rain falls in crisp white streaks and the waterspout is cel-banded. The beach sand has wind ripples, grains, shells and a wet band at the waterline
+bubbles and fluttering confetti; rain falls in crisp white streaks and the waterspout is cel-banded.
+The interface is chunky and trimmed to match: buttons are pills with a darker lip they sink into when pressed,
+HUD cards have a soft light trim and a drop shadow, and the menu window has a gold rim. The beach sand has wind ripples, grains, shells and a wet band at the waterline
 (`shaders/terrain.gdshader`).
 
 ## How it's put together

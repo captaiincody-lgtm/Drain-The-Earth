@@ -143,13 +143,21 @@ static func sbox(bg: Color, r := 10, border := Color(0, 0, 0, 0), bw := 0, pad :
 	s.anti_aliasing = true
 	return s
 
+## a chunky cartoon button face: a darker lip underneath that the button sinks into when pressed
+static func lip(bg: Color, pressed := false, r := 12) -> StyleBoxFlat:
+	var s := sbox(bg, r, bg.darkened(.38), 0, Vector4(14, 9 + (3 if pressed else 0), 14, 8))
+	s.border_width_bottom = 1 if pressed else 4
+	s.border_color = bg.darkened(.38)
+	s.border_blend = false
+	return s
+
 func _button_theme(th: Theme) -> void:
 	th.set_font("font", "Button", F.inter700)
 	th.set_font_size("font_size", "Button", 15)
-	th.set_stylebox("normal", "Button", sbox(C_GOLD, 10, Color(), 0, Vector4(13, 9, 13, 9)))
-	th.set_stylebox("hover", "Button", sbox(C_GOLD.lightened(.08), 10, Color(), 0, Vector4(13, 9, 13, 9)))
-	th.set_stylebox("pressed", "Button", sbox(C_GOLD.darkened(.08), 10, Color(), 0, Vector4(13, 9, 13, 9)))
-	th.set_stylebox("disabled", "Button", sbox(Color("22384b"), 10, Color(), 0, Vector4(13, 9, 13, 9)))
+	th.set_stylebox("normal", "Button", lip(C_GOLD))
+	th.set_stylebox("hover", "Button", lip(C_GOLD.lightened(.1)))
+	th.set_stylebox("pressed", "Button", lip(C_GOLD.darkened(.05), true))
+	th.set_stylebox("disabled", "Button", lip(Color("22384b")))
 	th.set_stylebox("focus", "Button", sbox(Color(0, 0, 0, 0), 10, Color.WHITE, 2))
 	th.set_color("font_color", "Button", Color("2a1a00"))
 	th.set_color("font_hover_color", "Button", Color("2a1a00"))
@@ -179,7 +187,7 @@ func btn(text: String, kind := "gold", cb: Callable = Callable()) -> Button:
 			for c in ["font_color", "font_hover_color", "font_pressed_color"]: b.add_theme_color_override(c, C_MUT)
 			b.add_theme_font_override("font", F.inter600)
 		"sea", "go":
-			for st in ["normal", "hover", "pressed"]: b.add_theme_stylebox_override(st, sbox(C_SEA.lightened(.08 if st == "hover" else 0.0), 10, Color(), 0, Vector4(13, 9, 13, 9)))
+			for st in ["normal", "hover", "pressed"]: b.add_theme_stylebox_override(st, lip(C_SEA.lightened(.1 if st == "hover" else 0.0), st == "pressed"))
 			for c in ["font_color", "font_hover_color", "font_pressed_color"]: b.add_theme_color_override(c, Color.WHITE)
 			if kind == "go": b.add_theme_font_size_override("font_size", 18)
 	if cb.is_valid(): b.pressed.connect(func(): G.sfx.play("click"); cb.call())
@@ -187,7 +195,11 @@ func btn(text: String, kind := "gold", cb: Callable = Callable()) -> Button:
 
 func card_panel(bg := C_CARD, r := 14, pad := Vector4(14, 10, 14, 10)) -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", sbox(bg, r, Color(), 0, pad))
+	var st := sbox(bg, r + 2, Color(1, 1, 1, .13), 2, pad)
+	st.shadow_color = Color(0, .03, .08, .3)
+	st.shadow_size = 6
+	st.shadow_offset = Vector2(0, 3)
+	p.add_theme_stylebox_override("panel", st)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return p
 
@@ -866,7 +878,11 @@ func _build_menu() -> void:
 	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu.add_child(cc)
 	win = PanelContainer.new()
-	win.add_theme_stylebox_override("panel", sbox(C_PANEL, 20, Color(120 / 255.0, 200 / 255.0, 1, .25), 1))
+	var wst := sbox(C_PANEL, 22, Color(C_GOLD, .55), 3)
+	wst.shadow_color = Color(0, .02, .06, .45)
+	wst.shadow_size = 18
+	wst.shadow_offset = Vector2(0, 6)
+	win.add_theme_stylebox_override("panel", wst)
 	win.custom_minimum_size = Vector2(980, 680)
 	win.mouse_filter = Control.MOUSE_FILTER_STOP
 	cc.add_child(win)
