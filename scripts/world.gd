@@ -452,15 +452,22 @@ func set_view(uw: bool, depth_below: float, cam_y: float) -> void:
 	var dk := G.dusk
 	if uw:
 		var c := UNDER.lerp(UNDER_DEEP, clampf(depth_below / 400, 0, 1)).lerp(UNDER_DEEP, nt * .75)
+		# (Clean the Earth) filthy water is a murky olive-brown, and you can't see far through it
+		if G.sick > 0: c = c.lerp(Color("3b4226").lerp(Color("0d1008"), clampf(depth_below / 400, 0, 1)), G.sick * .75)
 		env.fog_light_color = c
+		env.fog_sky_affect = G.sick * .95
+		sky_mat.set_shader_parameter("murk", G.sick * .85)
 		# how far you can see under water: less the deeper you go, more with your headlamps on;
 		# and never so little that you lose sight of the robot himself when you zoom out
 		var see = lerpf(260, 120, clampf(depth_below / 800, 0, 1)) * (1 + .3 * G.S.get("lamp", 0)) + (50.0 if G.robot and G.robot.lamp_on else 0.0)
+		see *= lerpf(1.0, .3, G.sick)
 		var cd: float = G.main.dist if G.main else 10.0
 		env.fog_depth_begin = maxf(6, cd * .6)
 		env.fog_depth_end = maxf(see, cd * 1.5 + 40)
 		sky_mat.set_shader_parameter("dark", .9)
 	else:
+		env.fog_sky_affect = 0.0
+		sky_mat.set_shader_parameter("murk", 0.0)
 		var dd := clampf(-cam_y / 3000, 0, 1)
 		env.fog_light_color = SKY_TOP_DAY.lerp(Color("f2b48e"), dk * .45).lerp(Color("141b33"), nt).lerp(DEEP_AIR, dd)
 		env.fog_depth_begin = lerpf(300, 150, dd)

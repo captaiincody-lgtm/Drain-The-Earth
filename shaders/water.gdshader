@@ -10,6 +10,7 @@ render_mode blend_mix, depth_draw_never, cull_disabled, unshaded, shadows_disabl
 #include "res://shaders/toon.gdshaderinc"
 uniform sampler2D nmap : filter_linear_mipmap, repeat_enable;
 uniform sampler2D foam : filter_linear_mipmap, repeat_enable;
+global uniform float sick; // (Clean the Earth) murky brown-green, with oily sheen, until it's cleaned
 uniform float sea_slot = -1.0;
 uniform float t_game = 0.0;
 uniform float is_patch = 0.0;
@@ -172,6 +173,15 @@ void fragment() {
 		// a little sky at grazing angles, so the horizon line melts into the haze
 		float graze = 1.0 - smoothstep(0.01, 0.12, V.y);
 		base = mix(base, sky_h, graze * 0.3);
+		// (Clean the Earth) polluted: murky olive-brown, and rainbow slicks of oil drifting on it
+		if (sick > 0.001) {
+			vec3 murk = mix(s2l(vec3(0.42, 0.45, 0.3)), s2l(vec3(0.22, 0.26, 0.17)), smoothstep(0.6, 8.0, d));
+			base = mix(base, murk, sick * 0.78);
+			float sl = vnt(uv * 0.06 + vec2(T * 0.004, -T * 0.003));
+			float slick = smoothstep(0.6, 0.64, sl) * (1.0 - smoothstep(0.66, 0.7, sl)) * step(0.5, vnt(uv * 0.013 + 3.0));
+			vec3 rb = 0.5 + 0.5 * cos(6.2832 * (sl * 12.0 + vec3(0.0, 0.33, 0.67)));
+			base = mix(base, base * 0.75 + rb * 0.12, slick * sick * 0.6);
+		}
 		// night: deep navy
 		base = mix(base, base * vec3(0.18, 0.22, 0.38), night);
 		col = base;
@@ -212,6 +222,7 @@ void fragment() {
 	} else { // seen from below: a bright window straight up, mirror-dark at shallow angles
 		float win = smoothstep(0.55, 0.85, -V.y);
 		col = mix(c_deep * 1.2, s2l(vec3(0.6, 0.9, 0.95)), win) * (1.0 - 0.75 * night);
+		col = mix(col, col * vec3(0.75, 0.7, 0.4), sick * 0.7);
 		alpha = 0.93;
 	}
 	ALBEDO = col;

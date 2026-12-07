@@ -38,3 +38,7 @@ player_pos={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }
+sick={
+"type": "float",
+"value": 0.0
+}

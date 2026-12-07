@@ -263,6 +263,7 @@ func _build_hud() -> void:
 	var t1 := lbl("Ocean left on Earth (cubic meters)", 12, C_LBL, F.inter600)
 	t1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cv.add_child(t1)
+	rem_head = t1
 	rem = lbl("", 30, Color.WHITE, F.baloo800)
 	rem.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cv.add_child(rem)
@@ -484,7 +485,13 @@ func pop(t: String) -> void:
 	tw.chain().tween_callback(l.queue_free)
 
 const BIG := 1.0
+var rem_head: Label
 func hud_update(P: Player, cam: Camera3D) -> void:
+	var rh := "Clean the Earth" if G.clean else "Ocean left on Earth (cubic meters)"
+	if rem_head and rem_head.text != rh: rem_head.text = rh
+	if G.clean:
+		_hud_clean(P, cam)
+		return
 	var S: Dictionary = G.S
 	var drained: float = minf(G.TOTAL, S.D + S.carry)
 	var left := maxf(0, G.TOTAL - drained)
@@ -573,6 +580,98 @@ func hud_update(P: Player, cam: Camera3D) -> void:
 		else: msg = "Head back to the depot, or find more water" if S.carry > 0 else "Walk to the water · Shift to sprint · walk into a cliff to climb it"
 	prompt.text = msg
 	_dep_mark(P, cam)
+
+## the HUD in Clean the Earth: ocean health instead of liters drained, kilograms in the tank
+func _hud_clean(P: Player, cam: Camera3D) -> void:
+	var S: Dictionary = G.S
+	var C: Clean = G.clean
+	var oh := C.overall()
+	rem.text = "Ocean Health %d%%" % floori(oh * 100)
+	set_bar(pbar, oh)
+	var zi := C.zone_at(P.x, P.z)
+	if zi >= 0:
+		ptxt.text = "Here: %s · %d%% clean · %s pieces left" % [String(Clean.ZONES[zi].n).capitalize(), floori(C.health(zi) * 100), G.fmt_int(C.left_n(zi))]
+	else: ptxt.text = "Recycled so far: %s · %s pieces" % [Clean.kg_txt(float(S.get("cleanKg", 0.0))), G.fmt_int(int(S.get("cleanPcs", 0)))]
+	sub.text = "Recycled %s · %s pieces picked up" % [Clean.kg_txt(float(S.get("cleanKg", 0.0))), G.fmt_int(int(S.get("cleanPcs", 0)))]
+	coins.text = G.RD + G.money(S.coins) + ("    %s%d" % [G.GM, S.gems] if S.gems > 0 else "")
+	rate.text = _boost_text().strip_edges()
+	Achievements.update()
+	_update_project()
+	_update_boost_list()
+	ctext.text = "%s: %s / %s of trash" % [G.TANKS[S.tank].n, Clean.kg_txt(S.carry), Clean.kg_txt(G.cap())]
+	jrow.visible = S.jet > 0
+	if S.jet:
+		set_bar(fbar, P.fuel / G.j_fuel_max())
+		ftext.text = "Heli-brella ready · jump, then press and hold Space" if P.fuel >= G.j_fuel_max() - .01 else ("Heli-brella %.1f s" % P.fuel if P.jetting else "Heli-brella recharging")
+	dtext.text = "Depot: recycling · %s so far" % Clean.kg_txt(float(S.get("cleanKg", 0.0)))
+	ptext.visible = false
+	var rz := 0
+	for i in Clean.ZONES.size(): if C.restored(i): rz += 1
+	ltext.text = "Zones restored: %d / %d" % [rz, Clean.ZONES.size()]
+	var myM := -P.y
+	alt_bot.text = ("+" + G.fmt_int(-myM) if myM <= 0 else "−" + G.fmt_int(myM)) + " m  you"
+	alt_bot.position.y = AltMeter.alt_px(myM) - 9
+	alt_sea.visible = true
+	alt_sea.text = "sea 0 m"
+	alt_sea.position.y = AltMeter.alt_px(0) - 8
+	var near := P.at_depot()
+	var full: bool = S.carry >= G.cap() * .98
+	var msg := ""
+	var sea_hint: String = G.sea_extras.hint(P) if G.sea_extras else ""
+	var ride_hint: String = G.rides.hint(P) if G.rides else ""
+	var boat_hint: String = G.boat.hint(P) if G.boat else ""
+	if P.ride is Boat: msg = "W/S throttle · A/D steer · Shift full throttle · E leave the wheel · Space jump off"
+	elif P.ride != null or ride_hint != "": msg = ride_hint
+	elif boat_hint != "": msg = boat_hint
+	elif P.relax != null: msg = "Relaxing… E or move to get up"
+	elif G.events.uncle_near(P): msg = "E: talk to " + G.events.visitor_name()
+	elif P.onG and G.beach.near_chair(P) != null: msg = "E: kick back in the beach chair"
+	elif G.depot.near_radio(P): msg = "E: change the radio station · now: " + String(G.sfx.SONGS[S.song].n)
+	elif P.dump > 0: msg = "Recycling…"
+	elif P.slide: msg = "Wheee! Space to hop up"
+	elif P.climb: msg = "Climbing · push into the wall to go up · Space to wall-jump · pull away to let go"
+	elif G.robot.AN.steepT > 0: msg = "Too steep to stand on! Push into the slope to climb it"
+	elif P.draining: msg = "The intake is pulling it in…"
+	elif near and S.carry > 0: msg = "Press E to tip it into the recycling"
+	elif full: msg = "Full! Carry it back to the depot to recycle it"
+	elif sea_hint != "": msg = sea_hint
+	else: msg = "Walk or swim over trash to pick it up" + (" · then take it back to the depot" if S.carry > 0 else " · it all goes back to the depot for recycling")
+	prompt.text = msg
+	_dep_mark(P, cam)
+
+## a real fact, as its own card on the right: the fact, and where it comes from
+var fact_panel: PanelContainer
+var fact_t := 0.0
+func show_fact(text: String, src: String) -> void:
+	if fact_panel: fact_panel.queue_free()
+	fact_panel = PanelContainer.new()
+	fact_panel.add_theme_stylebox_override("panel", sbox(Color(.03, .13, .12, .92), 14, Color("6ee7b7"), 2, Vector4(16, 12, 16, 12)))
+	fact_panel.custom_minimum_size.x = 360
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	fact_panel.add_child(v)
+	v.add_child(lbl("REAL FACT", 12, Color("6ee7b7"), F.inter700))
+	var t := lbl(text, 14, Color("e8f4ff"), F.inter600, true)
+	t.custom_minimum_size.x = 328
+	v.add_child(t)
+	var sl := lbl("Source: " + src, 11, Color("8fb3a8"), F.inter400, true)
+	sl.custom_minimum_size.x = 328
+	v.add_child(sl)
+	hud.add_child(fact_panel)
+	var vp := root.get_viewport_rect().size
+	fact_panel.position = Vector2(vp.x - 360 - 18, vp.y * .34)
+	fact_panel.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(fact_panel, "modulate:a", 1.0, .5)
+	tw.tween_interval(16.0)
+	tw.tween_property(fact_panel, "modulate:a", 0.0, 1.2)
+	var fp := fact_panel
+	tw.tween_callback(func(): if is_instance_valid(fp): fp.queue_free())
+	G.sfx.play("blip")
+
+## the Workshop's tabs (Clean the Earth has no machines draining anything)
+func tabs_list() -> Array:
+	return TABS.filter(func(t): return t[0] != "machines") if G.clean else TABS
 
 func _boost_text() -> String:
 	var ev: String = G.events.active_text() if G.events else ""
@@ -983,7 +1082,7 @@ func toggle_menu(v = null) -> void:
 		var vp := root.get_viewport_rect().size
 		win.custom_minimum_size = Vector2(minf(980, vp.x - 32), minf(680, vp.y - 32))
 		var ok := false
-		for t in TABS:
+		for t in tabs_list():
 			if t[0] == G.S.tab: ok = true
 		if not ok: G.S.tab = TAB_MOVED.get(G.S.tab, "tools")
 		render_menu()
@@ -1170,7 +1269,7 @@ func render_menu() -> void:
 	m_close.text = "Resume (Esc)" if paused else "Close (Tab)"
 	m_tabs_wrap.visible = not paused
 	m_inc.visible = not paused
-	for t in ([] if paused else TABS):
+	for t in ([] if paused else tabs_list()):
 		var b := Button.new()
 		b.text = t[1]
 		b.focus_mode = Control.FOCUS_NONE
@@ -1852,11 +1951,17 @@ func _tab_settings(body: VBoxContainer) -> void:
 		if now - reset_arm < 3:
 			G.main.new_world()
 			toggle_menu(false)
-			say("Fresh start. The oceans are back.")
+			say("Fresh start. The trash is back, all of it." if G.clean else "Fresh start. The oceans are back.")
 		else:
 			reset_arm = now
 			rb.text = "Click again to reset")
 	left.add_child(rb)
+	var other := "drain" if G.clean else "clean"
+	var sw := btn("Play Drain the Earth instead" if G.clean else "Play Clean the Earth instead", "ghost")
+	sw.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	sw.pressed.connect(func(): G.main.restart_into(other))
+	left.add_child(sw)
+	left.add_child(lbl("Each game keeps its own save. Switching saves this one and restarts the game into the other" + (" (your world there is waiting)." if G.has_save(other) else ", starting a new world."), 12, Color("8fb3c8"), F.inter400, true))
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(right)
@@ -2066,7 +2171,52 @@ func hide_overlay() -> void:
 	ov.visible = false
 	for c in ov.get_children(): c.queue_free()
 
+## a new world: first, which game
 func show_intro() -> void:
+	for c in ov.get_children(): c.queue_free()
+	ov.visible = true
+	var bg := ColorRect.new()
+	bg.color = Color(3 / 255.0, 12 / 255.0, 22 / 255.0, .6)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ov.add_child(bg)
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ov.add_child(cc)
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", sbox(C_PANEL, 18, Color(120 / 255.0, 200 / 255.0, 1, .25), 1, Vector4(30, 26, 30, 26)))
+	p.custom_minimum_size.x = 700
+	cc.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	p.add_child(v)
+	v.add_child(lbl("A new world", 14, C_SEA, F.inter600))
+	v.add_child(lbl("What's the job?", 46, C_SAND, F.baloo800))
+	v.add_child(lbl("Two games, one small robot. Each keeps its own save, and you can switch between them any time in Settings.", 15, Color("bcd6ea"), F.inter400, true))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	v.add_child(row)
+	var opts := [
+		["drain", "Drain the Earth", "Empty the oceans. All of them, by hand to start with, then by machine. Every liter of the 1.335 quintillion counts.", "Drain it"],
+		["clean", "Clean the Earth", "The sea is choked with trash, from the beach to the bottom of the trench. Pick it up, recycle it, and watch the ocean come back to life.", "Clean it"]]
+	for o in opts:
+		var m: String = o[0]
+		var c := card(String(o[1]), String(o[2]), {"eff": ("you have a world in progress" if G.has_save(m) else "new"), "btn": btn(String(o[3]), "go", func():
+			G.sfx.play("click")
+			G.main.choose_mode(m)
+			_intro_for_mode())})
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(c)
+
+func _intro_for_mode() -> void:
+	if G.clean:
+		_overlay("A public works project", "Clean the Earth", [
+			"The ocean is a mess. Bottles and bags, cigarette butts and crisp packets, tyres, lost fishing nets, rusting drums: from the beach all the way down to the bottom of the trench. Somebody has to pick it up. You are a small robot.",
+			"There's a tank on your back. Walk or swim over a piece of trash and it goes in, by weight. Carry it back to the depot and tip it in: it's recycled, and you're paid in Robo-Dollars. Some things are too heavy until you've got a bigger tank.",
+			"Every zone of the sea gets healthier as you clean it: the water clears, the coral gets its colour back, and the fish return. The trash is real, the weights are real, and so are the facts you'll pick up along the way."],
+			[["W A S D", "Walk and swim"], ["Walk over trash", "Pick it up"], ["E at the depot", "Recycle what you're carrying"], ["Walk into a cliff", "Climb it"], ["Shift", "Sprint"], ["Space, Space", "Jump, then dive onto your belly"], ["Tab", "Workshop: upgrades, customizing, settings"], ["Drag / Scroll", "Turn and zoom the camera"]],
+			"There's a fixed amount of trash in each zone. Clean one and it stays clean.",
+			"Power on", func(): G.main.start_game())
+		return
 	_overlay("A public works project", "Drain the Earth", [
 		"There are 1.335 quintillion cubic meters of water in Earth's oceans. That's 1,335,000,000,000,000,000,000 liters. Somebody has to get rid of it. You are a small robot.",
 		"Your right hand is a little scoop, and there's a water bottle on your back. Fill it at the shore, carry it up the boardwalk and pour it into the depot to earn Robo-Dollars. Right now the depot is a water bottle too. It gets bigger every time you fill it.",

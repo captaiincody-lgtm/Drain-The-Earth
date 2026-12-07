@@ -28,6 +28,7 @@ var wall_run := false
 var relay_e := false     # (E was already down last frame: one pour per press at the relay funnel)
 var draining := false     # standing on the intake drain while it empties your tank
 var drain_got := 0.0
+var drain_pay := 0.0
 var drain_snd := 0.0     # sprinting straight up a cliff (Wall Run)
 var climbCD := 0.0
 var climbPh := 0.0
@@ -154,19 +155,19 @@ func finish_dump() -> void:
 	var c: float = G.S.carry
 	if c <= 0: return
 	G.S.carry = 0.0
-	G.credit(c)
+	var paid := G.credit(c)
 	AN().happy = 1.4
 	G.sfx.coin()
 	var fill := clampf(G.S.D / G.STAGES[G.stage_idx()][0], 0, 1)
 	G.sfx.play_at("blip", .5 + .4 * fill, 1.0 + fill) # a rising chime as it fills
 	G.fun.on_pour()
-	G.popup("+" + G.vol(c) + " · +" + G.RD + G.money(c * G.coin_mult()))
-	G.depot.money_pop(c * G.coin_mult())
+	G.popup(("+" + G.load_txt(c) + " recycled" if G.clean else "+" + G.vol(c)) + " · +" + G.RD + G.money(paid))
+	G.depot.money_pop(paid)
 
 ## Cannonball Scoop: a hard splash fills part of your tank from the water you landed in
 func _cannonball(impact: float) -> void:
 	var S: Dictionary = G.S
-	if S.cannon <= 0 or S.carry >= G.cap() or impact < 8: return
+	if G.clean or S.cannon <= 0 or S.carry >= G.cap() or impact < 8: return
 	var w := G.water_at(x, z)
 	if w.is_empty(): return
 	var lk = G.lake_of(int(w[1]))
@@ -742,7 +743,7 @@ func update(dt: float) -> void:
 		if S.carry < G.cap() * .002:
 			a += S.carry
 			S.carry = 0.0
-		G.credit(a)
+		drain_pay += G.credit(a)
 		drain_got += a
 		G.depot.drain_fx(dt)
 		drain_snd -= dt
@@ -753,10 +754,11 @@ func update(dt: float) -> void:
 			AN().happy = 1.4
 			G.sfx.coin()
 			G.fun.on_pour()
-			G.popup("+" + G.vol(drain_got) + " · +" + G.RD + G.money(drain_got * G.coin_mult()))
-			G.depot.money_pop(drain_got * G.coin_mult())
+			G.popup("+" + G.load_txt(drain_got) + " · +" + G.RD + G.money(drain_pay))
+			G.depot.money_pop(drain_pay)
 			drain_got = 0.0
-	scoop = dump <= 0 and keyE and not G.menu_open and lk != null and not G.depot.near_radio(self) and not slide and not dive and not climb and not jetting and not (near and S.carry > 0) and not (G.relay and (G.relay.held or (S.carry > 0 and G.relay.near_funnel(self)))) and S.carry < G.cap()
+			drain_pay = 0.0
+	scoop = not G.clean and dump <= 0 and keyE and not G.menu_open and lk != null and not G.depot.near_radio(self) and not slide and not dive and not climb and not jetting and not (near and S.carry > 0) and not (G.relay and (G.relay.held or (S.carry > 0 and G.relay.near_funnel(self)))) and S.carry < G.cap()
 	if scoop:
 		var amt := minf(G.cap() - S.carry, G.fill_rate() * dt)
 		S.carry += G.take_liters(lk, amt)

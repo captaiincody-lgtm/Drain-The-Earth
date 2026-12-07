@@ -232,11 +232,14 @@ func update_depot(dt: float) -> void:
 	label.position = Vector3(gp.x, depot_y + cur.lab * cur.g.scale.y + .6, gp.z)
 	var sc := maxf(3.5, minf(12, cur.lab * .9))
 	label.pixel_size = sc / 512.0
-	var key := str(i) + "|" + str(floori(f * 100))
+	var key := str(i) + "|" + str(floori(f * 100)) + ("|c%d" % floori(float(G.S.get("cleanKg", 0.0)) * 1000) if G.clean else "")
 	if key != lbl_key:
 		lbl_key = key
 		_lbl_pct = "Complete" if i == G.STAGES.size() - 1 and f >= 1 else str(floori(f * 100)) + "% full"
 		_lbl_name = G.STAGES[i][1]
+		if G.clean: # (Clean the Earth: the depot is the recycling)
+			_lbl_pct = Clean.kg_txt(float(G.S.get("cleanKg", 0.0))) + " recycled"
+			_lbl_name = "Recycling"
 		label_panel.queue_redraw()
 		label_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	if i == 3 and f > .05 and randf() < .3: G.fx.emit(Vector3(gp.x + (randf() - .5) * 2, depot_y + .1 + f * .82, gp.z + (randf() - .5) * 2), Vector3(0, 1.5, 0), .6, .12, Fx.FOAM, 0, 1, 1)

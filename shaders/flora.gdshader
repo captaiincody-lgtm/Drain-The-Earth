@@ -16,6 +16,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 global uniform vec3 player_pos;
+global uniform float sick; // (Clean the Earth) how filthy the water is here: plants brown and bleach
 uniform int mode = 0;
 uniform int sub = 0;
 uniform float sway = 0.05;
@@ -84,7 +85,7 @@ void vertex() {
 
 void fragment() {
 	vec3 c = COLOR.rgb * lin(tint);
-	float dry = 1.0 - wet;
+	float dry = max(1.0 - wet, sick * 0.8);
 	if (mode == 2 || mode == 3 || mode == 7) c = mix(c, lin(dry_col) * (0.6 + 0.4 * COLOR.g), dry * 0.85);
 	else c = mix(c, vec3(0.85, 0.83, 0.78) * (0.5 + 0.5 * COLOR.g), dry * bleach);
 	ALBEDO = c;

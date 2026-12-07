@@ -195,6 +195,7 @@ func spawn(c: Dictionary, near: bool) -> void:
 		var bot := G.ground_at(x, z)
 		var d := -bot
 		if d < sp.dep[0] or d > sp.dep[1]: continue
+		if G.clean and randf() > G.clean.life_at(x, z): continue # (Clean the Earth: fewer fish where it's filthy)
 		var w := G.water_at(x, z)
 		var top: float = w[0] - .4 if w.size() else -1e9
 		if sp.mode in ["crab", "crawl", "perch"]:

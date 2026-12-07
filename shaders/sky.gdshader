@@ -8,6 +8,7 @@ uniform vec3 moon_dir = vec3(-0.5, 0.6, -0.4);
 uniform float night = 0.0;   // 0 day .. 1 night
 uniform float dusk = 0.0;    // 0 .. 1 near sunrise / sunset
 uniform float dark = 0.0;    // deep underground / underwater
+uniform float murk = 0.0;    // (and seen from under filthy water: murky olive)
 uniform float storm = 0.0;
 uniform float cloud_t = 0.0; // cloud drift (game time)
 uniform float star_rot = 0.0; // the sky turns through the night
@@ -230,6 +231,7 @@ void sky() {
 	// below the horizon: hazy
 	col = mix(col, mix(hor * 0.92, nhor, night), smoothstep(0.0, -0.1, y));
 	col = mix(col, vec3(0.0063, 0.0080, 0.0168), dark);
+	col = mix(col, vec3(0.045, 0.05, 0.02), murk);
 	// these colours are display colours: the Forward+ renderer wants them linear (bright extras stay bright)
 	col = max(col, vec3(0.0)); // (never negative: pow() of a negative is NaN, and the glow smears NaNs into big blobs)
 	vec3 lo = min(col, vec3(1.0));

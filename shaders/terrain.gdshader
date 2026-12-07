@@ -8,6 +8,7 @@ render_mode cull_back;
 uniform float is_patch = 0.0;
 uniform vec3 patch_c = vec3(0.0, 0.0, -1.0); // centre x, z, half-size
 uniform float sea_level = 0.0;
+global uniform float sick; // (Clean the Earth) how filthy it is here: grimy sand, plastic grit, a tar-dark strandline
 uniform float t_game = 0.0;
 varying vec3 wp;
 varying vec3 vcol;
@@ -94,6 +95,23 @@ void fragment() {
 		c = mix(c, c * vec3(0.78, 0.72, 0.7), wet * beach);
 		float lace = step(abs(wp.y - wetH - 0.03) / gr, 0.22 + 0.12 * vnt(q * 3.0)) * step(0.01, gr);
 		c = mix(c, vec3(1.0), lace * beach * 0.9);
+	}
+	// ---- (Clean the Earth) pollution: grey-brown grime, a dark strandline of rotting weed and tar
+	// along the high-water mark, and a scatter of bright plastic grit and nurdles in the sand
+	if (sick > 0.001 && above < 10.0) {
+		float lowl = 1.0 - smoothstep(4.0, 10.0, above);
+		c = mix(c, c * vec3(0.72, 0.68, 0.58), sick * 0.75 * lowl);
+		float strand = (1.0 - smoothstep(0.0, 0.5, abs(above - 0.9 - (vnt(q * 0.07) - 0.5) * 0.8))) * step(0.35, vnt(q * 0.6));
+		c = mix(c, s2l(vec3(0.22, 0.2, 0.14)), strand * sick * 0.8 * smoothstep(0.8, 0.9, N.y));
+		if (dist < 45.0) {
+			vec2 gq = q * 2.6;
+			vec2 gc = floor(gq);
+			float gh = fract(sin(dot(gc, vec2(127.1, 311.7))) * 43758.5453);
+			vec2 go = vec2(fract(gh * 53.7), fract(gh * 17.3)) * 0.6 + 0.2;
+			float grit = step(1.0 - 0.2 * sick, gh) * smoothstep(0.1, 0.06, length(fract(gq) - go));
+			vec3 gcol = mix(0.55 + 0.45 * cos(6.2832 * (gh * 5.0 + vec3(0.0, 0.33, 0.67))), vec3(0.88, 0.86, 0.8), 0.65); // (faded: nurdles, bleached plastic grit)
+			c = mix(c, s2l(gcol), grit * lowl * (1.0 - smoothstep(20.0, 45.0, dist)));
+		}
 	}
 	ALBEDO = c;
 	ROUGHNESS = 1.0;

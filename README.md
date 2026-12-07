@@ -127,9 +127,21 @@ HUD cards have a soft light trim and a drop shadow, and the menu window has a go
 
 You only need these if you change the world generation or the models in the web version.
 
+## Clean the Earth (the second game)
+
+Starting a new world asks which game: **Drain the Earth** or **Clean the Earth**. They share the island, the robot and the Workshop, but nothing else: each has its own save (`user://drain_the_earth.json`, `user://clean_the_earth.json`), and `user://mode.cfg` remembers which one you last played. Settings → Save has a button to switch, which saves and restarts the game into the other (`--mode=clean` on the command line picks one for the test scripts).
+
+In Clean the Earth the sea never moves (`G.take_liters` returns nothing), and there's no scooping and no Machines tab. Instead the world is full of trash (`scripts/clean.gd`, models from `tools/blender/build_trash.py`): cigarette butts, crisp packets, bottles, cups, cans, bags, foam boxes, flip-flops, six-pack rings, fishing line, crates, tyres, steel drums and ghost nets, at their real weights. Walk or swim over a piece and it goes into your tank by weight (1 L of tank holds 1 kg); a tyre, a drum or a net is too heavy until your tank is big enough. Tip it into the depot and it's recycled for Robo-Dollars (more for what came from deeper down).
+
+The trash sits in 48 m cells (128 × 128 of them tile the wrapping world exactly), worked out from a seed per cell, and there's a fixed amount: nine zones (the beach, the shallows, the reef, a floating garbage patch about a kilometre offshore, the shelf, the twilight and midnight zones, the abyss and the trench), each with a health = the share of its harm you've taken out (a ghost net counts for 40 cigarette butts). What you've picked up is a bitmask per cell (`S.cleanGot`). Restoring a zone (90%) pays a bonus and gems. Ocean Health on the HUD is the average of the zones.
+
+How dirty a place is shows: the `sick` shader global (the zone you're in) turns the water murky olive with oily slicks, browns the seagrass and bleaches the coral (`flora.gdshader`), thickens and darkens the underwater fog, and thins out the fish (`life.gd` spawns at 20% where it's filthy, 100% where it's clean). Real facts come up as cards with their sources: the first time you pick up each kind of trash, when you first recycle, and when you restore some zones.
+
+Still to come (see the design doc): drones and machines for the deep, shipwrecks and toxic spills with pipes and tanks, rescues, and the ending with people back on a clean beach.
+
 ## Saves
 
-Progress saves to `user://drain_the_earth.json` every 8 seconds and when you quit. Machines keep working for up to an hour while you're away. Esc pauses for real: no play time, no machines, no events.
+Progress saves to `user://drain_the_earth.json` (or `user://clean_the_earth.json`) every 8 seconds and when you quit. Machines keep working for up to an hour while you're away. Esc pauses for real: no play time, no machines, no events.
 
 Saves carry a version number (`ver`). Version 2 introduced the water ledger: loading an older save works out how many liters are physically gone from the world and sets the depot total to match.
 

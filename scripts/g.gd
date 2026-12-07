@@ -670,6 +670,7 @@ static func depth_of(L: float) -> float: return maxf(0.0, -L)
 ## exactly what was asked, never more. If the lake splits on the way down, the ocean carries on in
 ## its own lineage; a trapped lake stops at the split (its parts are separate lakes now).
 func take_liters(lk: Lake, x: float) -> float:
+	if clean: return 0.0 # (Clean the Earth: the sea stays where it is)
 	if lk == null or x <= 0 or lk.vol <= 0: return 0.0
 	x = minf(x, TOTAL - S.R)
 	if x <= 0: return 0.0
@@ -738,6 +739,38 @@ func R_from_world() -> float:
 # =====================================================================
 const SAVE_PATH := "user://drain_the_earth.json"
 var save_path := SAVE_PATH # (the save tests point this somewhere else, so they never touch your game)
+
+# ---------------------------------------------------------------- the two games
+## Drain the Earth (empty the oceans) and Clean the Earth (clean them up: scripts/clean.gd). You pick
+## one when you start a new world; each keeps its own save, and nothing carries between them.
+## user://mode.cfg remembers which one you were playing.
+const CLEAN_SAVE := "user://clean_the_earth.json"
+const MODE_CFG := "user://mode.cfg"
+var mode := "drain"
+var clean: Clean = null
+var sick := 0.0 # (Clean the Earth) how filthy it is where you are, 0..1
+func is_clean() -> bool: return mode == "clean"
+static func save_of(m: String) -> String: return CLEAN_SAVE if m == "clean" else SAVE_PATH
+func has_save(m: String) -> bool:
+	var p := save_of(m)
+	if not FileAccess.file_exists(p): return false
+	var o = JSON.parse_string(FileAccess.get_file_as_string(p))
+	return typeof(o) == TYPE_DICTIONARY and o.has("S") and o.S.get("started", false)
+## which game to boot into: --mode=clean on the command line, else the one you last played
+func load_mode() -> void:
+	var m := "drain"
+	var cf := ConfigFile.new()
+	if cf.load(MODE_CFG) == OK: m = String(cf.get_value("game", "mode", "drain"))
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--mode="): m = a.substr(7)
+	set_mode(m, false)
+func set_mode(m: String, remember := true) -> void:
+	mode = "clean" if m == "clean" else "drain"
+	save_path = save_of(mode)
+	if remember:
+		var cf := ConfigFile.new()
+		cf.set_value("game", "mode", mode)
+		cf.save(MODE_CFG)
 var S := {}
 
 func fresh() -> Dictionary:
@@ -751,7 +784,8 @@ func fresh() -> Dictionary:
 		"played": 0.0, "started": false, "won": false, "saved": 0, "maxTrap": -1, "music": true, "sfx": true,
 		"vol": {"master": .8, "music": .6, "sfx": .8}, "autoCam": true, "shadows": true, "look": LOOK0.duplicate(), "tab": "tools",
 		"orderAt": 0.0, "firstBubble": false, "day": 0, "dry": false, "dropWin": 0.0, "firstDropPaid": false, "encT": 0.0, "evLast": {}, "missed": [], "firstVisit": false, "welcome": false, "quietUntil": 0.0,
-		"claimed": {}, "books": {}, "partied": false, "pinBuy": {}, "showProject": true, "reduceMotion": false}
+		"claimed": {}, "books": {}, "partied": false, "pinBuy": {}, "showProject": true, "reduceMotion": false,
+		"mode": mode, "cleanGot": {}, "cleanPay": 0.0, "cleanKg": 0.0, "cleanPcs": 0, "cleanFacts": [], "cleanMile": []}
 
 ## Who owns what, for co-op later (the director's brief, Phase E): shared state is the world and the
 ## crew's joint project (one copy, owned by the host); personal state belongs to each robot (its own
@@ -761,12 +795,12 @@ const SHARED_KEYS := ["ver", "profile", "D", "R", "oceanGone", "order", "orderAt
 	"regions", "regionsCleared", "boat", "boatPos", "boatHull", "boatEng", "boatTank", "boatWater", "boatIntake", "boatDriven", "zipRides", "slideRides", "fpCleared", "pumpNet", "firstWreck", "coins", "gems", "own",
 	"drops", "nextDrop", "dropWin", "firstDropPaid", "nextEvent", "encT", "nextVisit", "nextWeather", "evLast", "missed", "firstVisit", "welcome", "quietUntil",
 	"mUp", "tod", "day", "relics", "chests", "pearls", "trinkets", "sights", "pinged", "found", "drain", "ref", "relay", "relayLen", "relayPump", "relayPos", "relayBuf", "fp", "pumps", "news", "played", "started", "won", "dry", "saved", "maxTrap",
-	"claimed", "books"]
+	"claimed", "books", "mode", "cleanGot", "cleanKg", "cleanPcs", "cleanFacts", "cleanMile"]
 const PERSONAL_KEYS := ["carry", "arm", "armMax", "tank", "tankMax", "armUp", "tankUp", "jet", "jThrust", "jVec", "jFuel", "jRech", "claws", "reach", "spout",
 	"subTab", "toolCat", "robCat", "funCat", "machCat", "recCat", "song", "maxDepth", "tapes", "servo", "spring", "dbl", "turbo", "jets", "slick", "prop", "skim", "magnet", "wallrun", "gulp",
 	"ballast", "floaty", "cannon", "luck", "compound", "bubbleVal", "rainbow", "duck", "petCrab", "petSlug", "pet", "duckPaddle", "duckNose", "hats", "hat",
 	"trails", "trail", "fins", "aqjet", "lamp", "sonar", "knits", "ach", "wear", "bottles", "portal", "x", "z", "music", "sfx", "vol", "autoCam", "shadows",
-	"look", "tab", "pin", "partied", "pinBuy", "showProject", "reduceMotion"]
+	"look", "tab", "pin", "partied", "pinBuy", "showProject", "reduceMotion", "cleanPay"]
 const TRANSIENT_KEYS := ["migrated", "migratedIsland"]
 
 ## the save, split the way a host and its crew would hold it
@@ -973,11 +1007,17 @@ func stage_idx() -> int:
 
 ## where liters came from matters for pay: water you carry gets your pump's Mineral Filter and any
 ## cash boost; machine water only gets the depot-wide bonuses (relics, the refinery)
-func credit(c: float, src := "hand") -> void:
-	if c <= 0: return
+## water (or, in Clean the Earth, trash) handed in at the depot: returns what it paid
+func credit(c: float, src := "hand") -> float:
+	if c <= 0: return 0.0
+	if clean: return clean.recycle(c, float(S.carry))
 	S.D = minf(TOTAL, S.D + c)
 	_book("liters", "machine" if src == "machine" else "hand", c)
-	earn(c * (machine_mult() if src == "machine" else coin_mult()), "machines" if src == "machine" else "water")
+	var pay := c * (machine_mult() if src == "machine" else coin_mult())
+	earn(pay, "machines" if src == "machine" else "water")
+	return pay
+## a load in the tank, as text: liters of water, or kilograms of trash
+func load_txt(c: float) -> String: return Clean.kg_txt(c) if clean else vol(c)
 
 # ---------------------------------------------------------------- the money gateway
 ## Every change to your Robo-Dollars and gems goes through here, so every payout has a source (for

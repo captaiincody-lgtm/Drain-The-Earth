@@ -7,6 +7,7 @@ class_name Notebook
 ## the checklist: [{key, t, sub, done, check, target (or null), kind}]. The chapter's tasks (or the
 ## starter work orders) come first with checkboxes; then up to two optional leads nearby.
 static func entries(P) -> Array:
+	if G.clean: return G.clean.entries(P) # (Clean the Earth keeps its own list: the zones to restore)
 	var out: Array = []
 	if Orders.idx() < Orders.LIST.size():
 		var oi := Orders.idx()
@@ -105,6 +106,7 @@ static func pinned_target(P):
 
 ## the card: [chapter line, entries..., upgrade line]
 static func card(P) -> Dictionary:
+	if G.clean: return G.clean.card(P)
 	var c := Chapters.cur()
 	var ch: Dictionary = Chapters.LIST[c]
 	var head := ("Chapter %d · %s" if Chapters.opened() else "Up next: Chapter %d · %s") % [c + 1, ch.n] if Chapters.done() < Chapters.LIST.size() else "The Earth is dry"

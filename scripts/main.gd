@@ -126,6 +126,8 @@ func _ready() -> void:
 	Toon.tree(self)
 	get_tree().node_added.connect(func(n): if n is GeometryInstance3D: _toon_later.call_deferred(n))
 	robot.pop()
+	G.load_mode()
+	if G.is_clean(): _clean_on()
 	_boot()
 	print("ready in %d ms" % (Time.get_ticks_msec() - t0))
 	_test_args()
@@ -245,6 +247,7 @@ func _boot() -> void:
 		G.S.maxTrap = -1
 		G.state = "intro"
 		ui.show_intro()
+	if G.clean: G.clean.recount()
 	if G.S.maxTrap < 0: G.S.maxTrap = G.trapped_count()
 	robot.apply_look()
 	world.set_shadows(G.S.shadows)
@@ -343,8 +346,42 @@ func teleport_home() -> void:
 	for q in 40: fx.emit(Vector3(P.x, P.y + 1, P.z), Vector3((randf() - .5) * 6, randf() * 5, (randf() - .5) * 6), .8, .22, [.7, .5, 1], -2, 2)
 	G.say("Home sweet shack.", 3)
 
+## Clean the Earth's trash, zones and health (scripts/clean.gd)
+func _clean_on() -> void:
+	if G.clean: return
+	G.clean = Clean.new()
+	add_child(G.clean)
+
+## pick the game for a new world (from the start screen, before anything's been saved): the
+## world itself is the same, so this switches in place
+func choose_mode(m: String) -> void:
+	if m == G.mode: return
+	if G.has_save(m): # that game already has a world in progress: restart into it
+		restart_into(m)
+		return
+	G.set_mode(m)
+	if G.is_clean(): _clean_on()
+	elif G.clean:
+		G.clean.queue_free()
+		G.clean = null
+		G.sick = 0.0
+		RenderingServer.global_shader_parameter_set("sick", 0.0)
+	G.S.mode = G.mode
+
+## switch to the other game: save this one, then restart the game into the other's save
+func restart_into(m: String) -> void:
+	save()
+	G.set_mode(m)
+	OS.set_restart_on_exit(true, OS.get_cmdline_args())
+	get_tree().quit()
+
 func start_game() -> void:
 	G.S.started = true
+	G.S.mode = G.mode
+	if G.clean:
+		G.S.order = Orders.LIST.size() # (the starter work orders are about water)
+		G.clean.recount()
+		get_tree().create_timer(2.5).timeout.connect(func(): if G.clean: G.clean.fact("start"))
 	G.state = "play"
 	ui.hide_overlay()
 	save()
@@ -356,6 +393,9 @@ func new_world() -> void:
 	G.S = G.fresh()
 	for k in keep: G.S[k] = keep[k]
 	G.S.started = true
+	if G.clean:
+		G.S.order = Orders.LIST.size()
+		G.clean.recount()
 	G.reset_lakes()
 	G.S.maxTrap = G.trapped_count()
 	depot.reset_secrets()
@@ -549,7 +589,7 @@ func _process(delta: float) -> void:
 	if G.state == "play" and sim:
 		Regions.update(dt, P)
 		tp = _pt("regions", tp)
-		Chapters.update(dt)
+		if not G.clean: Chapters.update(dt) # (Clean the Earth has its own goals: clean.gd)
 		G.rides.update(dt, P)
 		tp = _pt("chapters+rides", tp)
 		fun.update(dt, P)
