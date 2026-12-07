@@ -469,7 +469,7 @@ func _play(w: AudioStream, gain: float, bus: String, pitch := 1.0) -> void:
 	p.pitch_scale = pitch
 	p.play()
 
-const SFX_VARIANTS := {"gull": 3, "whale": 3, "pop": 3, "pinch": 3, "squish": 3, "creak": 3, "thunder": 2, "scoop": 6, "jet": 3, "slide": 3, "jump": 2, "pour": 2, "blip": 6, "quack": 3}
+const SFX_VARIANTS := {"gull": 3, "whale": 3, "change": 4, "spout": 2, "dolphin": 3, "leviathan": 2, "pop": 3, "pinch": 3, "squish": 3, "creak": 3, "thunder": 2, "scoop": 6, "jet": 3, "slide": 3, "jump": 2, "pour": 2, "blip": 6, "quack": 3}
 func _prewarm_sfx() -> void:
 	if ResourceLoader.exists("res://sfx/click_0.ogg"): return # (the designed files are there: nothing to synthesize)
 	for n in ["pour", "coin", "jump", "flip", "dive", "slide", "boing", "secret", "buy", "level", "trapped", "click", "grab", "jet", "crouch", "pump", "scoop", "blip", "quack", "bubble", "frenzy", "thunder", "creak", "pinch", "squish", "gull", "whale", "pop", "whoosh", "boom", "sonar"]:

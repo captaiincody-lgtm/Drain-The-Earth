@@ -20,7 +20,7 @@
   sea_pen                 a deep-sea pen: a glowing quill with leaves down both sides
   sea_grapes              sea-grape weed: runners with clusters of glassy bladders (they let out bubbles)
 
-UV2.x is otherwise the sway weight (0 at the root, 1 at the top). Vertex colours are shades; the game tints each
+(glTF stores V flipped, so the game reads these flags as 1 - UV2.y.) UV2.x is otherwise the sway weight (0 at the root, 1 at the top). Vertex colours are shades; the game tints each
 instance. Run:  python3 tools/blender/build_reef.py [name ...]      (needs `pip install bpy`)
 """
 import math

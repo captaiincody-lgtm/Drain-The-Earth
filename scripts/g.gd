@@ -745,7 +745,7 @@ func fresh() -> Dictionary:
 	return {"ver": WORLD_VER, "profile": profile, "D": 0.0, "R": 0.0, "oceanGone": false, "order": 0, "bubblePopped": false, "chDone": 0, "chSeen": -1, "taskPaid": [], "regions": {}, "regionsCleared": 0, "boat": 1, "boatPos": [], "boatHull": 0, "boatEng": 0, "boatTank": 0, "boatWater": 0.0, "boatIntake": false, "boatDriven": false, "pin": "", "zipRides": 0, "slideRides": 0, "fpCleared": 0, "pumpNet": false, "firstWreck": false, "coins": 0.0, "carry": 0.0, "arm": 0, "armMax": 0, "tank": 0, "tankMax": 0, "armUp": [], "tankUp": [],
 		"jet": 0, "jThrust": 0, "jVec": 0, "jFuel": 0, "jRech": 0, "claws": 0, "reach": 0, "spout": 0,
 		"subTab": "arm:0", "toolCat": "arm", "robCat": "move", "funCat": "luck", "machCat": 0, "recCat": "stats", "song": 0, "maxDepth": 0.0, "tapes": [], "own": own, "mUp": [],
-		"servo": 0, "spring": 0, "dbl": 0, "turbo": 0, "jets": 0, "slick": 0, "prop": 0, "skim": 0, "magnet": 0, "wallrun": 0, "gulp": 0, "ballast": 0, "floaty": 0, "cannon": 0, "luck": 0, "compound": 0, "bubbleVal": 0, "rainbow": 0, "duck": 0, "petCrab": 0, "petSlug": 0, "pet": "", "duckPaddle": 0, "duckNose": 0, "hats": [""], "hat": "", "trails": [""], "trail": "", "drops": [], "nextDrop": 0.0, "nextEvent": 0.0, "tod": .32, "gems": 0, "fins": 0, "aqjet": 0, "lamp": 0, "sonar": 0, "relics": [], "chests": [], "pearls": [], "pinged": [], "knits": [], "wear": {"ant": false, "scarf": false, "charm": "", "warmers": false}, "bottles": 0,
+		"servo": 0, "spring": 0, "dbl": 0, "turbo": 0, "jets": 0, "slick": 0, "prop": 0, "skim": 0, "magnet": 0, "wallrun": 0, "gulp": 0, "ballast": 0, "floaty": 0, "cannon": 0, "luck": 0, "compound": 0, "bubbleVal": 0, "rainbow": 0, "duck": 0, "petCrab": 0, "petSlug": 0, "pet": "", "duckPaddle": 0, "duckNose": 0, "hats": [""], "hat": "", "trails": [""], "trail": "", "drops": [], "nextDrop": 0.0, "nextEvent": 0.0, "tod": .32, "gems": 0, "fins": 0, "aqjet": 0, "lamp": 0, "sonar": 0, "relics": [], "chests": [], "pearls": [], "trinkets": [], "sights": [], "pinged": [], "knits": [], "wear": {"ant": false, "scarf": false, "charm": "", "warmers": false}, "bottles": 0,
 		"drain": 0, "ref": 0, "portal": 0, "relay": 0, "relayLen": 0, "relayPump": 0, "relayPos": [], "relayBuf": 0.0, "found": [], "fp": 0, "pumps": [], "x": 6.0, "z": EZ(30), "news": 0,
 		"played": 0.0, "started": false, "won": false, "saved": 0, "maxTrap": -1, "music": true, "sfx": true,
 		"vol": {"master": .8, "music": .6, "sfx": .8}, "autoCam": true, "shadows": true, "look": LOOK0.duplicate(), "tab": "tools",
@@ -759,7 +759,7 @@ func fresh() -> Dictionary:
 const SHARED_KEYS := ["ver", "profile", "D", "R", "oceanGone", "order", "orderAt", "bubblePopped", "firstBubble", "chDone", "chSeen", "taskPaid",
 	"regions", "regionsCleared", "boat", "boatPos", "boatHull", "boatEng", "boatTank", "boatWater", "boatIntake", "boatDriven", "zipRides", "slideRides", "fpCleared", "pumpNet", "firstWreck", "coins", "gems", "own",
 	"drops", "nextDrop", "dropWin", "firstDropPaid", "nextEvent", "encT", "nextVisit", "nextWeather", "evLast", "missed", "firstVisit", "welcome", "quietUntil",
-	"mUp", "tod", "day", "relics", "chests", "pearls", "pinged", "found", "drain", "ref", "relay", "relayLen", "relayPump", "relayPos", "relayBuf", "fp", "pumps", "news", "played", "started", "won", "dry", "saved", "maxTrap",
+	"mUp", "tod", "day", "relics", "chests", "pearls", "trinkets", "sights", "pinged", "found", "drain", "ref", "relay", "relayLen", "relayPump", "relayPos", "relayBuf", "fp", "pumps", "news", "played", "started", "won", "dry", "saved", "maxTrap",
 	"claimed", "books"]
 const PERSONAL_KEYS := ["carry", "arm", "armMax", "tank", "tankMax", "armUp", "tankUp", "jet", "jThrust", "jVec", "jFuel", "jRech", "claws", "reach", "spout",
 	"subTab", "toolCat", "robCat", "funCat", "machCat", "recCat", "song", "maxDepth", "tapes", "servo", "spring", "dbl", "turbo", "jets", "slick", "prop", "skim", "magnet", "wallrun", "gulp",
@@ -1143,6 +1143,7 @@ func cols_at(x: float, z: float) -> Array:
 	if col_static.has(k): out.append_array(col_static[k])
 	if col_dyn.has(k): out.append_array(col_dyn[k])
 	if col_deck.has(k): out.append_array(col_deck[k])
+	if col_mob.has(k): out.append_array(col_mob[k])
 	out.append_array(col_stage)
 	return out
 
@@ -1296,6 +1297,7 @@ var ride_fov := 0.0 # extra view width while riding something fast (zip lines, c
 var cam_extra := 0.0 # the camera pulls back this much further while riding
 var rides = null   # Rides: zip lines and cliff slides
 var boat = null    # Boat
+var giants = null  # Giants (whales, dolphins, the leviathan)
 var beach: Node3D
 var finale: Node3D
 var world_life: Node3D # crabs, gulls, ambience, wind, fireworks, weather moods
@@ -1303,6 +1305,15 @@ var wind_dir := Vector3(.9, 0, .43).normalized()
 var rainbow := 0.0
 var mist := 0.0
 var col_deck := {} # the boardwalk's rails, posts, planters and benches (rebuilt as it upgrades)
+## creatures near you, rebuilt every frame (life.gd and giants.gd queue them with add_mob; giants.gd files
+## them with mobs_done): circles with y0/top like the rest, and "mob" (the creature, for riding) on some
+var col_mob := {}
+var mob_queue: Array = []
+func add_mob(c: Dictionary) -> void: mob_queue.append(c)
+func mobs_done() -> void:
+	col_mob = {}
+	for c in mob_queue: add_col(c, col_mob)
+	mob_queue = []
 var boardwalk: MultiMeshInstance3D # the planks from the shack to the depot
 var sea_extras: Node3D
 var night := 0.0 # 0 by day, 1 at night (set by World)

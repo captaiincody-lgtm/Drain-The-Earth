@@ -53,6 +53,8 @@ var wake_t := 0.0
 var relax = null # the beach chair you are lounging in
 var ride = null  # a zip line or chute ride (a Dictionary from Rides), or the Boat while you drive it
 var on_deck := false # standing on the boat's deck (it carries you along)
+var on_mob = null    # standing on a creature's back (a whale: giants.gd carries you along)
+var hold = null      # holding on to a creature (a dolphin's fin: it tows you; giants.gd)
 var reach_pt := Vector3.ZERO
 var src_pt := Vector3.ZERO # where the water visibly lifts out of the sea: wanders 0.5–2 m in front of you
 var src_d := 1.0
@@ -315,8 +317,29 @@ func update(dt: float) -> void:
 		mx /= ml; mz /= ml
 	var wa0 := G.surface_at(x, z) # the moving surface, waves and all
 	var surf: float = wa0[0] if wa0.size() else -1e9
+	# hanging on to a dolphin's fin: it tows you (steer with the move keys); E or Space lets go
+	if hold != null:
+		var let_go: bool = not busy and (e_tap or jump_buf > 0)
+		e_tap = false
+		if let_go or not hold.holding():
+			hold.let_go()
+			hold = null
+			jump_buf = 0
+			vy = 2.5
+		else:
+			hold.steer(mx * ml, mz * ml, dt)
+			var hp: Vector3 = hold.hold_point()
+			x = hp.x; y = hp.y; z = hp.z
+			face = hold.hold_face()
+			vx = 0; vz = 0; vy = 0; onG = false; on_mob = null
+			swim = y < surf - .75
+			scoop = false
+			return
+	if e_tap and not busy and G.giants and G.giants.try_grab(self):
+		e_tap = false
+		return
 	var wasSwim := swim
-	swim = not skim and not on_deck and y < surf - .75
+	swim = not skim and not on_deck and on_mob == null and y < surf - .75
 	if swim and not wasSwim and vy < -3:
 		G.sfx.splash(minf(1, -vy / 22))
 		G.fx.big_splash(Vector3(x, surf, z), -vy * .6)
@@ -577,12 +600,17 @@ func update(dt: float) -> void:
 		var gl := g.length()
 		if gl == 0: gl = 1
 		if (mx * g.x + mz * g.y) / gl > .35: start_climb(g.x, g.y)
-	# solid things: rocks, posts, the counter, the depot
+	# solid things: rocks, posts, the counter, the depot, creatures
 	var RR := .4
 	for c in G.cols_at(x, z):
 		if y >= c.top - .35 or y + 1.6 < c.y0: continue
 		var d: float = G.col_dist(c, x, z) - RR
 		if d >= 0: continue
+		# swimming into a whale's flank near the surface: haul yourself up onto its back
+		if swim and c.get("climb", false) and c.top - y < 2.8 and ml > 0:
+			y = c.top + .02; vy = 0; swim = false; onG = true
+			G.sfx.play("jump")
+			continue
 		var cnx := 0.0
 		var cnz := 0.0
 		if c.has("r"):
@@ -658,6 +686,12 @@ func update(dt: float) -> void:
 			onG = false
 	on_deck = deck_here and onG
 	if G.boat: G.boat.carry(self, on_deck)
+	on_mob = null
+	if onG and not on_deck: # standing on a creature's back? (giants.gd moves you with it)
+		for c in G.cols_at(x, z):
+			if c.has("mob") and absf(c.top - y) < .08 and G.col_dist(c, x, z) < 0:
+				on_mob = c.mob
+				break
 	steep = not deck_here and not swim and not slide and not skim and not climb and y - g2 < .5 and g2 <= G.ground_at(x, z) + .05 and G.slope_at(x, z) > G.STEEP
 	if steep:
 		var g := G.grad_at(x, z)

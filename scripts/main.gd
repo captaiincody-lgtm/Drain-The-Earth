@@ -746,6 +746,7 @@ func _run_step(st: Dictionary) -> void:
 				P.vx = 0; P.vz = 0; P.vy = 0
 				cam_tgt = Vector3(P.x, P.y + 1.25, P.z)
 			print("GOTO ", gp)
+		"snapcam": cam_tgt = Vector3(P.x, P.y + 1.25, P.z)
 		"cam": dist = st.d; cam_dist = st.d; yaw = st.yaw; pitch = st.pitch
 		"face": P.face = st.f
 		"set": G.S[st.k] = st.v

@@ -33,7 +33,7 @@ void vertex() {
 	tint = INSTANCE_CUSTOM.rgb;
 	wet = INSTANCE_CUSTOM.a;
 	w = UV2.x;
-	float part = UV2.y;
+	float part = 1.0 - UV2.y; // (glTF stores V flipped)
 	vec3 ip = MODEL_MATRIX[3].xyz;
 	float s = length(MODEL_MATRIX[0].xyz);
 	mat3 to_local = transpose(mat3(MODEL_MATRIX)) / (s * s);

@@ -694,12 +694,86 @@ def syllable(voice, k):
     return finish(fx(x, HighpassFilter(120), PeakFilter(2500, 3, 1.0)), -9)
 
 
+def clink(rng, f, dur=0.22):
+    """one small coin striking another: a few inharmonic metal partials, a bright tick at the front"""
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    x = np.zeros(n)
+    for k, (m, g, tau) in enumerate([(1.0, 1.0, 0.09), (2.76, 0.6, 0.05), (5.4, 0.35, 0.03), (8.93, 0.2, 0.018)]):
+        x += g * np.sin(2 * np.pi * f * m * (1 + 0.003 * rng.standard_normal()) * t + rng.random() * 6) * np.exp(-t / (tau * (0.7 + 0.6 * rng.random())))
+    tick = hp(noise(0.006, rng) * expdec(int(0.006 * SR), 0.0015), 4000)[0]
+    x[:len(tick)] += tick * 0.6
+    return x
+
+
+def s_change(n=4):  # loose change: a handful of coins clinking and settling (a trinket sold)
+    out = []
+    for v in range(n):
+        rng = np.random.default_rng(700 + v)
+        parts = []
+        tt = 0.0
+        for k in range(7 + v):
+            tt += 0.025 + rng.random() * 0.06 * (1 + k * 0.15)
+            f = rng.choice([2350, 2780, 3120, 3460, 3900, 4400]) * (0.97 + 0.06 * rng.random())
+            parts.append((clink(rng, f), tt, 0.35 + 0.65 * rng.random() * (1 - k * 0.06), rng.random() * 1.2 - 0.6))
+        jing = hp(noise(tt + 0.1, rng, "pink") * env(int((tt + 0.1) * SR), 0.01, 0.1, 0.3, 0.1, tt - 0.2), 5000)[0] * 0.08
+        parts.append((jing, 0.0, 1.0))
+        out.append(finish(room(mix(tt + 0.35, *parts), 0.18, 0.1), -5))
+    return out
+
+
+def s_spout(n=2):  # a whale blowing at the surface: a big breathy whoosh and a spray of droplets
+    out = []
+    for v in range(n):
+        rng = np.random.default_rng(810 + v)
+        d = 1.6
+        x = noise(d, rng, "pink") * env(int(d * SR), 0.04, 0.3, 0.6, 0.9, 0.3)
+        x = fx(x, LowpassFilter(1800 + v * 300), HighpassFilter(120))[0]
+        sp = hp(noise(d, rng) * env(int(d * SR), 0.3, 0.2, 0.3, 0.8, 0.2), 3500)[0] * 0.25
+        out.append(finish(room(mix(d + 0.2, (x, 0, 1.0), (sp, 0.15, 1.0)), 0.6, 0.25), -5))
+    return out
+
+
+def s_dolphin(n=3):  # dolphin chatter: quick whistles gliding up and down, and a burst of clicks
+    out = []
+    for v in range(n):
+        rng = np.random.default_rng(830 + v)
+        parts = []
+        tt = 0.0
+        for k in range(3 + v):
+            d = 0.12 + rng.random() * 0.2
+            f0 = 5200 + rng.random() * 3000
+            f1 = f0 * (1.5 if rng.random() < .5 else 0.65)
+            w = tone(f0, d, f1, "sine", 0.7 + rng.random()) * env(int(d * SR), 0.01, 0.05, 0.8, 0.04, d - 0.1)
+            parts.append((w * 0.5, tt, 1.0))
+            tt += d + 0.03 + rng.random() * 0.08
+        for k in range(18):  # clicks
+            c = hp(noise(0.003, rng) * expdec(int(0.003 * SR), 0.0008), 2500)[0]
+            parts.append((c, tt + k * (0.018 + 0.004 * np.sin(k)), 0.6))
+        out.append(finish(room(mix(tt + 0.5, *parts), 0.5, 0.2), -9))
+    return out
+
+
+def s_leviathan(n=2):  # far below: an enormous, slow groan, a rumble under it, the dark ringing with it
+    out = []
+    for v in range(n):
+        rng = np.random.default_rng(850 + v)
+        d = 7.0
+        t = t_(d)
+        f = (42 + v * 7) * (1 + 0.35 * np.sin(np.pi * t / d) ** 2) * (1 + 0.04 * np.sin(2 * np.pi * 0.3 * t))
+        ph = np.cumsum(f) / SR
+        x = (np.sin(2 * np.pi * ph) + 0.6 * np.sin(4 * np.pi * ph + 0.4) + 0.35 * np.sin(6 * np.pi * ph + 1.1) + 0.2 * np.sin(9 * np.pi * ph)) * env(len(t), 1.5, 0.5, 0.9, 2.5, d - 4.5)
+        rum = lp(noise(d, rng, "brown") * env(len(t), 1.0, 0.5, 0.8, 2.0, d - 3.5), 120)[0] * 0.8
+        out.append(finish(fx(mix(d + 1.0, (x, 0, 1.0), (rum, 0, 1.0)), LowpassFilter(900), Reverb(room_size=1.0, wet_level=0.55, dry_level=0.6, damping=0.3)), -4))
+    return out
+
+
 SFX = {
     "click": s_click, "coin": s_coin, "buy": s_buy, "secret": s_secret, "level": s_level, "jump": s_jump, "flip": s_flip,
     "dive": s_dive, "slide": s_slide, "boing": s_boing, "trapped": s_trapped, "grab": s_grab, "jet": s_jet, "crouch": s_crouch,
     "pump": s_pump, "scoop": s_scoop, "pour": s_pour, "blip": s_blip, "quack": s_quack, "bubble": s_bubble, "frenzy": s_frenzy,
     "sonar": s_sonar, "gull": s_gull, "whale": s_whale, "pop": s_pop, "whoosh": s_whoosh, "boom": s_boom, "thunder": s_thunder,
-    "creak": s_creak, "pinch": s_pinch, "squish": s_squish,
+    "creak": s_creak, "pinch": s_pinch, "squish": s_squish, "change": s_change, "spout": s_spout, "dolphin": s_dolphin, "leviathan": s_leviathan,
     "fanfare": lambda: s_fanfare(False), "fanfare_big": lambda: s_fanfare(True),
 }
 for _i in range(4):

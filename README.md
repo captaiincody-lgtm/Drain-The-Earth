@@ -163,7 +163,9 @@ godot --headless --path . res://tools/sim.tscn -- hybrid 600 50 # the whole camp
 
 Test scripts (`-- --play --script=steps.json`) can also `goto` wherever an expression says, e.g.
 `G.sea_extras.flora.spot("kelp", P, 12.0)` (the nearest kelp at least 12 m down), place creatures with
-`G.life.debug_put("octo", pos, n)`, and time the reef with `G.sea_extras.flora.bench()`.
+`G.life.debug_put("octo", pos, n)`, and time the reef with `G.sea_extras.flora.bench()`. `snapcam` jumps the
+camera to you; `G.giants.debug_board(P, i)` stands you on whale i, `debug_pod(P, i)` puts you by dolphin i and
+`debug_lev(P)` by the leviathan.
 `tools/particle_preview.gd` renders the particle shapes.
 
 If a computer plays no sound, Settings → Audio shows the sound driver (a "Dummy" driver means the computer's
@@ -234,6 +236,23 @@ you hold still (puffers puff up, squid ink and jet off, shrimp flick backwards, 
 mantas don't care); octopuses crawl over, reach out a tentacle and flush with pale ripples of interest, or ink
 and jet away if you rush them; crabs scurry in bursts, dig into the sand when you come close, and dance now
 and then (more often if you stand and watch). The beach crabs dance too.
+
+`tools/blender/build_giants.py` makes the big ones and the deep-sea kinds: humpback, blue and sperm whales and
+orcas (their body profiles go to `data/giants.json`, which `giants.gd` turns into walkable colliders), the
+dolphin, giant and colossal squid, the leviathan's head, body segment and tail, and the hatchetfish,
+anglerfish, gulper eel, vampire squid, dumbo octopus, sea pig, tripod fish and snailfish (UV2 = swim weight,
+glow). `tools/blender/build_titanic.py` makes the Titanic's bow and stern sections and the debris field, and
+the twelve sea-floor trinkets.
+
+`giants.gd` runs the whales (cruising loops offshore, surfacing to blow and diving; swim into one's side at
+the surface to climb on, and it carries you while you walk about its back), the dolphin pods (porpoising and
+leaping; press E beside one to hold its dorsal fin and steer it) and the leviathan (one 180 m serpent in
+the trench, harmless, groaning in the dark). `deep.gd` places the Titanic at about 3,800 m (bow, stern and
+debris, with solid hulls and decks; finding her pays once), drifts marine snow down through the dark below
+150 m, and scatters trinkets on the sea floor that are sold the moment you touch them (worth more the
+deeper they lay; a jingle of loose change, `make_sfx.py` `change`). The deep kinds live in `life.gd`, each
+keeping to its own depths (`zy`). Every creature near you is solid: they queue circles with `G.add_mob` each
+frame (`G.col_mob`), which the robot's collision treats like rocks and posts.
 
 `tools/blender/build_misc.py` makes the rest: the zip-line deck, pulley and trolley and the slide's entrance
 arch; the beach crabs and gulls; the pets (their moving legs, claws and eye stalks kept); the interns' and

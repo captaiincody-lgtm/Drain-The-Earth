@@ -22,6 +22,10 @@ func _ready() -> void:
 	_build_cells()
 	flora = Flora.new() # corals, kelp, seagrass, worms and the rest (flora.gd)
 	add_child(flora)
+	giants = Giants.new() # whales, dolphins, the leviathan (giants.gd)
+	add_child(giants)
+	deep = Deep.new() # the Titanic, marine snow, trinkets (deep.gd)
+	add_child(deep)
 
 func _rand_floor(rng: RandomNumberGenerator, dmin: float, dmax: float, slope := .8) -> Vector3:
 	for k in 200:
@@ -347,8 +351,12 @@ func _scan(P: Player) -> void:
 		built.append(s)
 
 var flora: Flora
+var giants: Giants
+var deep: Deep
 func update(dt: float, P: Player) -> void:
 	flora.update(dt, P)
+	giants.update(dt, P)
+	deep.update(dt, P)
 	t_scan -= dt
 	if t_scan <= 0:
 		t_scan = .5
@@ -413,6 +421,10 @@ func _take_relic(r: Dictionary, P: Player) -> void:
 
 ## the HUD hint near something to find
 func hint(P: Player) -> String:
+	var gh: String = giants.hint(P)
+	if gh != "": return gh
+	var dh: String = deep.hint(P)
+	if dh != "": return dh
 	for s in built:
 		var d := Vector2(P.x - s.x, P.z - s.z).length()
 		if s.kind == "chest" and not is_open(s) and d < 9: return "A treasure chest! Swim right up to it to open it." if P.swim else "A treasure chest! Walk up to it to open it."
