@@ -161,6 +161,14 @@ godot --headless --path . res://tools/opening.tscn -- manual 20 # the opening, p
 godot --headless --path . res://tools/sim.tscn -- hybrid 600 50 # the whole campaign's economy
 ```
 
+Test scripts (`-- --play --script=steps.json`) can also `goto` wherever an expression says, e.g.
+`G.sea_extras.flora.spot("kelp", P, 12.0)` (the nearest kelp at least 12 m down), place creatures with
+`G.life.debug_put("octo", pos, n)`, and time the reef with `G.sea_extras.flora.bench()`.
+`tools/particle_preview.gd` renders the particle shapes.
+
+If a computer plays no sound, Settings → Audio shows the sound driver (a "Dummy" driver means the computer's
+audio didn't start) with a Restart sound button; the same line is in the log at startup.
+
 The save tests use their own file, never your game's save. They cover fresh, migrated (version 1), partly drained, offline, paused, maxed-out, overflow, finished, crates, orders and chapters, one-off rewards and state classification. The opening tool plays the first minutes with the real economy and a travel model measured in the game, with lucky bubbles off, and checks the brief's targets (first payout, first purchase, first worthwhile purchase, a new behaviour by 7 minutes, the shack running by 15).
 
 ## Balance simulator
@@ -208,6 +216,24 @@ the relic plinth, the shipwreck, the skeleton, Lookout Rock, the clams and glowi
 coloured per instance), the sea turtle and its flippers, and the eleven sea-life kinds (`fish_<kind>`). The
 sea life keeps the web version's swimming shaders: each model carries vertex colours (linear, turned into
 display colours in `life.gd`) and its wiggle weight in UV2, heads toward +z as before.
+
+`tools/blender/build_reef.py` makes the reef and its life (`flora.gd`, one shader: `shaders/flora.gdshader`):
+staghorn, brain, table and pillar corals, sea fans, tube sponges, giant kelp, seagrass, sea grapes, feather-duster,
+Christmas-tree and giant vent worms, reef anemones and glowing sea pens. Each carries its sway weight in UV2
+(and a part flag: worm crowns, anemone tentacles) and is tinted per instance. They grow in 32 m cells around you
+by depth and three noise fields (reefs in the shallows, kelp forests a little deeper, seagrass meadows near
+shore, sponges and fans down the slopes, sea pens and vent worms in the deep); everything sways in a current
+rolling across the floor and reacts to you through the `player_pos` shader global: kelp and grass part around
+you, worms whip into their tubes and ease back out, anemones curl shut, sea pens glow brighter. As the sea
+drains they're left high and dry: weeds lie flat and brown, corals bleach. It also rebuilds the octopus
+(`octo_rig`) with its arms laid out straight, so `life.gd`'s shader can pose them: crawling, trailing behind
+as it jets off, or reaching out to touch you.
+
+Sea life has temperaments (`life.gd`): fish scatter when you swim at them and come back to look you over if
+you hold still (puffers puff up, squid ink and jet off, shrimp flick backwards, sharks circle at a distance,
+mantas don't care); octopuses crawl over, reach out a tentacle and flush with pale ripples of interest, or ink
+and jet away if you rush them; crabs scurry in bursts, dig into the sand when you come close, and dance now
+and then (more often if you stand and watch). The beach crabs dance too.
 
 `tools/blender/build_misc.py` makes the rest: the zip-line deck, pulley and trolley and the slide's entrance
 arch; the beach crabs and gulls; the pets (their moving legs, claws and eye stalks kept); the interns' and

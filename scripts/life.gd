@@ -1,7 +1,12 @@
 class_name Life
 extends Node3D
 ## Sea life: reef fish, angelfish, pufferfish, sharks, mantas, squid, octopus, jellyfish, shrimp, crabs
-## and lanternfish. Shapes come from the web version; each kind wiggles in its own way on the GPU.
+## and lanternfish. Each kind wiggles in its own way on the GPU, and each has a temperament: fish scatter when
+## you swim at them and come back to look you over if you hold still; puffers puff up, squid ink and jet off,
+## shrimp flick backwards, sharks circle at a distance, mantas don't care. Octopuses are the most curious of
+## all: they crawl over and reach out a tentacle to touch you (their arms are posed by a shader: crawling,
+## trailing as they jet away, or reaching). Crabs scurry in bursts, dig into the sand when you get close, and
+## now and then break into a little dance.
 
 # per kind: depth range, size, speed, how it moves; colours to pick from (if any)
 const SPECIES := {
@@ -25,6 +30,14 @@ var cy := 0.0
 var p_swim := false # the robot is in the water (fish keep near his depth, and get spooked by him)
 var p_face := 0.0
 var fish_cd := 8.0
+# how you're moving, so creatures can read you: a smoothed speed and how long you've been holding still
+var p_speed := 0.0
+var p_vel := Vector3.ZERO
+var still_t := 0.0
+var _prev := Vector3.INF
+var poke_cd := 0.0
+## how curious each kind is (the chance any one of them comes over to look at you when you hold still)
+const CURIOUS := {"reef": .75, "angel": .65, "puffer": .5, "lantern": .6, "shrimp": .35, "squid": .25}
 
 ## the nearest swimming creature within r metres of p (for the robot to wave at), or null
 func nearest_fish(p: Vector3, r: float):
@@ -57,42 +70,53 @@ func _ready() -> void:
 		if basic: rm += ", unshaded"
 		if op < 1: rm += ", blend_add, depth_draw_never, shadows_disabled"
 		var sh := Shader.new()
+		if s.k == "octo" or s.k == "crab":
+			sh.code = OCTO_SHADER if s.k == "octo" else CRAB_SHADER
+			var om := ShaderMaterial.new()
+			om.shader = sh
+			_add_kind(def, s, _fish_mesh("octo_rig" if s.k == "octo" else "crab", s.k == "octo"), om)
+			continue
 		# (tints are display colours: made linear for the Forward+ renderer; cel-shaded like everything else;
 		# the see-through glowing ones are dimmer, since they add up where they overlap)
 		var lit := "" if basic else "void light() {\n\tfloat lit = smoothstep(0.0, 0.08, dot(NORMAL, LIGHT)) * smoothstep(0.2, 0.75, ATTENUATION);\n\tDIFFUSE_LIGHT += LIGHT_COLOR * lit / PI;\n}\n"
 		sh.code = "shader_type spatial;\nrender_mode %s;\nvarying vec3 tint;\nvoid vertex() {\n\tvec3 P0 = VERTEX;\n\ttint = INSTANCE_CUSTOM.yzw;\n\t%s\n}\nvoid fragment() {\n\tvec3 t = pow(max(tint, vec3(0.0)), vec3(2.2));\n\tALBEDO = COLOR.rgb * t%s;\n\tROUGHNESS = 1.0;\n\tSPECULAR = 0.2;\n\tMETALLIC = 0.0;\n}\n%s" % [rm, code, " * %.3f" % (op * .45) if op < 1 else "", lit]
 		var mat := ShaderMaterial.new()
 		mat.shader = sh
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_custom_data = true
 		var remodel := _fish_mesh(s.k)
-		if remodel: mm.mesh = remodel
-		else:
-			mm.mesh = M.mesh(int(s.g), M.is_flat(int(s.mt)))
-			if s.k == "shark": mm.mesh = _attach_shark_tail(mm.mesh)
-		var n := int(int(s.n) * float(MORE.get(s.k, 1.0)))
-		mm.instance_count = n
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.material_override = mat
-		mi.extra_cull_margin = 16384
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if s.cast else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mi)
-		def.k = s.k
-		def.mm = mm
-		def.list = []
-		kinds.append(def)
-		for i in n:
-			var c := {"sp": def, "i": i, "dead": true, "t": 0.0, "x": 0.0, "y": 0.0, "z": 0.0, "h": 0.0, "v": 0.0, "turn": 0.0, "flop": -1.0, "s": 1.0, "ph": 0.0, "pause": 0.0, "tint": [1, 1, 1]}
-			def.list.append(c)
-			crits.append(c)
+		if not remodel:
+			remodel = M.mesh(int(s.g), M.is_flat(int(s.mt)))
+			if s.k == "shark": remodel = _attach_shark_tail(remodel)
+		_add_kind(def, s, remodel, mat)
+
+func _add_kind(def: Dictionary, s: Dictionary, mesh: Mesh, mat: Material) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = mesh
+	var n := int(int(s.n) * float(MORE.get(s.k, 1.0)))
+	mm.instance_count = n
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = mat
+	mi.extra_cull_margin = 16384
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if s.cast else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	def.k = s.k
+	def.mm = mm
+	def.list = []
+	kinds.append(def)
+	for i in n:
+		var c := {"sp": def, "i": i, "dead": true, "t": 0.0, "x": 0.0, "y": 0.0, "z": 0.0, "h": 0.0, "v": 0.0, "turn": 0.0, "flop": -1.0, "s": 1.0, "ph": 0.0, "pause": 0.0, "tint": [1, 1, 1],
+			"st": "", "st_t": 0.0, "cur": randf() < float(CURIOUS.get(s.k, 0.0)), "orb": randf() * TAU, "fx": [0.0, 0.0, 0.0]}
+		def.list.append(c)
+		crits.append(c)
 
 ## a kind's Blender model (tools/blender/build_sea.py), if there is one: vertex colours (stored linear, made
 ## display colours here, as the exported meshes are) and the wiggle weight in UV2, for the swimming shaders
-static func _fish_mesh(k: String) -> ArrayMesh:
-	if not ResourceLoader.exists("res://models/fish_%s.glb" % k): return null
-	var a := Assets.mesh("fish_" + k, false).surface_get_arrays(0)
+static func _fish_mesh(k: String, whole_name := false) -> ArrayMesh:
+	var nm := k if whole_name else "fish_" + k
+	if not ResourceLoader.exists("res://models/%s.glb" % nm): return null
+	var a := Assets.mesh(nm, false).surface_get_arrays(0)
 	var c: PackedColorArray = a[Mesh.ARRAY_COLOR]
 	for i in c.size(): c[i] = c[i].linear_to_srgb()
 	a[Mesh.ARRAY_COLOR] = c
@@ -142,6 +166,7 @@ func spawn(c: Dictionary, near: bool) -> void:
 		c.v = lerpf(sp.sp[0], sp.sp[1], randf()); c.turn = 0.0; c.flop = -1.0
 		c.s = lerpf(sp.sz[0], sp.sz[1], randf()) * (1.6 if sp.k == "reef" and d > 300 else 1.0)
 		c.ph = randf() * 9; c.pause = 0.0
+		c.st = ""; c.st_t = 0.0; c.fx = [0.0, 0.0, 0.0]
 		c.tint = sp.cols[randi() % sp.cols.size()] if sp.has("cols") else [1, 1, 1]
 		return
 	c.dead = true
@@ -159,6 +184,15 @@ func update(dt0: float) -> void:
 	spawn_budget = 6 if p_swim else 4
 	fish_cd -= dt0
 	var t_budget := Time.get_ticks_usec()
+	var pp := Vector3(cx, cy, cz)
+	if _prev != Vector3.INF and dt0 > 0:
+		var v := (pp - _prev) / dt0
+		if v.length() > 60: v = Vector3.ZERO # (a teleport)
+		p_vel = p_vel.lerp(v, 1 - exp(-6 * dt0))
+	_prev = pp
+	p_speed = p_vel.length()
+	still_t = still_t + dt0 if p_swim and p_speed < .5 else 0.0
+	poke_cd -= dt0
 	for sp in kinds:
 		var buf := PackedFloat32Array()
 		var colr: float = sp.get("col", 0.0)
@@ -193,34 +227,16 @@ func update(dt0: float) -> void:
 			var wl: float = w[0] if w.size() else -1e9
 			var sc: float = c.s
 			var rot := Vector3.ZERO
-			if sp.mode == "crab": # scuttle sideways, stop now and then; fine on dry sand
-				c.pause -= dt
-				if c.pause < -2 - randf() * 3:
-					c.pause = .6 + randf() * 1.5
-					if randf() < .5: c.v = -c.v
-					c.h += (randf() - .5) * 1.2
-				if c.pause < 0:
-					var nx: float = c.x + cos(c.h) * c.v * dt
-					var nz: float = c.z - sin(c.h) * c.v * dt
-					if G.slope_at(nx, nz) > .8 or -G.ground_at(nx, nz) < sp.dep[0]: c.v = -c.v
-					else:
-						c.x = nx; c.z = nz
-				c.y = G.ground_at(c.x, c.z)
-				rot = Vector3(0, c.h, 0)
-			elif sp.mode == "floor": # octopus crawls slowly along the bottom
+			if sp.mode == "crab":
+				var r := _crab(c, sp, dt, t)
+				rot = r[0]
+				sc *= r[1]
+			elif sp.mode == "floor":
 				if w.is_empty() or wl - gy < .3:
 					c.dead = true; c.t = 3.0; c.erase("row")
 					buf.append_array([0, 0, 0, 0, 0, 0, 0, -9999, 0, 0, 0, 0, 0, 1, 1, 1])
 					continue
-				c.turn = G.damp(c.turn, sin(t * .3 + c.ph) * .8, 1, dt)
-				c.h += c.turn * dt
-				var nx: float = c.x + sin(c.h) * c.v * dt
-				var nz: float = c.z + cos(c.h) * c.v * dt
-				if G.water_at(nx, nz).is_empty() or G.slope_at(nx, nz) > 1: c.h += PI * .7
-				else:
-					c.x = nx; c.z = nz
-				c.y = G.ground_at(c.x, c.z)
-				rot = Vector3(0, c.h, 0)
+				rot = _octo(c, sp, dt, t, gy, wl)
 			else:
 				if c.flop < 0 and (w.is_empty() or wl - gy < .25): c.flop = 7.0
 				if c.flop >= 0:
@@ -232,44 +248,373 @@ func update(dt0: float) -> void:
 						continue
 					rot = Vector3(0, c.h, PI / 2 + sin(t * 14 + c.ph) * .6)
 				else:
-					var v: float = c.v
-					# spooked: the robot came too close, so dart away from him
-					if p_swim and sp.mode != "jelly":
-						var ex: float = c.x - cx
-						var ez: float = c.z - cz
-						var ed := Vector3(ex, c.y - cy, ez).length()
-						if ed < (9.0 if sp.k == "shark" else 6.5) and sp.k != "shark":
-							c.scare = 1.6
-							c.turn = 0.0
-						if c.get("scare", 0.0) > 0:
-							c.scare -= dt
-							c.h = G.ang_lerp(c.h, atan2(ex, ez), 1 - exp(-8 * dt))
-							v *= 3.2
-						# he spots a fish: now and then he puts a little <>< on his face
-						if ed < 7 and fish_cd <= 0 and sp.mode == "swim" and Vector2(ex, ez).normalized().dot(Vector2(sin(p_face), cos(p_face))) > .5:
-							fish_cd = 25.0 + randf() * 20
-							if randf() < .3: G.robot.AN.fish = 3.0
-					if sp.mode == "squid": v *= .25 + pow(maxf(0, sin(t * 1.6 + c.ph)), 3) * 2.6
-					var shark: bool = sp.k == "shark"
-					c.turn = G.damp(c.turn, sin(t * (.15 if shark else .4) + c.ph) * (.35 if shark else .9), 1, dt)
-					c.h += c.turn * dt
-					var nx: float = c.x + sin(c.h) * v * dt * 1.6
-					var nz: float = c.z + cos(c.h) * v * dt * 1.6
-					var nw := G.water_at(nx, nz)
-					if nw.is_empty() or nw[0] - G.ground_at(nx, nz) < (colr if colr else .6): c.h += PI * .8
-					else:
-						c.x = nx; c.z = nz
-					var top := wl - .35 - colr * .3
-					var bot := gy + .3 + colr * .4
-					if sp.mode == "shrimp": c.y = G.damp(c.y, minf(top, gy + .3 + (.5 + .5 * sin(t * .5 + c.ph)) * 1.2), 2, dt)
-					elif sp.mode == "jelly": c.y += (maxf(0, sin(t * 2.4 + c.ph)) * .5 - .18) * dt
-					else: c.y += sin(t * .7 + c.ph) * dt * .6
-					c.y = clampf(c.y, bot, maxf(bot, top))
-					var jelly: bool = sp.mode == "jelly"
-					rot = Vector3(0.0 if jelly else sin(t * .7 + c.ph) * .12, t * .2 + c.ph if jelly else c.h, 0)
-					if sp.get("puff", false): sc *= 1 + .35 * pow(maxf(0, sin(t * .45 + c.ph)), 10)
+					var r := _swim(c, sp, dt, t, gy, wl, colr)
+					rot = r[0]
+					sc *= r[1]
 			var b := Basis.from_euler(rot, EULER_ORDER_XYZ).scaled(Vector3.ONE * sc)
-			var row := PackedFloat32Array([b.x.x, b.y.x, b.z.x, c.x, b.x.y, b.y.y, b.z.y, c.y, b.x.z, b.y.z, b.z.z, c.z, c.ph, c.tint[0], c.tint[1], c.tint[2]])
+			var cd: Array = c.fx if sp.mode == "crab" or sp.mode == "floor" else c.tint
+			var row := PackedFloat32Array([b.x.x, b.y.x, b.z.x, c.x, b.x.y, b.y.y, b.z.y, c.y, b.x.z, b.y.z, b.z.z, c.z, c.ph, cd[0], cd[1], cd[2]])
 			c.row = row
 			buf.append_array(row)
 		sp.mm.buffer = buf
+
+# ---------------------------------------------------------------- temperaments
+## a swimmer's turn: wander, or flee from you, or come and look you over, or circle (sharks); returns
+## [rotation, size multiplier]
+func _swim(c: Dictionary, sp: Dictionary, dt: float, t: float, gy: float, wl: float, colr: float) -> Array:
+	var k: String = sp.k
+	var v: float = c.v
+	var mult := 1.0
+	var to := Vector3(cx - c.x, cy + .9 - c.y, cz - c.z) # toward your chest
+	var ed := to.length()
+	var jelly: bool = sp.mode == "jelly"
+	var steer = null
+	var ty = null
+	c.st_t -= dt
+	if p_swim and not jelly:
+		var closing := p_vel.dot(-to / maxf(ed, .01))
+		var threat: bool = (ed < 6.5 and p_speed > 2.2) or (ed < 11 and closing > 2.5) or (ed < 1.5 and c.st != "curious")
+		if k == "shark" or k == "manta": threat = false
+		if threat and c.st != "flee" and c.st != "flick":
+			c.st = "flee"
+			c.st_t = 1.4 + randf() * .8
+			match k:
+				"squid":
+					_ink(Vector3(c.x, c.y, c.z), c.s)
+					c.st_t = 1.3
+				"puffer": c.fx[0] = 1.0
+				"shrimp":
+					c.st = "flick"
+					c.st_t = .45
+		elif (c.st == "flee" or c.st == "flick") and c.st_t <= 0:
+			c.st = ""
+		elif c.st == "" or c.st == "curious" or c.st == "circle":
+			if k == "shark" and ed < 26 and still_t > 1.0: c.st = "circle"
+			elif c.cur and still_t > 1.2 and ed < 16: c.st = "curious"
+			elif c.st != "" and (still_t <= 0 or ed > 22): c.st = ""
+	elif c.st != "":
+		c.st = ""
+	match c.st:
+		"flee":
+			steer = atan2(-to.x, -to.z)
+			v *= 3.2
+			ty = c.y - signf(to.y) * 1.5
+		"flick": # shrimp shoot backwards with a flick of the tail
+			v = -6.0
+		"curious":
+			c.orb += dt * .25 * (1 if c.i % 2 else -1)
+			if c.fx[1] > 0: c.fx[1] -= dt
+			elif randf() < dt * .12: c.fx[1] = .9 # dart in for a closer look, then back out
+			var rad := .8 if c.fx[1] > 0 else 2.3 + float(c.i % 3) * .55
+			var tp := Vector3(cx + sin(c.orb) * rad, cy + .9 + sin(t * .5 + c.ph) * .45, cz + cos(c.orb) * rad)
+			var d := tp - Vector3(c.x, c.y, c.z)
+			var dl := d.length()
+			if dl > .7:
+				steer = atan2(d.x, d.z)
+				v = clampf(dl * .9, .35, c.v * 1.3)
+			else: # hover there, facing you, fins going
+				steer = atan2(to.x, to.z)
+				v = .15
+			ty = tp.y
+		"circle": # a shark keeps you company, at a respectful distance
+			var side := 1.0 if c.i % 2 else -1.0
+			steer = atan2(to.x, to.z) + PI / 2 * side - (ed - 9.0) * .06 * side
+			v *= .6
+			ty = cy + .5
+	if k == "puffer":
+		if c.fx[0] > 0:
+			c.fx[0] = maxf(0.0, c.fx[0] - dt / 5.0)
+			v *= .35 # puffed up, they can barely swim
+		mult *= 1 + .75 * smoothstep(0.0, .25, c.fx[0])
+	if jelly and p_swim and ed < 1.8: # a jelly bumps off you
+		c.x -= to.x / ed * dt * 1.2
+		c.z -= to.z / ed * dt * 1.2
+	if steer != null:
+		c.h = G.ang_lerp(c.h, steer, 1 - exp(-(7.0 if c.st == "flee" else 3.0) * dt))
+		c.turn = 0.0
+	else:
+		var shark: bool = k == "shark"
+		c.turn = G.damp(c.turn, sin(t * (.15 if shark else .4) + c.ph) * (.35 if shark else .9), 1, dt)
+		c.h += c.turn * dt
+	if k == "squid": v *= .25 + pow(maxf(0, sin(t * 1.6 + c.ph)), 3) * 2.6
+	var nx: float = c.x + sin(c.h) * v * dt * 1.6
+	var nz: float = c.z + cos(c.h) * v * dt * 1.6
+	var nw := G.water_at(nx, nz)
+	if nw.is_empty() or nw[0] - G.ground_at(nx, nz) < (colr if colr else .6):
+		if steer == null: c.h += PI * .8
+	else:
+		c.x = nx; c.z = nz
+	var top := wl - .35 - colr * .3
+	var bot := gy + .3 + colr * .4
+	if ty != null: c.y = G.damp(c.y, ty, 1.5, dt)
+	elif sp.mode == "shrimp": c.y = G.damp(c.y, minf(top, gy + .3 + (.5 + .5 * sin(t * .5 + c.ph)) * 1.2), 2, dt)
+	elif jelly: c.y += (maxf(0, sin(t * 2.4 + c.ph)) * .5 - .18) * dt
+	else: c.y += sin(t * .7 + c.ph) * dt * .6
+	c.y = clampf(c.y, bot, maxf(bot, top))
+	# he spots a fish: now and then he puts a little <>< on his face
+	if p_swim and ed < 7 and fish_cd <= 0 and sp.mode == "swim" and Vector2(to.x, to.z).normalized().dot(-Vector2(sin(p_face), cos(p_face))) > .5:
+		fish_cd = 25.0 + randf() * 20
+		if randf() < .3 or c.st == "curious": G.robot.AN.fish = 3.0
+	var pitch := 0.0 if jelly else sin(t * .7 + c.ph) * .12
+	return [Vector3(pitch, t * .2 + c.ph if jelly else c.h, 0), mult]
+
+## an octopus's turn: crawl about, come over to you, reach out and touch you, or ink and jet away.
+## c.fx = [swimming 0..1, reaching 0..1, mood: -1 alarmed .. 1 curious] for the octopus shader
+func _octo(c: Dictionary, sp: Dictionary, dt: float, t: float, gy: float, wl: float) -> Vector3:
+	var to := Vector3(cx - c.x, 0, cz - c.z)
+	var hd := to.length()
+	var dy: float = cy - c.y
+	c.st_t -= dt
+	var swim_g := 0.0
+	var reach_g := 0.0
+	var mood_g := 0.0
+	var v: float = c.v
+	var lift := 0.0
+	var near := p_swim and hd < 14 and absf(dy) < 6
+	if p_swim and c.st != "flee" and ((hd < 4 and p_speed > 3.2) or (hd < .9 and p_speed > 1.5)):
+		c.st = "flee"
+		c.st_t = 2.6
+		c.h = atan2(-to.x, -to.z)
+		_ink(Vector3(c.x, c.y + .4, c.z), c.s * 1.4)
+	match c.st:
+		"flee": # ink, then jet off arms-first behind
+			swim_g = 1.0; mood_g = -1.0; v = 3.6; lift = 1.6
+			if c.st_t <= 0:
+				c.st = "rest"; c.st_t = 8.0
+		"reach": # stop, face you, and reach out a tentacle to touch
+			c.h = G.ang_lerp(c.h, atan2(to.x, to.z), 1 - exp(-4 * dt))
+			reach_g = 1.0; mood_g = 1.0; v = 0.0
+			if c.fx[1] > .85 and poke_cd <= 0:
+				poke_cd = 45.0
+				G.robot.AN.fish = 3.0
+				G.sfx.play("blip")
+				G.popup("An octopus gives you a curious little poke")
+			if c.st_t <= 0 or hd > 2.8 or not p_swim:
+				c.st = "rest"; c.st_t = 10 + randf() * 10
+		"approach": # crawls over, shimmering with interest
+			c.h = G.ang_lerp(c.h, atan2(to.x, to.z), 1 - exp(-2.5 * dt))
+			v = c.v * 2.4; mood_g = .35
+			if hd < 1.5 and absf(dy) < 2.6:
+				c.st = "reach"; c.st_t = 3.5 + randf() * 2.5
+			elif not near or p_speed > 2.5: c.st = ""
+		"hop": # a short swim for the fun of it
+			swim_g = 1.0; v = 1.4; lift = 1.0
+			if c.st_t <= 0: c.st = ""
+		_:
+			if c.st == "rest" and c.st_t <= 0: c.st = ""
+			if c.st == "" and near and p_speed < 2.5 and (still_t > .5 or hd < 8) and randf() < dt * .7: c.st = "approach"
+			elif c.st == "" and randf() < dt * .025:
+				c.st = "hop"; c.st_t = 1.4 + randf()
+	if c.st in ["", "rest", "hop"]:
+		c.turn = G.damp(c.turn, sin(t * .3 + c.ph) * .8, 1, dt)
+		c.h += c.turn * dt
+	var nx: float = c.x + sin(c.h) * v * dt
+	var nz: float = c.z + cos(c.h) * v * dt
+	if G.water_at(nx, nz).is_empty() or G.slope_at(nx, nz) > 1:
+		if c.st in ["", "rest", "hop", "flee"]: c.h += PI * .7
+	else:
+		c.x = nx; c.z = nz
+	var ng := G.ground_at(c.x, c.z)
+	c.y = G.damp(c.y, minf(ng + lift, wl - .6), 1.2 if lift > 0 else 3.0, dt)
+	c.y = maxf(c.y, ng)
+	c.fx[0] = G.damp(c.fx[0], swim_g, 3, dt)
+	c.fx[1] = G.damp(c.fx[1], reach_g, 2.2, dt)
+	c.fx[2] = G.damp(c.fx[2], mood_g, 3, dt)
+	return Vector3(0, c.h, 0)
+
+## a crab's turn: scurry in bursts, dig in when you come close, dance now and then (more if you watch).
+## c.fx = [walking, dancing, dug in] for the crab shader; returns [rotation, size multiplier]
+func _crab(c: Dictionary, sp: Dictionary, dt: float, t: float) -> Array:
+	var hd := Vector2(cx - c.x, cz - c.z).length()
+	var near := hd < 12 and absf(cy - c.y) < 4
+	c.st_t -= dt
+	var move_g := 0.0
+	var dance_g := 0.0
+	var dig_g := 0.0
+	var spd := 0.0
+	if near and ((hd < 3.5 and p_speed > 1.2) or hd < 1.4) and c.st != "dig":
+		c.st = "dig"
+		c.st_t = 0.0
+		_sand(Vector3(c.x, c.y, c.z), c.s)
+	match c.st:
+		"dig": # dig in until you've been gone a few seconds, eyes up
+			dig_g = 1.0
+			c.st_t = c.st_t + dt * 2 if hd > 6 else 0.0
+			if c.st_t > 3.0:
+				c.st = ""
+				_sand(Vector3(c.x, c.y, c.z), c.s * .7)
+		"dance":
+			dance_g = 1.0
+			c.x += cos(c.h) * sin(t * 5 + c.ph) * dt * .5
+			c.z -= sin(c.h) * sin(t * 5 + c.ph) * dt * .5
+			if c.st_t <= 0: c.st = ""
+		"dash":
+			move_g = 1.0; spd = c.v * 3.2
+			if c.st_t <= 0:
+				c.st = ""; c.pause = .5 + randf()
+		_:
+			c.pause -= dt
+			if c.pause < 0:
+				move_g = 1.0; spd = c.v
+				if c.pause < -1.5 - randf() * 2:
+					c.pause = .6 + randf() * 1.4
+					if randf() < .5: c.v = -c.v
+					c.h += (randf() - .5) * 1.2
+				elif randf() < dt * .3:
+					c.st = "dash"; c.st_t = .3 + randf() * .5
+			else:
+				var watched := near and hd < 7 and p_speed < .6
+				if randf() < dt * (.3 if watched else .012):
+					c.st = "dance"; c.st_t = 2.5 + randf() * 2.5
+	if spd != 0.0:
+		var nx: float = c.x + cos(c.h) * spd * dt
+		var nz: float = c.z - sin(c.h) * spd * dt
+		if G.slope_at(nx, nz) > .8 or -G.ground_at(nx, nz) < sp.dep[0]: c.v = -c.v
+		else:
+			c.x = nx; c.z = nz
+	c.fx[0] = G.damp(c.fx[0], move_g, 8, dt)
+	c.fx[1] = G.damp(c.fx[1], dance_g, 5, dt)
+	c.fx[2] = G.damp(c.fx[2], dig_g, 4, dt)
+	var bob: float = absf(sin(t * 10 + c.ph)) * .06 * c.fx[1]
+	c.y = G.ground_at(c.x, c.z) - c.fx[2] * .24 * c.s + bob
+	return [Vector3(0, c.h + sin(t * 5 + c.ph) * .3 * c.fx[1], sin(t * 10 + c.ph) * .1 * c.fx[1]), 1.0]
+
+## a squid's or octopus's cloud of ink
+func _ink(p: Vector3, s: float) -> void:
+	for q in 22:
+		G.fx.emit(p + Vector3(randf_range(-.3, .3), randf_range(-.2, .3), randf_range(-.3, .3)) * s, Vector3(randf_range(-1, 1), randf_range(-.4, .8), randf_range(-1, 1)), 2.6, randf_range(.5, 1.0) * s, [.1, .08, .15], 0.0, 2.5, 2, 2)
+
+## a puff of sand (a crab digging in or out)
+func _sand(p: Vector3, s: float) -> void:
+	for q in 10:
+		G.fx.emit(p + Vector3(randf_range(-.2, .2), .05, randf_range(-.2, .2)) * s, Vector3(randf_range(-.8, .8), randf_range(.3, 1.2), randf_range(-.8, .8)), 1.4, randf_range(.2, .4) * s, Fx.DUST, -.5, 2.0, 2, 2)
+
+# ---------------------------------------------------------------- the octopus and crab shaders
+## The octopus (models/octo_rig.glb, its arms laid out straight: UV2 = (along the arm, arm 1..8; 0 on the
+## head)). Each arm is posed along a curve: crawling (curled, rippling), swimming (trailing behind in a
+## bundle that opens on each pulse) or reaching (the front arm stretches up and out to you, its tip curling);
+## the tube is carried along by rotating it onto the curve. INSTANCE_CUSTOM = (phase, swim, reach, mood).
+const OCTO_SHADER := """shader_type spatial;
+render_mode cull_disabled;
+varying vec3 lp;
+varying float mood;
+const float R0 = 0.2;
+const float AL = 0.7;
+const float Y0 = 0.06;
+vec3 pose(float t, float a, float k, float ph, float swim, float reach) {
+	float r = R0 + AL * t;
+	float curl = 0.5 * t * t + sin(TIME * 1.6 + ph + k * 1.7 - t * 5.0) * 0.22 * t;
+	vec3 crawl = vec3(cos(a + curl) * r, Y0 + 0.05 * t * sin(TIME * 1.3 + k * 2.1 + ph) + 0.05 * t * t, sin(a + curl) * r);
+	float pulse = pow(max(0.0, sin(TIME * 3.0 + ph)), 2.0);
+	float rs = R0 * 0.8 + t * (0.05 + 0.24 * pulse);
+	vec3 sw = vec3(cos(a) * rs + sin(TIME * 4.0 + t * 4.0 + k) * 0.04 * t, 0.12 + sin(a) * rs * 0.7, -0.12 - AL * 1.05 * t);
+	vec3 p = mix(crawl, sw, swim);
+	if (abs(k - 2.0) < 0.5) {
+		float lr = R0 + AL * 1.7 * t;
+		vec3 rp = vec3(sin(t * 6.0 + TIME * 3.0) * 0.04 * t, Y0 + 0.06 + lr * 0.55 + sin(t * 3.14159) * 0.1, 0.12 + lr * 0.85);
+		float tc = smoothstep(0.7, 1.0, t);
+		rp.z -= tc * 0.14 * (1.0 + 0.3 * sin(TIME * 5.0));
+		rp.y += tc * 0.1;
+		p = mix(p, rp, reach);
+	}
+	return p;
+}
+vec3 onto(vec3 u, vec3 v, vec3 x) {
+	vec3 ax = cross(u, v);
+	float c = dot(u, v);
+	if (c < -0.95) return x;
+	return x * c + cross(ax, x) + ax * (dot(ax, x) / (1.0 + c));
+}
+void vertex() {
+	float ph = INSTANCE_CUSTOM.x;
+	float swim = INSTANCE_CUSTOM.y;
+	float reach = INSTANCE_CUSTOM.z;
+	mood = INSTANCE_CUSTOM.w;
+	lp = VERTEX;
+	float k = floor(UV2.y + 0.5) - 1.0;
+	if (k >= 0.0) {
+		float t = UV2.x;
+		float a = k * 0.785398 + 0.2;
+		vec3 rest = vec3(cos(a) * (R0 + AL * t), Y0, sin(a) * (R0 + AL * t));
+		vec3 off = VERTEX - rest;
+		vec3 tr = vec3(cos(a), 0.0, sin(a));
+		vec3 tn = normalize(pose(t + 0.03, a, k, ph, swim, reach) - pose(max(t - 0.03, 0.0), a, k, ph, swim, reach));
+		VERTEX = pose(t, a, k, ph, swim, reach) + onto(tr, tn, off);
+		NORMAL = onto(tr, tn, NORMAL);
+	} else {
+		float br = 1.0 + 0.04 * sin(TIME * 1.5 + ph) + swim * 0.14 * pow(max(0.0, sin(TIME * 3.0 + ph)), 2.0);
+		vec3 q = VERTEX - vec3(0.0, 0.15, 0.0);
+		q.xz *= br;
+		q.y *= 2.0 - br;
+		float th = swim * 1.25; // nose-first when swimming: the mantle tips forward
+		float cs = cos(th);
+		float sn = sin(th);
+		q = vec3(q.x, q.y * cs - q.z * sn, q.y * sn + q.z * cs);
+		NORMAL = vec3(NORMAL.x, NORMAL.y * cs - NORMAL.z * sn, NORMAL.y * sn + NORMAL.z * cs);
+		VERTEX = q + vec3(0.0, 0.15, 0.0);
+	}
+}
+void fragment() {
+	vec3 c = COLOR.rgb;
+	float stripes = step(0.5, fract(lp.y * 7.0 + length(lp.xz) * 5.0 - TIME * 1.8));
+	c = mix(c, vec3(1.0, 0.78, 0.82), max(mood, 0.0) * 0.6 * stripes); // curious: pale ripples run over it
+	c = mix(c, vec3(0.42, 0.04, 0.05), max(-mood, 0.0) * 0.8);          // alarmed: flushes dark red
+	ALBEDO = c;
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.2;
+}
+void light() {
+	float lit = smoothstep(0.0, 0.08, dot(NORMAL, LIGHT)) * smoothstep(0.2, 0.75, ATTENUATION);
+	DIFFUSE_LIGHT += LIGHT_COLOR * lit / PI;
+}
+"""
+## The crab (models/fish_crab.glb): legs patter while it walks (and frantically while it digs in), claws
+## wave in the air while it dances and fold down when it hides. INSTANCE_CUSTOM = (phase, walk, dance, dig).
+const CRAB_SHADER := """shader_type spatial;
+render_mode cull_disabled;
+void vertex() {
+	float ph = INSTANCE_CUSTOM.x;
+	float mv = INSTANCE_CUSTOM.y;
+	float dance = INSTANCE_CUSTOM.z;
+	float dig = INSTANCE_CUSTOM.w;
+	vec3 v = VERTEX;
+	float aw = clamp((abs(v.x) - 0.22) / 0.25, 0.0, 1.0);
+	if (v.z < 0.17 && abs(v.x) > 0.2)
+		v.y += max(0.0, sin(TIME * 16.0 + ph + v.x * 14.0 + v.z * 9.0)) * aw * 0.06 * (mv + dig * 2.5 + 0.15);
+	if (v.z > 0.17 && abs(v.x) > 0.08 && v.y < 0.245) {
+		float s = sign(v.x);
+		vec3 pv = vec3(s * 0.18, 0.13, 0.2);
+		float ang = dance * (0.9 + 0.55 * sin(TIME * 9.0 + s * 1.6 + ph)) - dig * 0.45 + mv * 0.15 * sin(TIME * 10.0 + s);
+		vec3 q = v - pv;
+		float cs = cos(ang);
+		float sn = sin(ang);
+		q = vec3(q.x, q.y * cs + q.z * sn, -q.y * sn + q.z * cs);
+		NORMAL = vec3(NORMAL.x, NORMAL.y * cs + NORMAL.z * sn, -NORMAL.y * sn + NORMAL.z * cs);
+		v = q + pv;
+	}
+	VERTEX = v;
+}
+void fragment() {
+	ALBEDO = COLOR.rgb;
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.2;
+}
+void light() {
+	float lit = smoothstep(0.0, 0.08, dot(NORMAL, LIGHT)) * smoothstep(0.2, 0.75, ATTENUATION);
+	DIFFUSE_LIGHT += LIGHT_COLOR * lit / PI;
+}
+"""
+
+## (for the test scripts) bring the first few of a kind to a spot
+func debug_put(kind: String, p: Vector3, n := 1) -> void:
+	for sp in kinds:
+		if sp.k != kind: continue
+		for i in mini(n, sp.list.size()):
+			var c: Dictionary = sp.list[i]
+			c.dead = false
+			c.x = p.x + cos(i * 2.1) * 2.5; c.z = p.z + sin(i * 2.1) * 2.5
+			c.y = G.ground_at(c.x, c.z) if sp.mode in ["floor", "crab"] else p.y + 1.0
+			c.h = randf() * TAU; c.v = lerpf(sp.sp[0], sp.sp[1], randf()); c.s = lerpf(sp.sz[0], sp.sz[1], .7)
+			c.st = ""; c.st_t = 0.0; c.fx = [0.0, 0.0, 0.0]; c.flop = -1.0; c.t = 0.0
+			c.tint = sp.cols[0] if sp.has("cols") else [1, 1, 1]
+			c.row = PackedFloat32Array()

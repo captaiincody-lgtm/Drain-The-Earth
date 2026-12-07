@@ -536,6 +536,9 @@ func _process(delta: float) -> void:
 	tp = _pt("robot", tp)
 	life.cx = P.x
 	life.cz = P.z
+	life.cy = P.y
+	life.p_swim = P.swim
+	life.p_face = P.face
 	life.update(dt)
 	tp = _pt("life", tp)
 	props.update(P.x, P.z)
@@ -735,6 +738,14 @@ func _run_step(st: Dictionary) -> void:
 			P.x = st.x; P.z = st.z; P.y = G.ground_at(P.x, P.z) + float(st.get("dy", 0))
 			P.vx = 0; P.vz = 0; P.vy = 0
 			cam_tgt = Vector3(P.x, P.y + 1.25, P.z)
+		"goto": # to wherever an expression says (a Vector3), e.g. G.sea_extras.flora.spot("kelp", P)
+			var gp = _dbg(st.e)
+			if gp is Vector3 and gp != Vector3.INF:
+				P.x = gp.x + float(st.get("dx", 0)); P.z = gp.z + float(st.get("dz", 0))
+				P.y = G.ground_at(P.x, P.z) + float(st.get("dy", 0))
+				P.vx = 0; P.vz = 0; P.vy = 0
+				cam_tgt = Vector3(P.x, P.y + 1.25, P.z)
+			print("GOTO ", gp)
 		"cam": dist = st.d; cam_dist = st.d; yaw = st.yaw; pitch = st.pitch
 		"face": P.face = st.f
 		"set": G.S[st.k] = st.v

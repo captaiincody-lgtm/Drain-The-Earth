@@ -20,6 +20,8 @@ func _ready() -> void:
 	_build_plankton()
 	_build_turtles()
 	_build_cells()
+	flora = Flora.new() # corals, kelp, seagrass, worms and the rest (flora.gd)
+	add_child(flora)
 
 func _rand_floor(rng: RandomNumberGenerator, dmin: float, dmax: float, slope := .8) -> Vector3:
 	for k in 200:
@@ -344,7 +346,9 @@ func _scan(P: Player) -> void:
 		add_child(s.node)
 		built.append(s)
 
+var flora: Flora
 func update(dt: float, P: Player) -> void:
+	flora.update(dt, P)
 	t_scan -= dt
 	if t_scan <= 0:
 		t_scan = .5

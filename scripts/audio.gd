@@ -43,6 +43,7 @@ var SONGS := [
 
 func _ready() -> void:
 	G.sfx = self
+	print(audio_status(), " · devices ", AudioServer.get_output_device_list()) # (in the log, for when there's no sound)
 	for s in SONGS: s.ch = String(s.prog).split(" ")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
@@ -80,6 +81,21 @@ func _ready() -> void:
 	if not ResourceLoader.exists("res://sfx/loop_hum.ogg"): _queue("hum", func(): return _r_hum())
 	_prewarm_sfx()
 	apply_vol()
+
+## a line about the sound system: driver, output device, mix rate
+func audio_status() -> String:
+	var drv := AudioServer.get_driver_name()
+	var t := "Sound: %s · %s · %d Hz" % [drv, AudioServer.get_output_device(), int(AudioServer.get_mix_rate())]
+	if drv == "Dummy": t += "\nThe computer's audio didn't start, so the game is silent. Try Restart sound, or check the log."
+	return t
+
+## re-open the output device (if the system's default output changed, or audio started badly)
+func restart_output() -> void:
+	var list := AudioServer.get_output_device_list()
+	print("Audio: devices ", list)
+	AudioServer.output_device = list[0] if list.size() else "Default"
+	AudioServer.output_device = "Default"
+	print(audio_status())
 
 func _bus(n: String, send := "Master") -> int:
 	AudioServer.add_bus()

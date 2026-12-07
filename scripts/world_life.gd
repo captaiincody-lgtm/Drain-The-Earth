@@ -146,13 +146,29 @@ func _update_crabs(dt: float, P: Player) -> void:
 		if not c.g.visible: continue
 		var home: Vector3 = c.home
 		match c.state:
-			"wander":
+			"wander": # scurry in quick bursts between pauses
 				c.t -= dt
 				if c.t <= 0:
-					c.t = 1 + randf() * 3
+					c.t = .4 + randf() * 1.2
 					c.goal = home + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
-				if dP < 6 and not P.swim: c.state = "flee"
-				_crab_move(c, c.goal, 1.2, dt)
+					c.dash = 3.2 if randf() < .6 else 0.0
+					# a crab you're standing quietly near might break into a dance
+					if (dP < 9 and G.life.p_speed < .6 and randf() < .35) or randf() < .04:
+						c.state = "dance"
+						c.t = 2.5 + randf() * 2.5
+				if dP < 6 and not P.swim and G.life.p_speed > .8: c.state = "flee"
+				elif dP < 2.5 and not P.swim: c.state = "flee"
+				if c.get("dash", 0.0) > 0: _crab_move(c, c.goal, c.dash, dt)
+			"dance": # side to side, bobbing, claws up (the whole crab sways)
+				c.t -= dt
+				var tt: float = G.time * 7 + c.home.x
+				c.pos += Vector3(cos(c.face), 0, -sin(c.face)) * sin(tt * .7) * dt * .5
+				c.body.position.y = absf(sin(tt)) * .08
+				c.body.rotation.z = sin(tt * .5) * .25
+				c.body.rotation.x = -.25 - absf(sin(tt)) * .15
+				if c.t <= 0 or (dP < 6 and G.life.p_speed > .8) or dP < 2:
+					c.state = "wander"
+					c.body.rotation = Vector3.ZERO
 			"flee":
 				if _crab_move(c, home, 5.0, dt):
 					c.state = "hidden"
@@ -163,7 +179,12 @@ func _update_crabs(dt: float, P: Player) -> void:
 				if c.hide <= 0 and dP > 10:
 					c.state = "wander"
 			_: pass
-		if c.state != "hidden": c.body.position.y = G.damp(c.body.position.y, 0.0, 8, dt)
+		if c.state == "hidden" and c.get("dug", false) == false: # a little spray of sand as it digs in
+			c.dug = true
+			for q in 8: G.fx.emit(c.g.position + Vector3(randf_range(-.15, .15), .05, randf_range(-.15, .15)), Vector3(randf_range(-1, 1), randf_range(1, 2.5), randf_range(-1, 1)), .7, randf_range(.08, .14), Fx.SAND)
+		elif c.state != "hidden":
+			c.dug = false
+		if c.state != "hidden" and c.state != "dance": c.body.position.y = G.damp(c.body.position.y, 0.0, 8, dt)
 		c.g.position = Vector3(c.pos.x, G.ground_at(c.pos.x, c.pos.z), c.pos.z)
 		c.g.rotation.y = c.face
 

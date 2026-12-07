@@ -1749,6 +1749,12 @@ func _tab_settings(body: VBoxContainer) -> void:
 		left.add_child(row)
 	left.add_child(_check("Music on", S.music, func(on): S.music = on; G.sfx.apply_vol(); G.main.save()))
 	left.add_child(_check("Sound effects on", S.sfx, func(on): S.sfx = on; G.sfx.apply_vol(); G.main.save()))
+	# what the sound system is doing (for testers: "Dummy" means the computer's audio didn't start)
+	var adl := lbl(G.sfx.audio_status(), 12, C_MUT, null, true)
+	left.add_child(adl)
+	var rsb := btn("Restart sound", "ghost", func(): G.sfx.restart_output(); adl.text = G.sfx.audio_status())
+	rsb.custom_minimum_size.y = 34
+	left.add_child(rsb)
 	left.add_child(h3("Songs"))
 	left.add_child(lbl("Or walk up to the radio at the Salt Shack and press E.", 13, Color("bcd6ea")))
 	for i in G.sfx.SONGS.size():
