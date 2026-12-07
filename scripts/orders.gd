@@ -2,14 +2,12 @@ class_name Orders
 ## The project card: a short list of starter work orders ("get the shack running"), then, once the
 ## shack is running, a recommendation for the next thing worth buying, with what it changes.
 
+## (kept to the two that matter: learn the trip, then fill the first stage. Buying things and the
+## rest are left for you to discover, with the Field Notebook's "worth buying next" line as a nudge;
+## their old pay is folded into these two)
 const LIST := [
-	{"id": "pour", "t": "Fill your bottle at the water's edge, then pour it into the depot", "pay": 3.0},
-	{"id": "imp", "t": "Fit an Impeller to your Cupped Hand (Tab → Upgrades)", "pay": 2.0},
-	{"id": "canteen", "t": "Buy the Canteen: three times the water per trip", "pay": 3.0},
-	{"id": "intern", "t": "Hire an Intern Bot to pump while you're out (Tab → Machines)", "pay": 5.0},
-	{"id": "bulb", "t": "Buy the Squeeze Bulb", "pay": 8.0},
-	{"id": "bubble", "t": "Pop a bubble offshore (one floats up near the depot)", "pay": 3.0},
-	{"id": "bathtub", "t": "Fill the depot up to a Bathtub (150 L)", "pay": 25.0},
+	{"id": "pour", "t": "Fill your bottle at the water's edge, then pour it into the depot", "pay": 8.0},
+	{"id": "bathtub", "t": "Fill the depot up to a Bathtub (150 L)", "pay": 40.0},
 ]
 
 ## the bubble order never holds you up: if no bubble has reached you after this long, it lets itself go

@@ -456,6 +456,7 @@ func _octo(c: Dictionary, sp: Dictionary, dt: float, t: float, gy: float, wl: fl
 				G.robot.AN.fish = 3.0
 				G.sfx.play("blip")
 				G.popup("An octopus gives you a curious little poke")
+				if not G.S.sights.has("octo_poke"): G.S.sights.append("octo_poke")
 			if c.st_t <= 0 or hd > 2.8 or not p_swim:
 				c.st = "rest"; c.st_t = 10 + randf() * 10
 		"approach": # crawls over, shimmering with interest

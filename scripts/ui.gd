@@ -200,6 +200,10 @@ func card_panel(bg := C_CARD, r := 14, pad := Vector4(14, 10, 14, 10)) -> PanelC
 	st.shadow_size = 6
 	st.shadow_offset = Vector2(0, 3)
 	p.add_theme_stylebox_override("panel", st)
+	p.draw.connect(func(): # four little brass rivets, and a teal glint along the top
+		var s := p.size
+		for q in [Vector2(8, 8), Vector2(s.x - 8, 8), Vector2(8, s.y - 8), Vector2(s.x - 8, s.y - 8)]: Deco.rivet(p, q, .75)
+		p.draw_line(Vector2(18, 1.5), Vector2(minf(s.x - 18, 18 + s.x * .35), 1.5), Color(.5, .95, 1, .22), 1.5))
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return p
 
@@ -498,6 +502,7 @@ func hud_update(P: Player, cam: Camera3D) -> void:
 	coins.text = G.RD + G.money(S.coins) + ("   · %d gem%s" % [S.gems, "" if S.gems == 1 else "s"] if S.gems > 0 else "")
 	rate.text = "+" + G.RD + G.money(G.auto_rate() * G.machine_mult()) + "/s from machines" + _boost_text()
 	Orders.update()
+	Achievements.update()
 	_update_project()
 	_update_boost_list()
 	ctext.text = "%s: %s / %s L\n%s: %s L/s" % [G.TANKS[S.tank].n, G.big(S.carry), G.big(G.cap()), G.ARMS[S.arm].n, G.big(G.fill_rate())]
@@ -878,14 +883,26 @@ func _build_menu() -> void:
 	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu.add_child(cc)
 	win = PanelContainer.new()
-	var wst := sbox(C_PANEL, 22, Color(C_GOLD, .55), 3)
-	wst.shadow_color = Color(0, .02, .06, .45)
-	wst.shadow_size = 18
-	wst.shadow_offset = Vector2(0, 6)
+	var wst := sbox(Color(C_PANEL, 1.0), 22, Color("b8893a"), 3, Vector4(3, 3, 3, 3))
+	wst.shadow_color = Color(0, .02, .06, .5)
+	wst.shadow_size = 22
+	wst.shadow_offset = Vector2(0, 8)
 	win.add_theme_stylebox_override("panel", wst)
 	win.custom_minimum_size = Vector2(980, 680)
 	win.mouse_filter = Control.MOUSE_FILTER_STOP
 	cc.add_child(win)
+	# the window's soul: deep water behind everything (shaders/ui_panel.gdshader), a brass nameplate under
+	# the title, and rivets and corner brackets over the rim (Deco)
+	var bg := ColorRect.new()
+	var bgm := ShaderMaterial.new()
+	bgm.shader = preload("res://shaders/ui_panel.gdshader")
+	bg.material = bgm
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.resized.connect(func(): bgm.set_shader_parameter("size", bg.size))
+	win.add_child(bg)
+	var plate := Deco.new()
+	plate.under = true
+	win.add_child(plate)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 0)
 	win.add_child(v)
@@ -897,7 +914,11 @@ func _build_menu() -> void:
 	var hl := VBoxContainer.new()
 	hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	m_title = lbl("Workshop", 26, C_SAND, F.baloo800)
+	m_title.add_theme_color_override("font_shadow_color", Color(0, .05, .1, .6))
+	m_title.add_theme_constant_override("shadow_offset_y", 2)
 	hl.add_child(m_title)
+	plate.title = hl
+	hl.resized.connect(plate.queue_redraw)
 	m_inc = lbl("", 13, C_MUT)
 	hl.add_child(m_inc)
 	hh.add_child(hl)
@@ -926,14 +947,14 @@ func _build_menu() -> void:
 	m_tabs_wrap = tm
 	tabs_box.add_theme_constant_override("separation", 4)
 	tm.add_child(tabs_box)
-	var line := ColorRect.new()
-	line.color = C_LINE
-	line.custom_minimum_size.y = 1
+	var line := WaveRule.new()
 	v.add_child(line)
 	wbody = ScrollContainer.new()
 	wbody.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	wbody.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(wbody)
+	var deco := Deco.new()
+	win.add_child(deco)
 
 ## Esc: the pause menu (settings, save, quit). Esc again (or Resume) goes back to the game.
 func toggle_pause() -> void:
@@ -1155,11 +1176,24 @@ func render_menu() -> void:
 		var on: bool = S.tab == t[0]
 		b.icon = tab_icon(t[0], Color.WHITE if on else C_MUT)
 		b.add_theme_constant_override("h_separation", 6)
-		var st := sbox(Color(42 / 255.0, 163 / 255.0, 230 / 255.0, .1) if on else Color(0, 0, 0, 0), 10, Color(), 0, Vector4(9, 10, 10, 10))
+		# the open tab is a lit glass hatch: teal glass, a brass lip on top, a glowing sea-line below
+		var st := sbox(Color(.12, .4, .5, .55) if on else Color(0, 0, 0, 0), 12, Color(), 0, Vector4(9, 10, 10, 10))
 		st.corner_radius_bottom_left = 0; st.corner_radius_bottom_right = 0
-		st.border_width_bottom = 3
-		st.border_color = C_SEA if on else Color(0, 0, 0, 0)
-		for s in ["normal", "hover", "pressed"]: b.add_theme_stylebox_override(s, st)
+		if on:
+			st.border_width_top = 2
+			st.border_width_bottom = 3
+			st.border_color = Color("3fd6e8")
+			st.border_blend = true
+		var hv := st.duplicate() as StyleBoxFlat
+		if not on: hv.bg_color = Color(.3, .75, .9, .08)
+		b.add_theme_stylebox_override("normal", st)
+		b.add_theme_stylebox_override("pressed", st)
+		b.add_theme_stylebox_override("hover", hv)
+		if on:
+			b.draw.connect(func(): # a brass lip along the top of the open tab, with a rivet each end
+				b.draw_line(Vector2(10, 1), Vector2(b.size.x - 10, 1), Color("c99a3c"), 2.0)
+				Deco.rivet(b, Vector2(7, 5), .6)
+				Deco.rivet(b, Vector2(b.size.x - 7, 5), .6))
 		for c in ["font_color", "font_hover_color", "font_pressed_color"]: b.add_theme_color_override(c, Color.WHITE if on else C_MUT)
 		var k: String = t[0]
 		b.pressed.connect(func(): S.tab = k; G.sfx.play("click"); render_menu())
@@ -1465,7 +1499,9 @@ func _tab_records() -> Control:
 	var S: Dictionary = G.S
 	var cat: String = S.get("recCat", "stats")
 	var secrets: Array = G.depot.secrets
-	var cats := [{"k": "stats", "label": "Stats", "sub": "Money, water, time"},
+	var got_ach: Array = S.get("ach", [])
+	var cats := [{"k": "achievements", "label": "Achievements", "sub": "%d of %d" % [got_ach.size(), Achievements.LIST.size()]},
+		{"k": "stats", "label": "Stats", "sub": "Money, water, time"},
 		{"k": "ladder", "label": "Depot Ladder", "sub": G.STAGES[G.stage_idx()][1]},
 		{"k": "relics", "label": "Relics", "sub": "%d of %d" % [S.relics.size(), G.RELICS.size()]},
 		{"k": "treasure", "label": "Sunken Treasure", "sub": "%d chests · %d pearls" % [S.chests.size(), S.pearls.size()]},
@@ -1493,6 +1529,28 @@ func _tab_records() -> Control:
 				g.add_child(lbl(String(r[0]).strip_edges(), 13 if sub else 15, C_MUT if sub else C_INK, F.inter600))
 				g.add_child(lbl(String(r[1]), 13 if sub else 15, Color("7fd8ff") if sub else C_SAND, F.inter700))
 			body = [h3("Stats"), g]
+		"achievements":
+			# what they add up to, then every one (done ones first, the rest with how close you are)
+			var sums: Array = []
+			for k in Achievements.STAT_NAMES:
+				var bb := Achievements.bonus(k)
+				if bb > 0: sums.append("+%d%% %s" % [roundi(bb * 100), Achievements.STAT_NAMES[k]])
+			var cards_a: Array = []
+			var order: Array = Achievements.LIST.filter(func(a): return got_ach.has(a.id)) + Achievements.LIST.filter(func(a): return not got_ach.has(a.id))
+			for a in order:
+				var done: bool = got_ach.has(a.id)
+				var p := Achievements.progress(a)
+				var how := ""
+				if not done and float(p[1]) > 1:
+					match String(a.c[0]):
+						"drained", "depot": how = "  ·  %s / %s" % [G.vol(float(p[0])), G.vol(float(p[1]))]
+						"earned": how = "  ·  %s%s / %s%s" % [G.RD, G.money(float(p[0])), G.RD, G.money(float(p[1]))]
+						"played": how = "  ·  %s / %s" % [_hms(float(p[0])), _hms(float(p[1]))]
+						"depth": how = "  ·  %s / %s m" % [G.fmt_int(float(p[0])), G.fmt_int(float(p[1]))]
+						_: how = "  ·  %s / %s" % [G.fmt_int(float(p[0])), G.fmt_int(float(p[1]))]
+				cards_a.append(card(String(a.n), String(a.d) + how, {"eff": "+%d%% %s" % [roundi(float(a.b[1]) * 100), Achievements.STAT_NAMES[a.b[0]]], "cls": "done" if done else "locked"}))
+			body = [h3("Achievements · %d/%d" % [got_ach.size(), Achievements.LIST.size()]),
+				intro_p("Each one gives a small permanent boost, on top of your upgrades and relics." + ("  So far: " + ", ".join(sums) + "." if sums.size() else "")), grid(cards_a)]
 		"ladder":
 			var lad: Array = []
 			var si := G.stage_idx()
@@ -2236,3 +2294,89 @@ class AltMeter extends Control:
 		bot.size = Vector2(130, 18)
 		bot.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		add_child(bot)
+
+# ---------------------------------------------------------------- window dressing
+## Brass and rivets for the windows. Over the rim (under = false): corner brackets, rivets down every
+## edge. Under the content (under = true): a riveted brass nameplate behind the window's title.
+class Deco extends Control:
+	const BRASS := Color("c99a3c")
+	const HI := Color("ffe39a")
+	const DARK := Color("4a3410")
+	var under := false
+	var title: Control = null
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_RESIZED: queue_redraw()
+	static func rivet(c: CanvasItem, p: Vector2, k := 1.0) -> void:
+		c.draw_circle(p + Vector2(.6, .9) * k, 3.4 * k, Color(0, 0, 0, .35))
+		c.draw_circle(p, 3.2 * k, DARK)
+		c.draw_circle(p - Vector2(.3, .3) * k, 2.5 * k, BRASS)
+		c.draw_circle(p - Vector2(1, 1) * k, .95 * k, HI)
+	func _draw() -> void:
+		var s := size
+		if under:
+			if title == null or not is_instance_valid(title): return
+			var w := 0.0 # (as wide as the words, not the box they sit in)
+			for ch in title.get_children():
+				if ch is Label: w = maxf(w, (ch as Label).get_minimum_size().x)
+			var r := Rect2(title.global_position - global_position, Vector2(minf(w, title.size.x), title.size.y)).grow_individual(16, 8, 22, 8)
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = Color(.09, .2, .26, .85)
+			sb.set_corner_radius_all(12)
+			sb.border_color = Color(BRASS, .7)
+			sb.set_border_width_all(2)
+			sb.shadow_color = Color(0, 0, 0, .25)
+			sb.shadow_size = 4
+			sb.anti_aliasing = true
+			draw_style_box(sb, r)
+			draw_line(r.position + Vector2(14, 4), Vector2(r.end.x - 14, r.position.y + 4), Color(.6, .95, 1, .18), 1.5)
+			for q in [Vector2(r.position.x + 8, r.position.y + r.size.y / 2), Vector2(r.end.x - 8, r.position.y + r.size.y / 2)]: rivet(self, q, .8)
+			return
+		# corner brackets: an L of brass with a bright inner edge
+		for cx in [0, 1]:
+			for cy in [0, 1]:
+				var o := Vector2(9 if cx == 0 else s.x - 9, 9 if cy == 0 else s.y - 9)
+				var dx := 34.0 if cx == 0 else -34.0
+				var dy := 34.0 if cy == 0 else -34.0
+				var pts := PackedVector2Array([o + Vector2(0, dy), o, o + Vector2(dx, 0)])
+				draw_polyline(pts, DARK, 7.0, true)
+				draw_polyline(pts, BRASS, 5.0, true)
+				draw_polyline(PackedVector2Array([o + Vector2(0, dy * .9), o, o + Vector2(dx * .9, 0)]), Color(HI, .55), 1.4, true)
+				rivet(self, o + Vector2(dx * .38, dy * .38), .9)
+		# rivets down every edge
+		var step := 96.0
+		var x := 70.0
+		while x < s.x - 60:
+			rivet(self, Vector2(x, 8), .8)
+			rivet(self, Vector2(x, s.y - 8), .8)
+			x += step
+		var y := 70.0
+		while y < s.y - 60:
+			rivet(self, Vector2(8, y), .8)
+			rivet(self, Vector2(s.x - 8, y), .8)
+			y += step
+
+## Under the tabs: a teal wave with bubbles strung along it, instead of a plain line.
+class WaveRule extends Control:
+	func _init() -> void:
+		custom_minimum_size.y = 12
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_RESIZED: queue_redraw()
+	func _draw() -> void:
+		var w := size.x
+		var pts := PackedVector2Array()
+		var x := 14.0
+		while x <= w - 14:
+			pts.append(Vector2(x, 6 + sin(x * .045) * 2.5))
+			x += 4.0
+		if pts.size() > 1:
+			draw_polyline(pts, Color(.45, .9, 1, .35), 1.6, true)
+		var k := 0
+		x = 40.0
+		while x < w - 30:
+			var r := 2.0 + (k % 3) * .8
+			draw_arc(Vector2(x, 6 + sin(x * .045) * 2.5 - 7 - (k % 2) * 3), r, 0, TAU, 12, Color(.6, .95, 1, .3), 1.0, true)
+			x += 130.0 + (k % 4) * 23
+			k += 1

@@ -1,6 +1,6 @@
 class_name Chapters
-## The campaign: six chapters, one for each part of the descent. Each chapter has a few
-## commissioning tasks; finishing them commissions the next machines (they can't be bought before)
+## The campaign: six chapters, one for each part of the descent. Each chapter has one main goal
+## (the side things it used to list — chests, rides, surveys — are achievements now); finishing them commissions the next machines (they can't be bought before)
 ## and anything else the chapter unlocks. The next chapter opens once the ocean has dropped far
 ## enough. Everything here is data; the Field Notebook, the HUD and the Workshop read it.
 
@@ -12,32 +12,23 @@ const LIST := [
 	{"id": "shallows", "n": "The Shallows", "sea": 25.0, "tiers": [3, 4],
 		"blurb": "The sea is 25 m down. Reefs and the first wreck are poking out of the water: time to see what's down there.",
 		"reward": "Pump Station and Pipeline to the Desert commissioned",
-		"tasks": [{"k": "wreck", "t": "Survey the shallow wreck"},
-			{"k": "chests", "n": 3, "t": "Open 3 treasure chests"},
-			{"k": "boat", "t": "Take the Speed Boat for a spin"}]},
+		"tasks": [{"k": "wreck", "t": "Survey the shallow wreck"}]},
 	{"id": "shelf", "n": "Continental Shelf", "sea": 100.0, "tiers": [5, 6],
 		"blurb": "The sea is 100 m down and the shelf is dry land. The first lakes are getting cut off from the ocean.",
 		"reward": "Tanker Fleet and River Reverser commissioned · field pumps are networked",
-		"tasks": [{"k": "zip", "t": "Ride a zip line down the shelf"},
-			{"k": "surveyed", "n": 2, "t": "Survey 2 lake regions"},
-			{"k": "fieldpump", "t": "Empty a trapped lake with a field pump"}]},
+		"tasks": [{"k": "fieldpump", "t": "Empty a trapped lake with a field pump"}]},
 	{"id": "deep", "n": "The Deep", "sea": 3000.0, "tiers": [7, 8, 9],
 		"blurb": "The sea is 3 km down. Below the slope the light gives up. The water doesn't.",
 		"reward": "Cloud Factory, Orbital Straw and Comet Cannon commissioned",
-		"tasks": [{"k": "relic", "n": 1, "t": "Recover a relic"},
-			{"k": "cleared", "n": 3, "t": "Clear 3 lake regions"},
-			{"k": "slide", "t": "Take a cliff slide"}]},
+		"tasks": [{"k": "cleared", "n": 3, "t": "Clear 3 lake regions"}]},
 	{"id": "abyss", "n": "The Abyss", "sea": 5000.0, "tiers": [10, 11],
 		"blurb": "The sea is 5 km down: hadal country. Something down here is humming.",
 		"reward": "Black Hole Drain and Siphon to Mars commissioned",
-		"tasks": [{"k": "depth", "n": 6000, "t": "Stand 6,000 m below sea level"},
-			{"k": "surveyed", "n": 8, "t": "Survey 8 lake regions"},
-			{"k": "cleared", "n": 6, "t": "Clear 6 lake regions"}]},
+		"tasks": [{"k": "depth", "n": 6000, "t": "Stand 6,000 m below sea level"}]},
 	{"id": "last", "n": "Last Drop", "sea": 10000.0, "tiers": [],
 		"blurb": "The last of the ocean is pooling in the trench, 10 km down. Finish the job.",
 		"reward": "The Earth is dry",
-		"tasks": [{"k": "allclear", "t": "Clear every last lake"},
-			{"k": "button", "t": "Press the button at the bottom of the trench"}]},
+		"tasks": [{"k": "button", "t": "Clear every last lake, then press the button at the bottom of the trench"}]},
 ]
 
 ## chapters finished so far; the current one is index done() (if it has opened)

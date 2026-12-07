@@ -745,7 +745,7 @@ func fresh() -> Dictionary:
 	return {"ver": WORLD_VER, "profile": profile, "D": 0.0, "R": 0.0, "oceanGone": false, "order": 0, "bubblePopped": false, "chDone": 0, "chSeen": -1, "taskPaid": [], "regions": {}, "regionsCleared": 0, "boat": 1, "boatPos": [], "boatHull": 0, "boatEng": 0, "boatTank": 0, "boatWater": 0.0, "boatIntake": false, "boatDriven": false, "pin": "", "zipRides": 0, "slideRides": 0, "fpCleared": 0, "pumpNet": false, "firstWreck": false, "coins": 0.0, "carry": 0.0, "arm": 0, "armMax": 0, "tank": 0, "tankMax": 0, "armUp": [], "tankUp": [],
 		"jet": 0, "jThrust": 0, "jVec": 0, "jFuel": 0, "jRech": 0, "claws": 0, "reach": 0, "spout": 0,
 		"subTab": "arm:0", "toolCat": "arm", "robCat": "move", "funCat": "luck", "machCat": 0, "recCat": "stats", "song": 0, "maxDepth": 0.0, "tapes": [], "own": own, "mUp": [],
-		"servo": 0, "spring": 0, "dbl": 0, "turbo": 0, "jets": 0, "slick": 0, "prop": 0, "skim": 0, "magnet": 0, "wallrun": 0, "gulp": 0, "ballast": 0, "floaty": 0, "cannon": 0, "luck": 0, "compound": 0, "bubbleVal": 0, "rainbow": 0, "duck": 0, "petCrab": 0, "petSlug": 0, "pet": "", "duckPaddle": 0, "duckNose": 0, "hats": [""], "hat": "", "trails": [""], "trail": "", "drops": [], "nextDrop": 0.0, "nextEvent": 0.0, "tod": .32, "gems": 0, "fins": 0, "aqjet": 0, "lamp": 0, "sonar": 0, "relics": [], "chests": [], "pearls": [], "trinkets": [], "sights": [], "pinged": [], "knits": [], "wear": {"ant": false, "scarf": false, "charm": "", "warmers": false}, "bottles": 0,
+		"servo": 0, "spring": 0, "dbl": 0, "turbo": 0, "jets": 0, "slick": 0, "prop": 0, "skim": 0, "magnet": 0, "wallrun": 0, "gulp": 0, "ballast": 0, "floaty": 0, "cannon": 0, "luck": 0, "compound": 0, "bubbleVal": 0, "rainbow": 0, "duck": 0, "petCrab": 0, "petSlug": 0, "pet": "", "duckPaddle": 0, "duckNose": 0, "hats": [""], "hat": "", "trails": [""], "trail": "", "drops": [], "nextDrop": 0.0, "nextEvent": 0.0, "tod": .32, "gems": 0, "fins": 0, "aqjet": 0, "lamp": 0, "sonar": 0, "relics": [], "chests": [], "pearls": [], "trinkets": [], "sights": [], "pinged": [], "knits": [], "ach": [], "wear": {"ant": false, "scarf": false, "charm": "", "warmers": false}, "bottles": 0,
 		"drain": 0, "ref": 0, "portal": 0, "relay": 0, "relayLen": 0, "relayPump": 0, "relayPos": [], "relayBuf": 0.0, "found": [], "fp": 0, "pumps": [], "x": 6.0, "z": EZ(30), "news": 0,
 		"played": 0.0, "started": false, "won": false, "saved": 0, "maxTrap": -1, "music": true, "sfx": true,
 		"vol": {"master": .8, "music": .6, "sfx": .8}, "autoCam": true, "shadows": true, "look": LOOK0.duplicate(), "tab": "tools",
@@ -764,7 +764,7 @@ const SHARED_KEYS := ["ver", "profile", "D", "R", "oceanGone", "order", "orderAt
 const PERSONAL_KEYS := ["carry", "arm", "armMax", "tank", "tankMax", "armUp", "tankUp", "jet", "jThrust", "jVec", "jFuel", "jRech", "claws", "reach", "spout",
 	"subTab", "toolCat", "robCat", "funCat", "machCat", "recCat", "song", "maxDepth", "tapes", "servo", "spring", "dbl", "turbo", "jets", "slick", "prop", "skim", "magnet", "wallrun", "gulp",
 	"ballast", "floaty", "cannon", "luck", "compound", "bubbleVal", "rainbow", "duck", "petCrab", "petSlug", "pet", "duckPaddle", "duckNose", "hats", "hat",
-	"trails", "trail", "fins", "aqjet", "lamp", "sonar", "knits", "wear", "bottles", "portal", "x", "z", "music", "sfx", "vol", "autoCam", "shadows",
+	"trails", "trail", "fins", "aqjet", "lamp", "sonar", "knits", "ach", "wear", "bottles", "portal", "x", "z", "music", "sfx", "vol", "autoCam", "shadows",
 	"look", "tab", "pin", "partied", "pinBuy", "showProject", "reduceMotion"]
 const TRANSIENT_KEYS := ["migrated", "migratedIsland"]
 
@@ -952,8 +952,8 @@ func part_cost(line: String, i: int, k: String, n: int) -> float:
 func base_speed() -> float: return relic("move") * 7.0 * pow(1.2, S.servo) * (2.0 if boost("speed") else 1.0)
 func jump_v() -> float: return sqrt(relic("jump")) * 9.5 * sqrt(1 + .15 * S.spring) * (1.45 if boost("jump") else 1.0) # jump height grows 15% per level
 func swim_mult() -> float: return .62 * (1 + .3 * S.prop) * (1 + .15 * S.fins) * relic("swim")
-func climb_speed() -> float: return 2.4 * (1 + .5 * S.claws)
-func j_fuel_max() -> float: return 2.5 * (1 + .5 * S.jFuel)
+func climb_speed() -> float: return 2.4 * (1 + .5 * S.claws) * relic("climb")
+func j_fuel_max() -> float: return 2.5 * (1 + .5 * S.jFuel) * relic("fuel")
 func j_thrust() -> float: return 18.0 + 10 * S.jThrust
 func j_up_max() -> float: return 9.0 + 7 * S.jThrust
 func j_h_mult() -> float: return 1.25 + .45 * S.jVec
@@ -1109,7 +1109,7 @@ func relic(k: String) -> float:
 			var r: Dictionary = RELICS[int(i)]
 			_relic_cache[r.k] = _relic_cache.get(r.k, 0.0) + r.v
 			if r.n == "Comet Shard": _relic_cache.jump = _relic_cache.get("jump", 0.0) + r.v
-	return 1.0 + _relic_cache.get(k, 0.0)
+	return 1.0 + _relic_cache.get(k, 0.0) + Achievements.bonus(k) # (relics and achievements both)
 
 func has_pet() -> bool: return S.petCrab > 0 or S.petSlug > 0
 

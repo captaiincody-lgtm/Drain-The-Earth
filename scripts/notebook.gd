@@ -1,6 +1,6 @@
 class_name Notebook
 ## The Field Notebook: the card on the left of the HUD. It shows the chapter you're in, one
-## recommended project (the next commissioning task, or a starter work order), two optional leads
+## recommended project (the next commissioning task, or a starter work order), one optional lead
 ## (things worth a detour nearby), and the next upgrade worth buying. N cycles which one is pinned:
 ## the pinned one gets a marker on screen that stays while you explore.
 
@@ -83,7 +83,7 @@ static func leads(P, skip_kind: String) -> Array:
 	c.sort_custom(func(a, b): return a[0] < b[0])
 	var out: Array = []
 	for e in c:
-		if out.size() >= 2: break
+		if out.size() >= 1: break # (one lead at a time: the notebook is for main goals)
 		out.append(e[1])
 	return out
 

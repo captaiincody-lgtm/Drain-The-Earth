@@ -140,6 +140,7 @@ func _whale(w: Dictionary, dt: float, P: Player) -> void:
 		P.x = p.x; P.y = p.y; P.z = p.z
 		var dy: float = yaw - w.prev.basis.get_euler().y
 		P.face += atan2(sin(dy), cos(dy))
+		if not G.S.sights.has("whale_ride"): G.S.sights.append("whale_ride")
 		if not told.has("whale"):
 			told.whale = true
 			G.popup("You're riding %s!" % WHALE_NAMES[w.k])
@@ -290,6 +291,7 @@ func try_grab(P: Player) -> bool:
 	P.hold = self
 	G.sfx.play("grab")
 	G.sfx.play_at("dolphin", .8, 1.0)
+	if not G.S.sights.has("dolphin_ride"): G.S.sights.append("dolphin_ride")
 	if not told.has("dolphin"):
 		told.dolphin = true
 		G.popup("Hold on! Steer with the move keys · E or Space to let go")
@@ -394,7 +396,8 @@ func _leviathan(dt: float, P: Player) -> void:
 	var placed := 0
 	var want := 6.0
 	var buf := PackedFloat32Array()
-	var near := dp < 260
+	var xfs: Array = []
+	var near: bool = dp < 260
 	while k > 0 and placed <= LEV_SEGS:
 		var a := tr[k]
 		var b := tr[k - 1]
@@ -407,8 +410,9 @@ func _leviathan(dt: float, P: Player) -> void:
 			if placed < LEV_SEGS:
 				var bb := xf.basis
 				buf.append_array([bb.x.x, bb.y.x, bb.z.x, p.x, bb.x.y, bb.y.y, bb.z.y, p.y, bb.x.z, bb.y.z, bb.z.z, p.z])
-				if near and p.distance_to(Vector3(P.x, P.y, P.z)) < 30:
-					G.add_mob({"x": p.x, "z": p.z, "r": 2.9, "y0": p.y - 3.0, "top": p.y + 3.0})
+				xfs.append(xf)
+				if near and p.distance_to(Vector3(P.x, P.y, P.z)) < 30: # solid, and you can stand on its back (ids 300+)
+					G.add_mob({"x": p.x, "z": p.z, "r": 2.9, "y0": p.y - 3.0, "top": p.y + 3.0, "mob": 300 + placed, "climb": true})
 			else:
 				lev.tail.transform = Transform3D(xf.basis, p)
 			placed += 1
@@ -419,6 +423,17 @@ func _leviathan(dt: float, P: Player) -> void:
 			k -= 1
 			continue
 	if buf.size() == LEV_SEGS * 12: lev.mm.buffer = buf
+	# standing on its back: it carries you along with the segment you're on
+	var on = P.on_mob
+	if on != null and int(on) >= 300 and int(on) < 300 + LEV_SEGS and lev.has("xfs") and int(on) - 300 < xfs.size():
+		var i := int(on) - 300
+		var d: Transform3D = xfs[i] * (lev.xfs[i] as Transform3D).affine_inverse()
+		var np := d * Vector3(P.x, P.y, P.z)
+		P.x = np.x; P.y = np.y; P.z = np.z
+		if not G.S.sights.has("lev_ride"):
+			G.S.sights.append("lev_ride")
+			G.popup("You're riding the leviathan!")
+	lev.xfs = xfs
 	if near and hp.distance_to(Vector3(P.x, P.y, P.z)) < 14:
 		G.add_mob({"x": hp.x, "z": hp.z, "r": 3.2, "y0": hp.y - 3.2, "top": hp.y + 3.2})
 	# a groan from the deep now and then, and the water shakes when it's close
@@ -457,3 +472,10 @@ func debug_lev(P: Player, back := 30.0) -> Vector3:
 	P.x = p.x; P.y = p.y + 14; P.z = p.z
 	P.vx = 0; P.vy = 0; P.vz = 0
 	return p
+
+## (for the test scripts) stand on the leviathan's back, segment i
+func debug_lev_board(P: Player, i := 8) -> Vector3:
+	var xf: Transform3D = lev.xfs[i]
+	P.x = xf.origin.x; P.y = xf.origin.y + 3.1; P.z = xf.origin.z
+	P.vx = 0; P.vy = 0; P.vz = 0
+	return xf.origin

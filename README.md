@@ -67,6 +67,18 @@ rim light, and opaque ones get an inverted-hull outline as a second pass (`scrip
 contrast and bloom. Particles are cartoon shapes (`shaders/particle.gdshader`): rimmed blobs with a highlight for
 water, foam and sand, four-point sparkles for treasure and gold, lobed two-tone clouds for smoke and dust, ringed
 bubbles and fluttering confetti; rain falls in crisp white streaks and the waterspout is cel-banded.
+The Workshop window is a submarine's: deep water behind it (`shaders/ui_panel.gdshader`: slow caustics, light
+shafts, a faint hull-plate hex pattern, bubbles rising up the sides), a brass rim with corner brackets and rivets
+down every edge, a riveted brass nameplate under the title, a wave strung with bubbles under the tabs, and the open
+tab lit like a glass hatch (`ui.gd` `Deco`, `WaveRule`). The HUD cards carry little brass rivets too.
+
+Quests are main goals only: two starter orders (learn the trip, fill the Bathtub) and one goal per chapter; the
+Field Notebook adds one nearby lead. Everything else is an achievement (`achievements.gd`, Records → Achievements):
+49 of them across draining, money, depth, treasure, sights and friends (riding whales, dolphins and the
+leviathan, an octopus's poke), getting about and the campaign, each adding a small permanent bonus to one stat
+(pump speed, tank size, Robo-Dollars, walking, swimming, jumping, climbing or jetpack fuel), on top of relics
+through `G.relic`.
+
 The interface is chunky and trimmed to match: buttons are pills with a darker lip they sink into when pressed,
 HUD cards have a soft light trim and a drop shadow, and the menu window has a gold rim. The beach sand has wind ripples, grains, shells and a wet band at the waterline
 (`shaders/terrain.gdshader`).
@@ -247,7 +259,7 @@ the twelve sea-floor trinkets.
 `giants.gd` runs the whales (cruising loops offshore, surfacing to blow and diving; swim into one's side at
 the surface to climb on, and it carries you while you walk about its back), the dolphin pods (porpoising and
 leaping; press E beside one to hold its dorsal fin and steer it) and the leviathan (one 180 m serpent in
-the trench, harmless, groaning in the dark). `deep.gd` places the Titanic at about 3,800 m (bow, stern and
+the trench, harmless, groaning in the dark; you can climb onto its back and it carries you). `deep.gd` places the Titanic at about 3,800 m (bow, stern and
 debris, with solid hulls and decks; finding her pays once), drifts marine snow down through the dark below
 150 m, and scatters trinkets on the sea floor that are sold the moment you touch them (worth more the
 deeper they lay; a jingle of loose change, `make_sfx.py` `change`). The deep kinds live in `life.gd`, each
