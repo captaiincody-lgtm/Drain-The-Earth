@@ -234,3 +234,11 @@ evens the loudness to -16 LUFS and writes `music/<song id>.ogg` as a seamless lo
 notes past the end are folded back onto the start). `audio.gd` plays a song's OGG when there is one, with the sprint/dive shaker still
 layered on top in time; songs without one keep the synthesized version.
 Instruments: GeneralUser GS by S. Christian Collins (free to use; https://github.com/mrbumpy409/GeneralUser-GS).
+
+## Sound effects
+
+`python3 tools/sfx/make_sfx.py [name ...]` designs every sound effect, ambience loop and jingle and writes
+`sfx/<name>_<variant>.ogg` (loops: `sfx/loop_<name>.ogg`): layered, shaped noise and tones in numpy,
+instrument samples from the same SoundFont for the musical ones (coins, secrets, level-ups, the depot
+fanfares), and Pedalboard for filters, saturation and room. `audio.gd` plays a file when there is one and
+falls back to its own synthesis otherwise (and then skips synthesizing what the files cover).

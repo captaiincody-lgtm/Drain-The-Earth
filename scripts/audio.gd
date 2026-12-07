@@ -77,7 +77,7 @@ func _ready() -> void:
 	hum.bus = "SFX"
 	hum.volume_db = -80
 	add_child(hum)
-	_queue("hum", func(): return _r_hum())
+	if not ResourceLoader.exists("res://sfx/loop_hum.ogg"): _queue("hum", func(): return _r_hum())
 	_prewarm_sfx()
 	apply_vol()
 
@@ -440,7 +440,7 @@ func _cached(key: String, fn: Callable) -> AudioStreamWAV:
 	if w == null: _queue(key, fn)
 	return w
 
-func _play(w: AudioStreamWAV, gain: float, bus: String, pitch := 1.0) -> void:
+func _play(w: AudioStream, gain: float, bus: String, pitch := 1.0) -> void:
 	if w == null or gain <= 0: return
 	var p: AudioStreamPlayer
 	if bus == "SFX":
@@ -455,6 +455,7 @@ func _play(w: AudioStreamWAV, gain: float, bus: String, pitch := 1.0) -> void:
 
 const SFX_VARIANTS := {"gull": 3, "whale": 3, "pop": 3, "pinch": 3, "squish": 3, "creak": 3, "thunder": 2, "scoop": 6, "jet": 3, "slide": 3, "jump": 2, "pour": 2, "blip": 6, "quack": 3}
 func _prewarm_sfx() -> void:
+	if ResourceLoader.exists("res://sfx/click_0.ogg"): return # (the designed files are there: nothing to synthesize)
 	for n in ["pour", "coin", "jump", "flip", "dive", "slide", "boing", "secret", "buy", "level", "trapped", "click", "grab", "jet", "crouch", "pump", "scoop", "blip", "quack", "bubble", "frenzy", "thunder", "creak", "pinch", "squish", "gull", "whale", "pop", "whoosh", "boom", "sonar"]:
 		for v in SFX_VARIANTS.get(n, 1):
 			var nn: String = n
@@ -475,9 +476,23 @@ func _prewarm_sfx() -> void:
 			_queue(b + "#" + str(v), func(): return _r_sfx(b, vv))
 	_kick_worker()
 
+## designed sound files (tools/sfx/make_sfx.py) take the place of the synthesized ones when they exist
+var files := {}
+func _file(name: String, loop := false) -> AudioStream:
+	if not files.has(name):
+		var path := "res://sfx/%s.ogg" % name
+		var st: AudioStream = load(path) if ResourceLoader.exists(path) else null
+		if st is AudioStreamOggVorbis and loop: (st as AudioStreamOggVorbis).loop = true
+		files[name] = st
+	return files[name]
+
 func play(name: String) -> void:
 	if not active or not G.S.sfx: return
 	var v = randi() % SFX_VARIANTS.get(name, 1)
+	var f := _file("%s_%d" % [name, v])
+	if f:
+		_play(f, 1.0, "SFX")
+		return
 	var key := name + "#" + str(v)
 	var nn := name
 	_play(_cached(key, func(): return _r_sfx(nn, v)), 1.0, "SFX")
@@ -487,6 +502,10 @@ func play(name: String) -> void:
 func play_at(name: String, gain := 1.0, pitch := 1.0) -> void:
 	if not active or not G.S.sfx: return
 	var v = randi() % SFX_VARIANTS.get(name, 1)
+	var f := _file("%s_%d" % [name, v])
+	if f:
+		_play(f, gain, "SFX", pitch)
+		return
 	var key := name + "#" + str(v)
 	var nn := name
 	_play(_cached(key, func(): return _r_sfx(nn, v)), gain, "SFX", pitch)
@@ -504,6 +523,10 @@ func coin() -> void:
 ## a short fanfare on the music bus (depot upgrades, relics)
 func fanfare(big := false) -> void:
 	if not active or not G.S.music: return
+	var ff := _file("fanfare_big_0" if big else "fanfare_0")
+	if ff:
+		_play(ff, .9, "Music")
+		return
 	var ms := [72, 76, 79, 84] if not big else [67, 72, 76, 79, 84, 88]
 	for i in ms.size():
 		var m: int = ms[i]
@@ -813,6 +836,9 @@ func _process(dt: float) -> void:
 	if next_t < clock - 1: next_t = clock
 	_kick_worker()
 	# underwater hum
+	if hum.stream == null and _file("loop_hum", true):
+		hum.stream = _file("loop_hum", true)
+		hum.play()
 	if hum.stream == null:
 		mutex.lock()
 		var w = cache.get("hum")
@@ -831,9 +857,11 @@ func set_loop(name: String, gain: float) -> void:
 		add_child(p)
 		loops[name] = p
 		var nn := name
-		_queue("loop_" + name, func(): return _r_loop(nn))
-		_kick_worker()
+		if not ResourceLoader.exists("res://sfx/loop_%s.ogg" % name):
+			_queue("loop_" + name, func(): return _r_loop(nn))
+			_kick_worker()
 	var pl: AudioStreamPlayer = loops[name]
+	if pl.stream == null and _file("loop_" + name, true): pl.stream = _file("loop_" + name, true)
 	if pl.stream == null:
 		mutex.lock()
 		var w = cache.get("loop_" + name)
