@@ -124,6 +124,7 @@ def stems(passes=2):
     drums = stem("drums", 0, drum=True)
 
     for ps in range(passes):
+        random.seed(7)  # every pass is played exactly alike, so the loop point is seamless
         for b in range(BARS):
             bar = ps * BARS + b
             sym = PROG[b]
