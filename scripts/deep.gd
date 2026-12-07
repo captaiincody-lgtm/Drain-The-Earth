@@ -203,7 +203,7 @@ func _titanic_visit(P: Player) -> void:
 	G.earn_gems(5, "sights", "sight-gems:titanic")
 	G.sfx.play("secret")
 	G.robot.AN.happy = 2.0
-	G.main.ui.reward(2, "The Titanic. Lost in 1912, found by you. +%s%s · +5 gems" % [G.RD, G.money(v)])
+	G.main.ui.reward(2, "The Titanic. Lost in 1912, found by you. +%s%s · +%s5" % [G.RD, G.money(v), G.GM])
 
 func hint(P: Player) -> String:
 	var d := Vector3(P.x, P.y, P.z).distance_to(bow_pos + Vector3(0, 10, 0))

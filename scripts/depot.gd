@@ -549,7 +549,7 @@ func collect_secret(s: Dictionary, P) -> void:
 	G.earn_gems(gems, "secrets", "secret-gems:%d" % int(s.id))
 	G.robot.AN.happy = 2
 	G.sfx.play("secret")
-	G.popup(String(s.name) + " · +" + G.RD + G.money(v) + " · +%d gem%s" % [gems, "" if gems == 1 else "s"])
+	G.popup(String(s.name) + " · +" + G.RD + G.money(v) + " · +%s%d" % [G.GM, gems])
 	if s.get("tape") != null:
 		var tp := int(s.tape)
 		if not S.tapes.has(tp): S.tapes.append(tp)

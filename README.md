@@ -79,6 +79,12 @@ leviathan, an octopus's poke), getting about and the campaign, each adding a sma
 (pump speed, tank size, Robo-Dollars, walking, swimming, jumping, climbing or jetpack fuel), on top of relics
 through `G.relic`.
 
+Robo-Dollars and gems are icons, not words: `fonts/icons.ttf` (built by `tools/make_icons.py`) is a tiny colour
+font (COLR/CPAL, flat layers) with a gold gear-rimmed coin on "Ɍ" and a cut teal gem on U+E000 (`G.GM`), placed
+in front of every UI font's fallbacks, so any text the game prints shows them, in their own colours. They spin
+in place (`spin_icons.gd`: each frame narrows and widens their glyph quads in the font's cache and redraws the
+labels showing them).
+
 The interface is chunky and trimmed to match: buttons are pills with a darker lip they sink into when pressed,
 HUD cards have a soft light trim and a drop shadow, and the menu window has a gold rim. The beach sand has wind ripples, grains, shells and a wet band at the waterline
 (`shaders/terrain.gdshader`).

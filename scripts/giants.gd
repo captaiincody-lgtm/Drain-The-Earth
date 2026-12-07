@@ -449,7 +449,7 @@ func _leviathan(dt: float, P: Player) -> void:
 			if not G.S.sights.has("leviathan"):
 				G.S.sights.append("leviathan")
 				G.earn_gems(3, "sights", "sight-gems:leviathan")
-				G.main.ui.reward(2, "The Leviathan… +3 gems")
+				G.main.ui.reward(2, "The Leviathan… +" + G.GM + "3")
 				G.sfx.play("secret")
 
 ## (for the test scripts) stand on whale i's back / put yourself in the water beside a pod / by the leviathan

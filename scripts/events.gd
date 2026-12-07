@@ -312,7 +312,7 @@ func _surf(P, shore: Vector2, dir: Vector2) -> void:
 	G.robot.AN.flip = 1
 	G.robot.AN.happy = 3
 	G.earn_gems(1, "events")
-	G.popup("Surf's up! You rode the tsunami in · +1 gem")
+	G.popup("Surf's up! You rode the tsunami in · +" + G.GM + "1")
 
 # ---------------------------------------------------------------- the robot squad
 ## E near one of them: join in. They haul three times as much and pump you up for a while
@@ -719,7 +719,7 @@ func _visitor_talk() -> void:
 			if left.is_empty():
 				G.earn_gems(5, "visitors")
 				_speak("I baked you some oil cookies, dear!")
-				G.say("Granny Gears gave you a tin of oil cookies: +5 gems.", 6)
+				G.say("Granny Gears gave you a tin of oil cookies: +" + G.GM + "5", 6)
 			else:
 				var it: Array = left[randi() % left.size()]
 				have.append(it[0])
@@ -737,7 +737,7 @@ func _visitor_talk() -> void:
 			var gems := 3 + randi() % 4
 			G.earn_gems(gems, "visitors")
 			_speak("Remarkable! Take these samples, for science!")
-			G.say("Professor Sprocket: \"%s\" He hands you %d gems for your trouble." % [FACTS[randi() % FACTS.size()], gems], 9)
+			G.say("Professor Sprocket: \"%s\" He hands you %s%d for your trouble." % [FACTS[randi() % FACTS.size()], G.GM, gems], 9)
 		"dj":
 			r.phase = "party"
 			r.t = 0

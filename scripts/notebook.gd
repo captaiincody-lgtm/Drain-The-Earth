@@ -113,7 +113,7 @@ static func card(P) -> Dictionary:
 	if not pb.is_empty():
 		var have: float = float(G.S.gems) if pb.gems else float(G.S.coins)
 		var need: float = float(pb.c)
-		var cur := ("%d/%d gems" % [int(have), int(need)]) if pb.gems else ("%s%s / %s%s" % [G.RD, G.money(minf(have, need)), G.RD, G.money(need)])
+		var cur := ("%s%d / %d" % [G.GM, int(have), int(need)]) if pb.gems else ("%s%s / %s%s" % [G.RD, G.money(minf(have, need)), G.RD, G.money(need)])
 		up = "Saving for: %s · %s" % [pb.n, cur] + (" · ready now! (Tab)" if have >= need else " · %d%%" % floori(have / maxf(need, 1e-9) * 100))
 	elif Orders.active().is_empty():
 		var s := Orders.suggestion()

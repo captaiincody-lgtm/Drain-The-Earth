@@ -187,7 +187,8 @@ var DEPOT_UP := [
 ]
 const FP_MAX := 12
 func fp_cost(n: int) -> float: return round(300 * pow(6, n))
-const RD := "Ɍ" # Robo-Dollars
+const RD := "Ɍ" # Robo-Dollars (fonts/icons.ttf draws it as the coin: tools/make_icons.py)
+const GM := "\uE000" # gems (drawn as the gem by the same font)
 const STAGES := [[1.0, "Water Bottle"], [10.0, "Bucket"], [150.0, "Bathtub"], [1500.0, "Hot Tub"], [5e4, "Backyard Pool"], [2.5e6, "Olympic Pool"], [1e9, "Reservoir Tank"], [7.4e12, "Loch Ness Dome"], [1.51e14, "Lake Tahoe Tank"], [1.21e16, "Lake Superior Silo"], [3.75e18, "Mediterranean Silo"], [1.875e19, "Arctic Ocean Silo"], [3.1e20, "Atlantic Ocean Silo"], [7.14e20, "Pacific Ocean Silo"], [1.335e21, "Every Ocean on Earth"]]
 const NEWS := [[30, "Coastal towns report the tide is \"extremely out.\""], [200, "The continental shelf is now one very large beach."], [1000, "Sunlight zone drained. Fish request sunscreen."], [2300, "Atlantis is above water. Residents say they were fine, actually."], [4000, "The abyssal plain is open for picnics."], [6000, "Hadal zone exposed. It is very, very far down."], [9000, "The sea is now one deep, narrow trench."]]
 const LEVELMAP := [[0.0, 0.0], [.1, 200.0], [.45, 3800.0], [.82, 5300.0], [1.0, 10935.0]]

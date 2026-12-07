@@ -141,7 +141,7 @@ static func update(dt: float) -> void:
 			G.earn(cash, "chapter tasks", "task:" + key)
 			G.earn_gems(1, "chapter tasks", "task-gem:" + key)
 			var nt := next_task()
-			G.main.ui.reward(3, "Task done: %s · +%s%s · +1 gem" % [t.t, G.RD, G.money(cash)], ("Next: " + String(nt.t)) if not nt.is_empty() else "That's every task: the chapter is complete!")
+			G.main.ui.reward(3, "Task done: %s · +%s%s · +%s1" % [t.t, G.RD, G.money(cash), G.GM], ("Next: " + String(nt.t)) if not nt.is_empty() else "That's every task: the chapter is complete!")
 	if all_done: _commission(done())
 
 static func _title_card(i: int) -> void:

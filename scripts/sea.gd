@@ -403,7 +403,7 @@ func _open_chest(c: Dictionary, P: Player) -> void:
 	G.earn_gems(gems, "treasure", "chest-gems:%d" % int(c.id))
 	G.sfx.play("secret")
 	G.robot.AN.happy = 2
-	G.main.ui.reward(2 if c.big else 1, ("Sunken treasure!" if c.big else "Treasure chest!") + " +" + G.RD + G.money(v) + (" · +%d gem%s" % [gems, "" if gems == 1 else "s"] if gems else ""))
+	G.main.ui.reward(2 if c.big else 1, ("Sunken treasure!" if c.big else "Treasure chest!") + " +" + G.RD + G.money(v) + (" · +%s%d" % [G.GM, gems] if gems else ""))
 	for q in 36: G.fx.emit(Vector3(c.x, c.y + .8, c.z), Vector3((randf() - .5) * 3, 3 + randf() * 4, (randf() - .5) * 3), 1.1, .2, Fx.GOLD, -8, 1.2)
 
 func _take_relic(r: Dictionary, P: Player) -> void:
@@ -727,7 +727,7 @@ func _update_pearls(P: Player) -> void:
 			G.S.pearls.append(pearls[i].id)
 			G.earn_gems(1, "pearls", "pearl:%s" % str(pearls[i].id))
 			G.sfx.coin()
-			G.popup("A pearl! +1 gem")
+			G.popup("A pearl! +" + G.GM + "1")
 			for q in 16: G.fx.emit(p, Vector3((randf() - .5) * 2, 1.5 + randf() * 2, (randf() - .5) * 2), .8, .12, [1, .9, .95], -4, 1)
 			pearls.remove_at(i)
 			_sync_pearls()

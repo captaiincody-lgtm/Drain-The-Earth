@@ -100,6 +100,7 @@ func _ready() -> void:
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(SpinIcons.new(root)) # the coin and gem icons spin in place (spin_icons.gd)
 	var th := Theme.new()
 	th.default_font = F.inter400
 	th.default_font_size = 16
@@ -119,7 +120,8 @@ func _ready() -> void:
 # ---------------------------------------------------------------- styling helpers
 func _font(path: String, ext := "") -> FontFile:
 	var f: FontFile = load(path)
-	if ext != "": f.fallbacks = [load(ext)]
+	# the coin and gem icons first (a colour font: tools/make_icons.py), then the extended Latin
+	f.fallbacks = [preload("res://fonts/icons.ttf")] + ([load(ext)] if ext != "" else [])
 	return f
 
 func _fonts() -> void:
@@ -499,7 +501,7 @@ func hud_update(P: Player, cam: Camera3D) -> void:
 	var pct := drained / G.TOTAL * 100
 	var seaM = -G.sea.L if G.sea else null
 	sub.text = (G.sig4(pct) + "% drained · " if pct >= .01 else "") + ("the sea is gone" if seaM == null else ("sea level 0 m" if seaM < .5 else "sea level −" + G.fmt_int(seaM) + " m"))
-	coins.text = G.RD + G.money(S.coins) + ("   · %d gem%s" % [S.gems, "" if S.gems == 1 else "s"] if S.gems > 0 else "")
+	coins.text = G.RD + G.money(S.coins) + ("    %s%d" % [G.GM, S.gems] if S.gems > 0 else "")
 	rate.text = "+" + G.RD + G.money(G.auto_rate() * G.machine_mult()) + "/s from machines" + _boost_text()
 	Orders.update()
 	Achievements.update()
@@ -1295,7 +1297,7 @@ func _recommended(body: VBoxContainer) -> void:
 		v.add_child(ln)
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 6)
-		var price := ("%d gem%s" % [int(it.c), "" if int(it.c) == 1 else "s"]) if it.gems else G.RD + G.money(it.c)
+		var price := (G.GM + str(int(it.c))) if it.gems else G.RD + G.money(it.c)
 		var b := btn(price, "gold", it.do)
 		b.set_meta("gems" if it.gems else "cost", it.c)
 		buy_buttons.append(b)
@@ -1596,7 +1598,7 @@ func _tab_explore(body: VBoxContainer) -> void:
 	var sx = G.sea_extras
 	var opened: int = S.chests.size()
 	var total: int = sx.chests.size() if sx else 0
-	body.add_child(intro_p("You have %d gem%s. Gems come from the spinning diamonds (bigger finds give more), pearls in clams on the sea floor, and now and then a sunken chest. Spend them on gear for exploring." % [S.gems, "" if S.gems == 1 else "s"]))
+	body.add_child(intro_p("You have %s%d. Gems come from the spinning diamonds (bigger finds give more), pearls in clams on the sea floor, and now and then a sunken chest. Spend them on gear for exploring." % [G.GM, S.gems]))
 	body.add_child(h3("Explorer gear"))
 	var cards: Array = []
 	for u in G.EXPLORE_UP:
@@ -1607,7 +1609,7 @@ func _tab_explore(body: VBoxContainer) -> void:
 		var b
 		if done: b = "Maxed"
 		else:
-			b = btn("%d gem%s" % [cost, "" if cost == 1 else "s"], "gold", func():
+			b = btn(G.GM + str(cost), "gold", func():
 				if not G.spend_gems(cost, "explorer gear"): return
 				S[k] += 1
 				_done_buy())
