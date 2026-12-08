@@ -152,6 +152,7 @@ func _ents(ci: int, cj: int) -> Array:
 		# (cheap checks first, on the plain grid: most spots grow nothing, and the full height is dearer)
 		var d := -G.base_at(x, z)
 		if d < .3: continue
+		if G.in_site(x, z): continue
 		var sl := Vector2(G.base_at(x + 2, z) - G.base_at(x - 2, z), G.base_at(x, z + 2) - G.base_at(x, z - 2)).length() * .25
 		if sl > 1.2: continue
 		var rk := G.rock_at(x, z)

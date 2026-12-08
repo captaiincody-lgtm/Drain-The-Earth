@@ -61,6 +61,7 @@ func _ready() -> void:
 		if d.mesh is Node3D: (d.mesh as Node3D).position.y += gy - float(s.y)
 		d.y = gy
 		_dress_secret(int(s.id), d.mesh)
+		Highlight.add(d.mesh)
 		d.found = false
 		secrets.append(d)
 	# gulls

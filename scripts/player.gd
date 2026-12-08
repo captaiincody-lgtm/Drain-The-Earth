@@ -696,6 +696,7 @@ func update(dt: float) -> void:
 				G.sfx.play("boing")
 				G.cam_shake = .2
 			vx -= cnx * vn; vz -= cnz * vn
+	if G.caves: G.caves.collide(self) # (a sea cave's ceiling, or its roof)
 	var g2 := G.floor_at(x, z, y)
 	var deck_h: float = G.boat.deck_at(x, z) if G.boat else -INF
 	var deck_here := deck_h > g2 and deck_h <= y + .45

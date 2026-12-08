@@ -184,6 +184,7 @@ func _chunk(X: int, Z: int, ki: int) -> Array:
 		var gy := G.prop_y(x, z)
 		var d := -gy
 		if not pick(ki, d, x, z, R): continue
+		if d > 20 and G.in_site(x, z): continue
 		var o := {"p": Vector3(x, gy, z), "r": Vector3(0, r1 * 6.283, 0), "s": Vector3.ONE}
 		var col = place(ki, o, d, x, z, R)
 		if typeof(col) == TYPE_BOOL: continue

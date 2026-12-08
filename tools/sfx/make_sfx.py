@@ -670,6 +670,7 @@ VOICES = {  # base pitch, formant scale, wobble (Hz of vibrato), robot ring-mod 
     "dj": (120, 0.9, 0.0, 0.35, 0.09),
     "mail": (300, 1.2, 0.0, 0.3, 0.07),
     "squad": (210, 1.05, 0.0, 0.5, 0.07),
+    "mermaid": (330, 1.25, 5.0, 0.0, 0.11),  # (no robot in her: a soft, sing-song voice)
 }
 
 

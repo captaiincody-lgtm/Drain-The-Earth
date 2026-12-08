@@ -170,6 +170,10 @@ func _bind_common(m: ShaderMaterial) -> void:
 	m.set_shader_parameter("lattice", lattice_tex)
 	m.set_shader_parameter("owner_tex", owner_tex)
 	m.set_shader_parameter("level_tex", level_tex)
+	var fs := PackedVector4Array()
+	for f in G.flat_sites: fs.append(f)
+	while fs.size() < 8: fs.append(Vector4.ZERO)
+	m.set_shader_parameter("flat_sites", fs)
 
 ## which lake owns each vertex changes only when lakes split or dry up
 func refresh_owner() -> void:

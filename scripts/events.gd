@@ -8,7 +8,7 @@ const EVERY_MIN := 240.0 # something happens every 4–8 minutes of play
 const EVERY_MAX := 480.0
 var recent: Array = []
 const KINDS := ["rain", "spout", "tsunami", "squad", "meteors", "bottles", "uncle", "starfall", "grandma", "prof", "dj", "mail"]
-const NAMES := {"rain": "Rainstorm", "spout": "Waterspout", "tsunami": "Tsunami", "squad": "Robot Squad", "meteors": "Meteor Shower", "bottles": "Bottles Ashore", "uncle": "Uncle Bolt", "starfall": "Fallen Star", "grandma": "Granny Gears", "prof": "Professor Sprocket", "dj": "DJ Woofer", "mail": "Postbot"}
+const NAMES := {"rain": "Rainstorm", "spout": "Waterspout", "tsunami": "Tsunami", "squad": "Robot Squad", "meteors": "Meteor Shower", "bottles": "Bottles Ashore", "uncle": "Uncle Bolt", "starfall": "Fallen Star", "grandma": "Granny Gears", "prof": "Professor Sprocket", "dj": "DJ Woofer", "mail": "Postbot", "mermaid": "Mermaid", "baitball": "Bait Ball", "goldfish": "Golden Fish", "bloom": "Glow Bloom"}
 ## robot visitors who walk up to you and want a word (Uncle Bolt has his own, fancier arrival)
 const VISITORS := {
 	"grandma": {"name": "Granny Gears", "hi": "Yoo-hoo! Come here, sweetie, I made you something!", "body": "b48fd8", "limb": "9a76c2", "speed": 2.6},
@@ -90,6 +90,9 @@ func start(k := "") -> void:
 	t = 0.0
 	data = {}
 	G.sfx.play("trapped" if k == "tsunami" else "level")
+	if k in Undersea.KINDS:
+		Undersea.start(self, k, G.player)
+		return
 	match k:
 		"rain":
 			length = 60.0
@@ -187,6 +190,7 @@ func end() -> void:
 	if data.has("vis") and is_instance_valid(data.vis.g): data.vis.g.queue_free()
 	if data.has("bottle") and is_instance_valid(data.bottle): data.bottle.queue_free()
 	alien_carry = false
+	if kind in Undersea.KINDS: Undersea.finish(self)
 	if kind == "dj": G.sfx.party(false)
 	kind = ""
 	data = {}
@@ -214,6 +218,7 @@ func update(dt: float, P) -> void:
 		"uncle": _uncle(dt, P)
 		"grandma", "prof", "dj", "mail": _visitor(dt, P)
 		"starfall": _starfall(dt, P)
+		"mermaid", "baitball", "goldfish", "bloom": Undersea.update(self, dt, P)
 	if t >= length and not (kind == "squad" and data.get("busy", false)): end()
 
 # ---------------------------------------------------------------- rain
@@ -923,6 +928,7 @@ func _alien_bottle() -> Node3D:
 
 ## a HUD marker for something you can walk to
 func marker(P):
+	if kind in Undersea.KINDS: return Undersea.marker(self, P)
 	for p in pickups:
 		if p.what == "parcel": return [p.pos + Vector3(0, 1.5, 0), "Parcel"]
 	if VISITORS.has(kind) and data.has("vis") and data.vis.phase == "in" and not data.get("offered", true): return [data.vis.g.global_position + Vector3(0, 3, 0), VISITORS[kind].name]

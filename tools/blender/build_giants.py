@@ -11,6 +11,10 @@ by the weight and light up the glowing parts.
                           a finned tail; giants.gd strings ~30 segments into one 180 m serpent
   fish_hatchet, fish_angler, fish_gulper, fish_vampire, fish_dumbo, fish_seapig, fish_tripod, fish_snail
                           the deep-sea kinds (about 1 m: life.gd scales them), for life.gd's swim shaders
+  fish_tuna, fish_sunfish, fish_grouper, fish_oarfish, fish_sixgill, fish_rattail, fish_siphon
+                          bigger fish for the open water (also 1 m, scaled up to 2-20 m in life.gd)
+  mermaid_a, mermaid_b, mermaid_c
+                          mermaids (2.3 m, swimming prone; three colourings), for the mermaid visit and Atlantis
 
 Run:  python3 tools/blender/build_giants.py [name ...]      (needs `pip install bpy`)
 """
@@ -443,6 +447,179 @@ def fish_snail(bm, C):
         ball(bm, (s * 0.09, 0.05, 0.3), 0.025, C((0.1, 0.1, 0.12)), 6)
 
 
+# ------------------------------------------------------------------ bigger fish for the open water (about 1 m; life.gd scales them up)
+def fish_tuna(bm, C):
+    top = C(lin((0.08, 0.14, 0.32)))
+    belly = C(lin((0.85, 0.88, 0.92)))
+    yel = C(lin((0.95, 0.8, 0.15)))
+    body(bm, [(-0.48, 0.015, 0.6, 1.0, 0.0, 1), (-0.38, 0.05, 0.7, 1.0, 0.0, 1), (-0.15, 0.13, 0.8, 1.0, 0.0, 1), (0.1, 0.16, 0.85, 1.0, 0.0, 1), (0.3, 0.13, 0.85, 0.95, 0.0, 1), (0.45, 0.06, 0.8, 0.85, -0.01, 1), (0.5, 0.01, 0.7, 0.8, -0.01, 1)], 20,
+         lambda c: top if c.y > -0.02 else belly)
+    fin(bm, [(0, 0.0, -0.46), (0, 0.24, -0.62), (0, 0.18, -0.52), (0, 0.0, -0.5), (0, -0.18, -0.52), (0, -0.24, -0.62)], 0.012, top)  # the crescent tail
+    fin(bm, [(0, 0.15, 0.12), (0, 0.32, -0.02), (0, 0.14, -0.08)], 0.012, top)  # first dorsal
+    fin(bm, [(0, 0.12, -0.12), (0, 0.24, -0.22), (0, 0.1, -0.24)], 0.01, yel)  # second dorsal and anal fins
+    fin(bm, [(0, -0.12, -0.12), (0, -0.24, -0.22), (0, -0.1, -0.24)], 0.01, yel)
+    for k in range(6):  # the yellow finlets toward the tail
+        z = -0.27 - k * 0.035
+        ball(bm, (0, 0.09 - k * 0.012, z), 0.012, yel, 5)
+        ball(bm, (0, -0.09 + k * 0.012, z), 0.012, yel, 5)
+    for sx in (-1, 1):
+        fin(bm, [(sx * 0.12, 0.0, 0.15), (sx * 0.34, -0.04, -0.06), (sx * 0.13, -0.02, 0.05)], 0.01, top)  # long pectorals
+        ball(bm, (sx * 0.1, 0.04, 0.36), 0.03, C((0.9, 0.9, 0.85)), 8)
+        ball(bm, (sx * 0.115, 0.045, 0.37), 0.018, C((0.02, 0.02, 0.02)), 6)
+
+
+def fish_sunfish(bm, C):
+    sk = C(lin((0.55, 0.58, 0.62)))
+    dk = C(lin((0.35, 0.37, 0.42)))
+    lt = C(lin((0.8, 0.82, 0.84)))
+    body(bm, [(-0.2, 0.1, 0.25, 2.6, 0.0, 0.8), (-0.12, 0.28, 0.28, 1.25, 0.0, 0.9), (0.05, 0.34, 0.3, 1.15, 0.0, 1), (0.22, 0.28, 0.32, 1.05, 0.0, 1), (0.32, 0.14, 0.4, 1.0, 0.0, 1), (0.36, 0.03, 0.5, 0.8, 0.0, 1)], 22,
+         lambda c: lt if c.y < -0.2 else sk)
+    fin(bm, [(0, 0.3, 0.0), (0, 0.85, -0.08), (0, 0.8, -0.2), (0, 0.28, -0.14)], 0.03, dk)  # the tall dorsal
+    fin(bm, [(0, -0.3, 0.0), (0, -0.85, -0.08), (0, -0.8, -0.2), (0, -0.28, -0.14)], 0.03, dk)  # and anal fin
+    fin(bm, [(0, 0.34, -0.2), (0, 0.15, -0.3), (0, -0.15, -0.3), (0, -0.34, -0.2)], 0.04, dk)  # the clavus (its stubby rudder)
+    for sx in (-1, 1):
+        blob(bm, (sx * 0.1, 0.02, 0.18), (0.02, 0.06, 0.04), dk, segs=8)
+        ball(bm, (sx * 0.09, 0.08, 0.27), 0.035, C((0.92, 0.92, 0.9)), 8)
+        ball(bm, (sx * 0.1, 0.08, 0.28), 0.02, C((0.03, 0.03, 0.03)), 6)
+    blob(bm, (0, -0.02, 0.36), (0.04, 0.035, 0.02), dk, segs=8)  # the little round mouth
+
+
+def fish_grouper(bm, C):
+    sk = C(lin((0.42, 0.33, 0.22)))
+    sp = C(lin((0.26, 0.2, 0.14)))
+    lt = C(lin((0.72, 0.64, 0.5)))
+    body(bm, [(-0.45, 0.04, 0.5, 1.0, 0.0, 1), (-0.3, 0.13, 0.55, 1.0, 0.0, 1), (-0.05, 0.2, 0.7, 1.0, 0.0, 1), (0.2, 0.21, 0.75, 0.95, 0.0, 1), (0.38, 0.15, 0.85, 0.9, -0.02, 1), (0.47, 0.06, 0.9, 0.8, -0.03, 1)], 22,
+         lambda c: lt if c.y < -0.12 else (sp if (math.sin(c.z * 40) + math.sin(c.y * 37 + c.z * 13)) > 1.1 else sk))
+    fin(bm, [(0, 0.0, -0.42), (0, 0.16, -0.6), (0, -0.16, -0.6)], 0.02, sp)  # a broad round tail
+    fin(bm, [(0, 0.17, 0.25), (0, 0.3, 0.1), (0, 0.27, -0.3), (0, 0.12, -0.34)], 0.02, sp)  # the long spiny dorsal
+    fin(bm, [(0, -0.15, -0.05), (0, -0.26, -0.2), (0, -0.12, -0.3)], 0.02, sp)
+    blob(bm, (0, -0.05, 0.42), (0.13, 0.07, 0.08), lt, segs=12)  # the big underbite
+    for sx in (-1, 1):
+        fin(bm, [(sx * 0.15, -0.03, 0.15), (sx * 0.3, -0.1, 0.0), (sx * 0.15, -0.08, 0.02)], 0.015, sp)
+        ball(bm, (sx * 0.13, 0.08, 0.32), 0.035, C((0.85, 0.75, 0.3)), 8)
+        ball(bm, (sx * 0.145, 0.085, 0.33), 0.02, C((0.03, 0.03, 0.03)), 6)
+
+
+def fish_oarfish(bm, C):
+    sv = C(lin((0.82, 0.86, 0.92)))
+    red = C(lin((0.9, 0.18, 0.2)))
+    gl = C((1.0, 0.45, 0.45))
+    N = 30
+    pts = [(0.0, 0.0, 0.5 - t / N) for t in range(N + 1)]  # 1 m long, very thin: life.gd scales it to 5-8 m
+    body(bm, [(p[2], 0.05 * (0.4 + 0.6 * min(1, (k + 1) / 4)) * (1 - 0.8 * k / N), 0.25, 1.0, 0.0, 1) for k, p in reversed(list(enumerate(pts)))], 10, lambda c: sv)
+    for k in range(N - 2):  # the red crest all along its back
+        z = 0.45 - k / N
+        fin(bm, [(0, 0.04, z), (0, 0.075, z - 0.012), (0, 0.04, z - 0.033)], 0.003, red)
+    for k in range(4):  # and the long red plumes on its head
+        tube(bm, bez((0, 0.05, 0.47), (0, 0.16 + k * 0.03, 0.44 - k * 0.02), (0, 0.2 + k * 0.03, 0.34 - k * 0.04), 6), 0.004, red, 4)
+    ball(bm, (0, 0.0, -0.5), 0.008, gl, 5)
+    for sx in (-1, 1):
+        ball(bm, (sx * 0.012, 0.012, 0.47), 0.008, C((0.05, 0.05, 0.05)), 5)
+
+
+def fish_sixgill(bm, C):
+    top = C(lin((0.3, 0.27, 0.24)))
+    belly = C(lin((0.55, 0.52, 0.48)))
+    eye = C((0.45, 1.0, 0.55))
+    body(bm, [(-0.5, 0.01, 0.8, 1.0, 0.03, 1), (-0.35, 0.04, 0.85, 1.0, 0.01, 1), (-0.1, 0.09, 1.0, 0.9, 0.0, 1), (0.15, 0.11, 1.05, 0.85, 0.0, 1), (0.35, 0.09, 1.1, 0.75, -0.01, 1), (0.48, 0.03, 1.0, 0.65, -0.02, 1)], 18,
+         lambda c: top if c.y > -0.03 else belly)
+    fin(bm, [(0, 0.03, -0.45), (0, 0.11, -0.66), (0, 0.0, -0.58), (0, -0.04, -0.5)], 0.01, top)  # the long upper tail lobe
+    fin(bm, [(0, 0.08, -0.2), (0, 0.17, -0.27), (0, 0.07, -0.32)], 0.01, top)  # one dorsal fin, far back
+    for sx in (-1, 1):
+        fin(bm, [(sx * 0.1, -0.04, 0.17), (sx * 0.27, -0.1, 0.0), (sx * 0.1, -0.06, 0.06)], 0.01, top)
+        for g in range(6):  # its six gill slits
+            ball(bm, (sx * 0.1, 0.0, 0.3 - g * 0.025), 0.01, belly, 4)
+        ball(bm, (sx * 0.07, 0.035, 0.4), 0.022, eye, 8)  # big green eyes that shine in a light
+
+
+def fish_rattail(bm, C):
+    sk = C(lin((0.48, 0.5, 0.52)))
+    dk = C(lin((0.3, 0.32, 0.36)))
+    eye = C((0.6, 0.8, 1.0))
+    body(bm, [(-0.55, 0.004, 1.0, 1.0, 0.0, 1), (-0.3, 0.02, 0.8, 1.2, 0.0, 1), (-0.05, 0.06, 0.8, 1.3, 0.0, 1), (0.15, 0.11, 0.85, 1.15, 0.0, 1), (0.3, 0.12, 0.95, 1.0, 0.0, 1), (0.42, 0.08, 1.0, 0.9, -0.02, 1), (0.47, 0.02, 1.0, 0.7, -0.03, 1)], 16,
+         lambda c: dk if c.y > 0.06 else sk)
+    fin(bm, [(0, 0.1, 0.15), (0, 0.25, 0.08), (0, 0.08, 0.02)], 0.01, dk)
+    fin(bm, [(0, -0.04, 0.0), (0, -0.06, -0.5), (0, -0.01, -0.5)], 0.005, dk)  # the fin along its rat tail
+    tube(bm, [(0, -0.08, 0.4), (0, -0.13, 0.4)], 0.006, dk, 4)  # chin barbel
+    for sx in (-1, 1):
+        ball(bm, (sx * 0.07, 0.04, 0.33), 0.04, eye, 8)  # huge eyes
+
+
+def fish_siphon(bm, C):
+    stem = C(lin((0.9, 0.55, 0.7)))
+    bell = C((1.0, 0.6, 0.9))
+    lite = C((0.6, 0.85, 1.0))
+    N = 20
+    pts = [(0.012 * math.sin(k * 1.3), 0.0, 0.5 - k / N) for k in range(N + 1)]
+    tube(bm, pts, 0.006, stem, 5)  # a 1 m stalk (life.gd scales the whole colony to 10-20 m)
+    blob(bm, (0, 0, 0.5), (0.03, 0.03, 0.04), lite, segs=10)  # the float
+    for k in range(1, N):
+        p = pts[k]
+        blob(bm, (p[0], p[1] - 0.012, p[2]), (0.02, 0.016, 0.02), bell if k % 2 else lite, segs=8)
+        for q in (-1, 1):
+            tube(bm, [(p[0], p[1] - 0.02, p[2]), (p[0] + q * 0.02, p[1] - 0.07, p[2] - 0.01)], 0.002, bell, 3)
+
+
+# ------------------------------------------------------------------ mermaids (about 2.3 m, swimming prone: head +z, back +y)
+def _mermaid(bm, C, skin, hair, tail, fin_c, top):
+    sk = C(lin(skin))
+    hr = C(lin(hair))
+    tl = C(lin(tail))
+    fn_ = C(lin(fin_c))
+    sh = C(lin(top))
+    eye = C((0.05, 0.06, 0.12))
+    # the tail, hips to fluke (scales in rings of slightly darker colour)
+    body(bm, [(-1.25, 0.03, 0.9, 0.6, 0.0, 1), (-1.05, 0.06, 1.0, 0.7, 0.0, 1), (-0.75, 0.1, 1.05, 0.85, 0.0, 1), (-0.4, 0.14, 1.1, 0.9, 0.0, 1), (-0.1, 0.16, 1.15, 0.9, 0.0, 1), (0.05, 0.15, 1.15, 0.85, 0.0, 1)], 16,
+         lambda c: tl)
+    for k in range(5):  # a frilly fin along the tail's back, and the fluke
+        z = -0.2 - k * 0.2
+        fin(bm, [(0, 0.1 - k * 0.012, z), (0, 0.18 - k * 0.015, z - 0.08), (0, 0.09 - k * 0.012, z - 0.17)], 0.01, fn_)
+    for sx in (-1, 1):
+        fin(bm, [(0, 0.0, -1.2), (sx * 0.38, 0.03, -1.52), (sx * 0.28, 0.0, -1.6), (sx * 0.08, 0.0, -1.42)], 0.015, fn_)
+        fin(bm, [(sx * 0.12, -0.04, -0.15), (sx * 0.3, -0.06, -0.3), (sx * 0.14, -0.05, -0.32)], 0.01, fn_)  # little hip fins
+    # the torso, the shell top and a belt of shells at the waist
+    body(bm, [(0.04, 0.15, 1.15, 0.85, 0.0, 1), (0.18, 0.13, 1.2, 0.8, 0.0, 1), (0.36, 0.14, 1.35, 0.8, 0.0, 1), (0.46, 0.12, 1.45, 0.75, 0.0, 1), (0.52, 0.05, 1.2, 0.7, 0.0, 1)], 16, lambda c: sk)
+    for sx in (-1, 1):
+        blob(bm, (sx * 0.075, -0.095, 0.36), (0.06, 0.035, 0.055), sh, segs=10)
+    for k in range(7):
+        a = (k / 6 - 0.5) * 2.6
+        ball(bm, (math.sin(a) * 0.17, -math.cos(a) * 0.12, 0.06), 0.025, sh, 6)
+    # the head, face forward and a little down; the eyes; hair streaming back over her shoulders
+    ball(bm, (0, 0.03, 0.62), 0.1, sk, 14)
+    blob(bm, (0, 0.0, 0.58), (0.035, 0.035, 0.04), sk, segs=8)  # neck
+    for sx in (-1, 1):
+        ball(bm, (sx * 0.035, 0.03, 0.71), 0.018, eye, 6)
+    blob(bm, (0, 0.08, 0.6), (0.115, 0.08, 0.12), hr, segs=12)  # the top of her hair
+    for k in range(7):
+        a = (k / 6 - 0.5) * 2.2
+        x0 = math.sin(a) * 0.08
+        tube(bm, bez((x0, 0.09, 0.58), (x0 * 1.8, 0.13, 0.32), (x0 * 2.4 + 0.02 * k, 0.1, 0.05 - 0.05 * (k % 2)), 8), 0.03 - 0.002 * abs(k - 3), hr, 6)
+    # the arms, swept back along her sides as she swims, with hands
+    for sx in (-1, 1):
+        tube(bm, bez((sx * 0.17, 0.02, 0.44), (sx * 0.3, -0.02, 0.3), (sx * 0.28, -0.04, 0.08), 8), 0.035, sk, 6)
+        ball(bm, (sx * 0.28, -0.045, 0.05), 0.035, sk, 8)
+    ball(bm, (0.12, 0.13, 0.66), 0.03, sh, 6)  # a shell clip in her hair
+
+
+def mermaid_a(bm, C):
+    _mermaid(bm, C, (0.95, 0.76, 0.62), (0.95, 0.3, 0.22), (0.1, 0.62, 0.55), (0.35, 0.9, 0.8), (0.98, 0.6, 0.7))
+
+
+def mermaid_b(bm, C):
+    _mermaid(bm, C, (0.6, 0.42, 0.3), (0.12, 0.08, 0.1), (0.45, 0.22, 0.7), (0.8, 0.5, 1.0), (0.95, 0.85, 0.45))
+
+
+def mermaid_c(bm, C):
+    _mermaid(bm, C, (0.98, 0.84, 0.72), (0.98, 0.85, 0.4), (0.15, 0.45, 0.85), (0.5, 0.8, 1.0), (0.98, 0.95, 0.9))
+
+
+def mermaid_uv(p, c):
+    # tail kick weight from the hips back (UV2.x); a little sway in the hair too
+    if c == 1:
+        return (clamp((0.5 - p[2]) / 1.4) * 0.35, 0.0)
+    return (clamp(-p[2] / 1.4), 0.0)
+
+
 def deep_uv(tail_from, glow_cls=()):
     return lambda p, c: (clamp((tail_from - p[2]) / 0.5), 1.0 if c in glow_cls else 0.0)
 
@@ -466,6 +643,16 @@ ALL = {
     "fish_seapig": (fish_seapig, lambda p, c: (clamp(0.12 - p[1]) * 4 if c == 0 and p[1] < 0.1 else 0.0, 0.0)),
     "fish_tripod": (fish_tripod, lambda p, c: (0.0, 0.0)),
     "fish_snail": (fish_snail, deep_uv(0.0)),
+    "fish_tuna": (fish_tuna, deep_uv(-0.1)),
+    "fish_sunfish": (fish_sunfish, lambda p, c: (clamp((abs(p[1]) - 0.3) / 0.5), 0.0)),
+    "fish_grouper": (fish_grouper, deep_uv(-0.15)),
+    "fish_oarfish": (fish_oarfish, lambda p, c: (clamp((0.45 - p[2]) / 0.6), 1.0 if c == 2 else 0.0)),
+    "fish_sixgill": (fish_sixgill, lambda p, c: (clamp((-0.05 - p[2]) / 0.5), 1.0 if c == 2 else 0.0)),
+    "fish_rattail": (fish_rattail, lambda p, c: (clamp((0.1 - p[2]) / 0.6), 1.0 if c == 2 else 0.0)),
+    "mermaid_a": (mermaid_a, mermaid_uv),
+    "mermaid_b": (mermaid_b, mermaid_uv),
+    "mermaid_c": (mermaid_c, mermaid_uv),
+    "fish_siphon": (fish_siphon, lambda p, c: (clamp((0.45 - p[2]) / 0.9), 1.0 if c in (1, 2) else 0.0)),
 }
 
 if __name__ == "__main__":

@@ -51,6 +51,11 @@ const LIST := [
 	{"id": "whale_rider", "n": "Whale Rider", "d": "Stand on a whale's back", "c": ["sight", "whale_ride"], "b": ["jump", .04]},
 	{"id": "fin_friend", "n": "Fin Friend", "d": "Hitch a ride on a dolphin", "c": ["sight", "dolphin_ride"], "b": ["swim", .04]},
 	{"id": "poked", "n": "A Curious Poke", "d": "Let an octopus touch you", "c": ["sight", "octo_poke"], "b": ["climb", .04]},
+	{"id": "mermaid_friend", "n": "Mermaid's Friend", "d": "Meet a mermaid", "c": ["sight", "mermaid"], "b": ["swim", .03]},
+	{"id": "lost_city", "n": "The Lost City", "d": "Find Atlantis", "c": ["atlantis", 1.0], "b": ["swim", .05]},
+	{"id": "spelunker", "n": "Spelunker", "d": "Find a sea cave", "c": ["caves", 1.0], "b": ["climb", .03]},
+	{"id": "caver", "n": "Deep Caver", "d": "Explore all six sea caves", "c": ["caves", -1.0], "b": ["tank", .04]},
+	{"id": "gold_rush", "n": "Gold Rush", "d": "Catch a golden fish", "c": ["sight", "goldfish"], "b": ["cash", .03]},
 	# getting about
 	{"id": "zip_it", "n": "Zip It", "d": "Ride the zip lines 5 times", "c": ["zip", 5.0], "b": ["move", .03]},
 	{"id": "wheee", "n": "Wheee", "d": "Take the cliff slides 5 times", "c": ["slide", 5.0], "b": ["move", .03]},
@@ -100,6 +105,8 @@ static func progress(a: Dictionary) -> Array:
 		"chests": return [float(S.chests.size()), need]
 		"relics": return [float(S.relics.size()), float(G.RELICS.size()) if need < 0 else need]
 		"pearls": return [float(S.pearls.size()), need]
+		"atlantis": return [1.0 if S.get("atlFound", false) else 0.0, 1.0]
+		"caves": return [float(S.get("caves", []).size()), float(G.cave_sites.size()) if need < 0 else need]
 		"trinkets": return [float(S.get("trinkets", []).size()), need]
 		"secrets": return [float(S.found.size()), need]
 		"sight": return [1.0 if S.get("sights", []).has(c[1]) else 0.0, 1.0]

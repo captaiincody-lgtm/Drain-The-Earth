@@ -151,11 +151,23 @@ The world around the trash is `scripts/clean_world.gd` (models: `tools/blender/b
 
 ## The sea floor
 
-`tools/bake.js` builds it as real sea floors go, by distance from the island: a shelf whose width changes round the coast (wide and shallow in front of the shack), with drowned shorelines (flat benches at old sea levels), sand waves, patch reefs and rocky outcrops; a shelf break, then a continental slope whose steepness and shape vary (an even ramp here, a hard drop there, a long gentle apron elsewhere), with slump benches in some sectors and meandering submarine canyons in others; then the rise and the abyssal plain, with elongated abyssal hills and flat sediment ponds; then seamounts (some flat-topped guyots), the ridge and the trenches. It also bakes a rockiness map (bare rock or sediment), and keeps the Titanic's stretch of plain at about 3,800 m. Saves from the old sea floor (world version 3, or any save whose lakes don't fit) are rebuilt on the new one from the water ledger, like the island move was.
+`tools/bake.js` builds it as real sea floors go, by distance from the island: a shelf whose width changes round the coast (wide and shallow in front of the shack), with drowned shorelines (flat benches at old sea levels), sand waves, patch reefs and rocky outcrops; a shelf break, then a continental slope whose steepness and shape vary (an even ramp here, a hard drop there, a long gentle apron elsewhere), with slump benches in some sectors and meandering submarine canyons in others; then the rise and the abyssal plain, with elongated abyssal hills and flat sediment ponds; then seamounts (some flat-topped guyots), the ridge and the trenches. Below the shallows it also adds rough ground at the 100–250 m scale (warped ridges and knolls, bigger the deeper it goes and patchy from region to region), so no shelf, slope or plain is a clean ramp. It also bakes a rockiness map (bare rock or sediment), keeps the Titanic's stretch of plain at about 3,800 m, and levels a platform for Atlantis about 2,600 m down. Saves from an older sea floor (world versions 3 and 4, or any save whose lakes don't fit) are rebuilt on the new one from the water ledger, like the island move was.
 
-Between grid points the floor is a cubic B-spline under water (`G.seabed_at`, `floor_at` in `common.gdshaderinc`), not flat triangles, and `detail_at` adds the small relief: dunes and megaripples on sediment, ridged outcrops broken into ledges with boulder lumps on rock. The detailed patch (1.5 m grid, 192 m) sits inside a relief ring (4 m grid, 640 m), so the relief shows as far as you can see under water; under water the terrain is shaded with smooth normals from the height field and softer light.
+Between grid points the floor is a cubic B-spline under water (`G.seabed_at`, `floor_at` in `common.gdshaderinc`), not flat triangles, and `detail_at` adds the small relief: dunes and megaripples on sediment, ridged outcrops broken into ledges with boulder lumps on rock, and below about 25 m knobbly ground at the 10–50 m scale (warped ridges, hummocks and hollows, up to several metres deep in the abyss). It's smoothed away round Atlantis and the sea caves (`G.flat_sites`, the `flat_sites` uniform). The detailed patch (1.5 m grid, 192 m) sits inside a relief ring (4 m grid, 640 m), so the relief shows as far as you can see under water; under water the terrain is shaded with smooth normals from the height field and softer light.
 
 What grows follows the floor (`flora.gd`): coral reefs in patches on hard ground in the shallows, thickest on the knolls; seagrass meadows on shallow sand; kelp forests on rock a little deeper; sponge gardens and sea fans on rocky ledges down the slope; fields of sea pens on soft mud; giant tube worms only round the hydrothermal vents; boulders and rubble where it's rocky; bare sand and mud everywhere else.
+
+## Atlantis, the sea caves and the undersea encounters
+
+**Atlantis** (`atlantis.gd`) lies about 2 km west of the island, 2,600 m down: a domed palace on a low hill, a colonnade, two ring walls with arched gates, four avenues lit by crystal lamps, four temples (a big chest on each doorstep), statues of the sea god, about 90 houses and fallen columns. Sixteen mermaids swim their rounds of the city and chat if you swim up close. The lamps' glow carries through the black water, so you can find it from far off; a mermaid will also tell you the way. Finding it pays out once.
+
+**Six sea caves** (`caves.gd`), one in each depth band from 25 m to 5,000 m, picked on gentle ground (`G.cave_sites`): hollow rock domes with a tunnel mouth facing downhill, crystals lighting the walls, a big chest at the back and three glowing geodes to collect. Their walls are round colliders; the ceiling and the roof are kept by `Caves.collide`, which the player calls after he moves.
+
+**Undersea encounters** (`undersea.gd`): the director's third clock runs only while you're swimming well below the surface, every 2½–5 minutes: a **mermaid** seeks you out, leaves you a gift and tells you the way to Atlantis (or a cave you haven't explored); a **bait ball** of sardines with tuna darting through it (swim into the middle); a **golden fish** to chase down; a **glow bloom** of motes to collect.
+
+**More big fish**, so a long sink always has something to see: bluefin tuna and ocean sunfish near the top, giant groupers on the reefs, oarfish in the twilight, sixgill sharks and glowing siphonophore chains further down, and rattails in the abyss (`life.gd`'s `EXTRA`; models in `build_giants.py`).
+
+Things you can pick up or open (chests, relics, secrets, trinkets, pearls, geodes, the golden fish) have a pulsing gold outline (`highlight.gd`, `shaders/highlight.gdshader`), so they read as interactable at a glance.
 
 ## Saves
 
@@ -287,8 +299,10 @@ and then (more often if you stand and watch). The beach crabs dance too.
 `tools/blender/build_giants.py` makes the big ones and the deep-sea kinds: humpback, blue and sperm whales and
 orcas (their body profiles go to `data/giants.json`, which `giants.gd` turns into walkable colliders), the
 dolphin, giant and colossal squid, the leviathan's head, body segment and tail, and the hatchetfish,
-anglerfish, gulper eel, vampire squid, dumbo octopus, sea pig, tripod fish and snailfish (UV2 = swim weight,
-glow). `tools/blender/build_titanic.py` makes the Titanic's bow and stern sections and the debris field, and
+anglerfish, gulper eel, vampire squid, dumbo octopus, sea pig, tripod fish and snailfish, the bigger open-water
+fish (tuna, sunfish, grouper, oarfish, sixgill shark, rattail, siphonophore) and three mermaids (UV2 = swim weight,
+glow). `tools/blender/build_atlantis.py` makes Atlantis (palace, temple, houses, columns, gate, statue, lamps,
+walls, crystals) and the sea cave. `tools/blender/build_titanic.py` makes the Titanic's bow and stern sections and the debris field, and
 the twelve sea-floor trinkets.
 
 `giants.gd` runs the whales (cruising loops offshore, surfacing to blow and diving; swim into one's side at

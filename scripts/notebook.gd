@@ -81,6 +81,16 @@ static func leads(P, skip_kind: String) -> Array:
 		var rl = sx.relic_lead(P)
 		if rl and _dist(P, rl[0].x, rl[0].z) < 900:
 			c.append([_dist(P, rl[0].x, rl[0].z) * 1.2, {"t": "A relic is somewhere close", "sub": "%s away" % _far(_dist(P, rl[0].x, rl[0].z)), "target": rl, "kind": "lead"}])
+	# the deep: Atlantis, once a mermaid has told you the way; a sea cave, once you've been told of one (or you're close)
+	if S.get("atlHint", false) and not S.get("atlFound", false) and G.atlantis:
+		var al: Vector3 = G.atlantis.lead()
+		var dd := Vector2(G.wrap_d(al.x - P.x), G.wrap_d(al.z - P.z)).length()
+		c.append([dd * .3, {"t": "Find the lost city of Atlantis", "sub": "%s away · %s m down · follow the lamps' glow" % [_far(dd), G.fmt_int(2600)], "target": [al, "Atlantis"], "kind": "lead"}])
+	var cv = Caves.nearest_unvisited(P)
+	if cv != null:
+		var dd := Vector2(G.wrap_d(cv.x - P.x), G.wrap_d(cv.z - P.z)).length()
+		if S.get("caveHint", false) or dd < 400:
+			c.append([dd * .7, {"t": "A sea cave with treasure", "sub": "%s away · %s m down" % [_far(dd), G.fmt_int(roundi(float(cv.depth)))], "target": [Vector3(cv.x, cv.y + 4, cv.z), "Sea cave"], "kind": "lead"}])
 	c.sort_custom(func(a, b): return a[0] < b[0])
 	var out: Array = []
 	for e in c:

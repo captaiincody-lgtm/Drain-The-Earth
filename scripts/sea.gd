@@ -26,6 +26,10 @@ func _ready() -> void:
 	add_child(giants)
 	deep = Deep.new() # the Titanic, marine snow, trinkets (deep.gd)
 	add_child(deep)
+	caves = Caves.new() # the six sea caves (caves.gd)
+	add_child(caves)
+	atlantis = Atlantis.new() # the sunken city (atlantis.gd)
+	add_child(atlantis)
 
 func _rand_floor(rng: RandomNumberGenerator, dmin: float, dmax: float, slope := .8) -> Vector3:
 	for k in 200:
@@ -33,8 +37,16 @@ func _rand_floor(rng: RandomNumberGenerator, dmin: float, dmax: float, slope := 
 		var z := rng.randf_range(-G.HALF + 30, G.HALF - 80)
 		var gy := G.ground_at(x, z)
 		if -gy < dmin or -gy > dmax or G.slope_at(x, z) > slope: continue
+		if _taken(x, z): continue
 		return Vector3(x, gy, z)
 	return Vector3.INF
+
+## a sea cave or Atlantis is here (wrecks, chests and relics go elsewhere)
+static func _taken(x: float, z: float) -> bool:
+	if Vector2(G.wrap_d(x - G.ATLANTIS.x), G.wrap_d(z - G.ATLANTIS.y)).length() < G.ATL_R + 60: return true
+	for c in G.cave_sites:
+		if Vector2(G.wrap_d(x - c.x), G.wrap_d(z - c.z)).length() < 34: return true
+	return false
 
 ## hand-placed first sites, so the opening has somewhere to go: a chest in the shallows you can see
 ## from the boardwalk, a small wreck a short swim out, and Lookout Rock (a sea stack with a chest on
@@ -273,12 +285,15 @@ func _chest_node(c: Dictionary) -> Node3D:
 	lid.add_child(Assets.instance("chest_lid"))
 	g.set_meta("lid", lid)
 	if is_open(c): lid.rotation.x = -1.9
+	else: Highlight.add(g)
 	return g
 
 func _relic_node(r: Dictionary) -> Node3D:
 	var g := Node3D.new()
 	g.position = Vector3(r.x, r.y, r.z)
-	g.add_child(Assets.instance("relic_plinth")) # a carved stone plinth (build_sea.py)
+	var plinth := Assets.instance("relic_plinth") # a carved stone plinth (build_sea.py)
+	g.add_child(plinth)
+	Highlight.add(plinth)
 	var spin := Node3D.new()
 	spin.position.y = 1.0
 	g.add_child(spin)
@@ -290,6 +305,7 @@ func _relic_node(r: Dictionary) -> Node3D:
 	torus.rotation.x = PI / 2
 	spin.add_child(torus)
 	_ball(spin, .14, Vector3.ZERO, M.relic)
+	Highlight.add(spin)
 	_ball(g, .9, Vector3(0, 1.0, 0), M.relic_glow)
 	var L := OmniLight3D.new()
 	L.light_color = Color("ffd38a")
@@ -353,10 +369,14 @@ func _scan(P: Player) -> void:
 var flora: Flora
 var giants: Giants
 var deep: Deep
+var caves: Caves
+var atlantis: Atlantis
 func update(dt: float, P: Player) -> void:
 	flora.update(dt, P)
 	giants.update(dt, P)
 	deep.update(dt, P)
+	caves.update(dt, P)
+	atlantis.update(dt, P)
 	t_scan -= dt
 	if t_scan <= 0:
 		t_scan = .5
@@ -395,6 +415,7 @@ func chest_value(c: Dictionary) -> float:
 
 func _open_chest(c: Dictionary, P: Player) -> void:
 	G.S.chests.append(int(c.id))
+	if c.has("node"): Highlight.remove(c.node)
 	var v := chest_value(c)
 	G.earn(v, "treasure", "chest:%d" % int(c.id))
 	var gems := 0
@@ -625,6 +646,7 @@ func _build_cells() -> void:
 	pmat.emission_energy_multiplier = 1.6
 	pmi.material_override = pmat
 	pmi.extra_cull_margin = 16384
+	pmi.material_overlay = Highlight.material()
 	add_child(pmi)
 	glow_mm = MultiMesh.new()
 	glow_mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -680,6 +702,7 @@ func _cell(cx: int, cz: int) -> Array:
 		var sc := .8 + rng.randf() * .7
 		var cr := rng.randi() % 5
 		if G.slope_at(x, z) > .9: continue
+		if d > 20 and G.in_site(x, z): continue # (not inside a sea cave's walls or Atlantis's buildings)
 		if k < 4 and d > 3 and d < 900:
 			out.append([0, Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * sc), Vector3(x, gy + .05, z)), CLAM_COLS[cr], "%d,%d,%d" % [cx, cz, k], roll < .08, Vector3(x, gy + .12, z) + Basis(Vector3.UP, yaw) * Vector3(0, 0, .02) * sc])
 		elif k >= 4 and d > 90:

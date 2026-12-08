@@ -5,6 +5,8 @@ class_name Director
 ##     every 4–8 minutes of active play
 ##   weather and sky (rain, waterspout, tsunami, meteors, a falling star, bottles washing up)
 ##     every 8–15 minutes
+##   the undersea (a mermaid, a bait ball, a golden fish, a glow bloom: undersea.gd) every 2½–5
+##     minutes, only while you're swimming well below the surface (the other two wait till you're up)
 ## Only one of them runs at a time. "Active" means you're playing: the clocks stop while you're in
 ## the Workshop, lounging in a beach chair, or paused, so resting never costs you anything.
 ## Each kind has a 15-minute cooldown, the least-recently-seen kinds come first, and anything that
@@ -15,6 +17,8 @@ class_name Director
 
 const VISIT := ["uncle", "grandma", "prof", "dj", "mail", "squad"]
 const WEATHER := ["rain", "spout", "tsunami", "meteors", "starfall", "bottles"]
+const SEA := ["mermaid", "baitball", "goldfish", "bloom"] # (undersea.gd: only while you're well under the water)
+const SEA_EVERY := [150.0, 300.0]
 const VISIT_EVERY := [240.0, 480.0]
 const WEATHER_EVERY := [480.0, 900.0]
 const COOLDOWN := 900.0
@@ -33,6 +37,7 @@ static func update(dt: float, P) -> void:
 	var now := clock()
 	if not S.has("nextVisit"): S.nextVisit = now + randf_range(VISIT_EVERY[0], VISIT_EVERY[1])
 	if not S.has("nextWeather"): S.nextWeather = now + randf_range(WEATHER_EVERY[0], WEATHER_EVERY[1])
+	if not S.has("nextSea"): S.nextSea = now + randf_range(60.0, 120.0)
 	var E = G.events
 	if E == null or E.kind != "": return # one thing at a time
 	if now < float(S.get("quietUntil", 0.0)): return
@@ -43,6 +48,13 @@ static func update(dt: float, P) -> void:
 		S.welcome = true
 		_mark("mail")
 		E.start("mail")
+		return
+	# under the water, the sea has its own things to show you (the other clocks only fire above it)
+	if _under(P):
+		if now >= float(S.nextSea):
+			var k := _pick(SEA, P)
+			S.nextSea = now + (randf_range(SEA_EVERY[0], SEA_EVERY[1]) if k != "" else 30.0)
+			if k != "": E.start(k)
 		return
 	if now >= float(S.nextVisit):
 		var k := _pick(VISIT, P)
@@ -93,6 +105,11 @@ static func _pick(list: Array, P) -> String:
 	_mark(k)
 	return k
 
+## swimming well below the surface (where the undersea encounters happen)
+static func _under(P) -> bool:
+	var surf := G.surface_at(P.x, P.z)
+	return P.swim and surf.size() > 0 and float(surf[0]) - P.y > 12.0
+
 ## can this encounter actually reach you where you are?
 static func _reachable(k: String, P) -> bool:
 	var surf := G.surface_at(P.x, P.z)
@@ -103,6 +120,7 @@ static func _reachable(k: String, P) -> bool:
 		var dp: Vector2 = G.depot.dump_point()
 		near_sea = sc >= 0 and Vector2(G.vX(sc), G.vZ(sc)).distance_to(dp) < 900
 	match k:
+		"mermaid", "baitball", "goldfish", "bloom": return _under(P)
 		"rain": return G.sea != null
 		"spout", "tsunami", "squad": return near_sea and not deep and Vector2(P.x, P.z).distance_to(G.depot.dump_point()) < 1500
 		"meteors", "starfall": return not deep

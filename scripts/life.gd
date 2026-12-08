@@ -134,6 +134,14 @@ const EXTRA := [
 	{"k": "seapig", "n": 24, "dep": [3500, 7500], "sz": [.45, .65], "sp": [.12, .25], "mode": "crawl", "col": .2, "glow": 0.0, "wig": "legs"},
 	{"k": "tripod", "n": 18, "dep": [2000, 6500], "sz": [.7, 1.0], "sp": [.8, 1.4], "mode": "perch", "col": .15, "glow": 0.0, "wig": ""},
 	{"k": "snail", "n": 20, "dep": [6000, 9000], "sz": [.45, .75], "sp": [.4, .9], "mode": "shrimp", "col": .2, "glow": 0.0, "wig": "swim"},
+	# bigger fish, so there's always something sizeable at every depth of open water (build_giants.py)
+	{"k": "tuna", "n": 24, "dep": [40, 11000], "zy": [0, 700], "sz": [1.8, 2.8], "sp": [4.0, 6.5], "mode": "swim", "col": .35, "glow": 0.0, "wig": "swim"},
+	{"k": "sunfish", "n": 6, "dep": [80, 11000], "zy": [0, 600], "sz": [2.2, 3.4], "sp": [.5, 1.0], "mode": "swim", "col": .9, "glow": 0.0, "wig": "swim"},
+	{"k": "grouper", "n": 10, "dep": [6, 450], "sz": [1.6, 2.6], "sp": [.5, 1.1], "mode": "swim", "col": .5, "glow": 0.0, "wig": "swim"},
+	{"k": "oarfish", "n": 6, "dep": [400, 11000], "zy": [150, 1100], "sz": [5.0, 8.0], "sp": [.4, .8], "mode": "swim", "col": .2, "glow": 1.5, "wig": "eel"},
+	{"k": "sixgill", "n": 10, "dep": [500, 9000], "zy": [450, 2800], "sz": [3.0, 4.5], "sp": [1.2, 2.0], "mode": "swim", "col": .5, "glow": 1.2, "wig": "swim"},
+	{"k": "rattail", "n": 30, "dep": [1500, 11000], "zy": [1300, 8000], "sz": [.9, 1.5], "sp": [.6, 1.2], "mode": "swim", "col": .15, "glow": 1.5, "wig": "eel"},
+	{"k": "siphon", "n": 8, "dep": [700, 11000], "zy": [600, 3500], "sz": [10.0, 20.0], "sp": [.15, .3], "mode": "swim", "col": 0.0, "glow": 3.0, "wig": "eel"},
 ]
 const WIG := {
 	"swim": "VERTEX.x += sin(TIME * 6.0 + INSTANCE_CUSTOM.x + P0.z * 4.0) * UV2.x * 0.07;",
@@ -781,4 +789,14 @@ func _floor_walker(c: Dictionary, sp: Dictionary, dt: float, t: float) -> Vector
 func debug_lures() -> Array:
 	var out: Array = []
 	for k in lures: out.append([(lures[k].node as Node3D).position, (lures[k].node as Node3D).visible])
+	return out
+
+## (debug) how many creatures of each kind are alive within r metres of you
+func debug_near(r: float) -> Dictionary:
+	var out := {}
+	for c in crits:
+		if c.dead: continue
+		if Vector3(c.x - cx, c.y - cy, c.z - cz).length() > r: continue
+		var k: String = c.sp.k
+		out[k] = int(out.get(k, 0)) + 1
 	return out

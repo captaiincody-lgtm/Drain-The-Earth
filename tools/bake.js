@@ -110,6 +110,18 @@ const terr=(q,w)=>{const fl=Math.floor(q),f=q-fl;return fl+smooth((f-.5+w)/(2*w)
         }
       }
     }
+    // ---- rough ground everywhere below the shallows: warped ridges and knolls at the 100-250 m scale,
+    // bigger the deeper it gets and patchy from region to region, so no shelf, slope or plain is a clean ramp
+    if(s>=60){
+      const rough=smooth((d-30)/80);
+      if(rough>0){
+        const wu=u+.018*fbmT(u,v,6,3,3),wv=v+.018*fbmT(u,v,6,8,1);
+        const r1=1-Math.abs(fbmT(wu,wv,30,12,4)),r2=fbmT(wu,wv,64,13,9);
+        const amp=lerp(6,120,smooth((d-150)/2500))*(.5+.5*smooth((fbmT(u,v,5,14,2)+.1)/.4));
+        d+=rough*amp*(r1*r1*1.4-.45+r2*.5);
+        rk=Math.max(rk,rough*smooth((r1-.78)/.18)*.5);
+      }
+    }
     // ---- the deep ocean's big features (they start where the slope ends)
     const sh2=s-60,deep=s<60?0:smooth((sh2-1700)/900);
     d+=deep*(fbmT(u,v,7)*300+fbmT(u,v,24,7,3)*80)+fbmT(u,v,40)*lerp(.4,6,smooth(Math.max(s,0)/900))*(s<60?1:.5);
@@ -122,6 +134,9 @@ const terr=(q,w)=>{const fl=Math.floor(q),f=q-fl;return fl+smooth((f-.5+w)/(2*w)
     if(d<140){const xx=(140-d)/160;d=lerp(d,140-160*(1-Math.exp(-xx)),deep);}
     // the Titanic lies on a gentle stretch of plain about 3,800 m down
     const td=Math.hypot(WRAP(x+456,WIDE),WRAP(z-2328,WIDE));if(td<700){const tw=smooth((700-td)/250);d=lerp(d,3800+fbmT(u,v,40,9,9)*25,tw);rk*=1-tw;}
+    // Atlantis: a broad level platform about 2,600 m down, west of the island, with a low hill (the acropolis)
+    // in the middle; the game builds the city on it (scripts/atlantis.gd: G.ATLANTIS must match)
+    const atd=Math.hypot(WRAP(x+1900,WIDE),WRAP(z+700,WIDE));if(atd<900){const aw=smooth((900-atd)/380);d=lerp(d,2600-45*smooth((170-atd)/120)+fbmT(u,v,40,3,3)*4,aw);rk*=1-aw;}
     depM[j*GN+i]=d;rockX[j*GN+i]=clamp(rk,0,1);
   }
   let mx=-1e9;for(let k=0;k<NV;k++)if(depM[k]>mx){mx=depM[k];TRENCH=k;}

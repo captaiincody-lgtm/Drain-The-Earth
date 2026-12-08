@@ -313,6 +313,53 @@ func load_world() -> void:
 	hypF = PackedFloat32Array(meta.hypF)
 	_load_lake_tree(meta.initialLakes)
 	_build_ledger()
+	_pick_sites()
+
+# ---------------------------------------------------------------- Atlantis and the sea caves: where they are
+## Atlantis sits on a platform the terrain bake levels for it (tools/bake.js: keep the two in step)
+const ATLANTIS := Vector2(-1900, -700)
+const ATL_R := 430.0
+## the sea caves: one in each depth band, on gentle ground, picked the same way every time
+const CAVE_BANDS := [[25.0, 80.0], [80.0, 300.0], [300.0, 900.0], [900.0, 1800.0], [1800.0, 3200.0], [3200.0, 5000.0]]
+var cave_sites: Array = []  # {x, y, z, yaw, depth, id}
+## inside a sea cave's walls, or inside one of Atlantis's buildings (where no rock, coral or trinket should grow)
+func in_site(x: float, z: float) -> bool:
+	for c in cave_sites:
+		if absf(x - c.x) < 25 and absf(z - c.z) < 25 and Vector2(x - c.x, z - c.z).length() < 25.0: return true # (big sea fans would lean in through the walls)
+	if absf(wrap_d(x - ATLANTIS.x)) < ATL_R + 40 and absf(wrap_d(z - ATLANTIS.y)) < ATL_R + 40:
+		for c in col_static.get(col_key(floori(x / CG), floori(z / CG)), []):
+			if c.get("atl", false) and col_dist(c, x, z) < .5: return true
+	return false
+## places where the sea floor's fine relief is smoothed away (x, z, inner radius, outer radius): Atlantis and the caves
+var flat_sites: Array = []
+func _pick_sites() -> void:
+	cave_sites = []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4477
+	for bi in CAVE_BANDS.size():
+		var band: Array = CAVE_BANDS[bi]
+		for tries in 12000:
+			var x := rng.randf_range(-HALF + 60, HALF - 60)
+			var z := rng.randf_range(-HALF + 60, HALF - 120)
+			var d := -base_at(x, z)
+			if d < band[0] or d > band[1]: continue
+			if Vector2(x, z).distance_to(ATLANTIS) < ATL_R + 300 or Vector2(x, z).distance_to(Vector2(-456, 2328)) < 800 or Vector2(x - 6, z - EZ(0)).length() < 260: continue
+			var ok := true
+			for c in cave_sites:
+				if Vector2(x - c.x, z - c.z).length() < 600: ok = false
+			if not ok: continue
+			var e := 14.0
+			var sl := maxf(absf(base_at(x + e, z) - base_at(x - e, z)), absf(base_at(x, z + e) - base_at(x, z - e))) / (2 * e)
+			if sl > (.22 if tries < 6000 else .35): continue
+			# face the mouth downhill (or anywhere, on the flat)
+			var gx := base_at(x + e, z) - base_at(x - e, z)
+			var gz := base_at(x, z + e) - base_at(x, z - e)
+			var yaw := atan2(-gx, -gz) if Vector2(gx, gz).length() > .5 else rng.randf() * TAU
+			cave_sites.append({"id": bi, "x": x, "z": z, "y": 0.0, "yaw": yaw, "depth": d})
+			break
+	flat_sites = [Vector4(ATLANTIS.x, ATLANTIS.y, ATL_R, ATL_R + 90)]
+	for c in cave_sites: flat_sites.append(Vector4(c.x, c.z, 22, 40))
+	for c in cave_sites: c.y = ground_at(c.x, c.z)
 
 ## the 24 m grid, interpolated over the same triangles the terrain mesh uses
 func base_at(x: float, z: float) -> float:
@@ -352,7 +399,11 @@ func rock_at(x: float, z: float) -> float:
 ## small-scale relief: sand ripples on gentle ground, broken rock on slopes (the shader draws the same thing)
 func detail_at(x: float, z: float) -> float:
 	var m := 1.0
-	if z > EZ(74) and z < EZ(-60): m = 1.0 - smooth((z - EZ(74)) / 12.0) * smooth((EZ(-60) - z) / 12.0) * smooth((x + 80) / 12.0) * smooth((112 - x) / 12.0)
+	for fs in flat_sites: # (smoothed away round Atlantis and the caves)
+		var f: Vector4 = fs
+		if absf(x - f.x) > f.w or absf(z - f.y) > f.w: continue
+		m *= smooth((Vector2(x - f.x, z - f.y).length() - f.z) / (f.w - f.z))
+	if z > EZ(74) and z < EZ(-60): m *= 1.0 - smooth((z - EZ(74)) / 12.0) * smooth((EZ(-60) - z) / 12.0) * smooth((x + 80) / 12.0) * smooth((112 - x) / 12.0)
 	if m <= 0: return 0.0
 	var r := rock_at(x, z)
 	var b := base_at(x, z)
@@ -372,6 +423,16 @@ func detail_at(x: float, z: float) -> float:
 		var led := (floorf(q) + smooth((q - floorf(q) - .35) / .3)) * 1.4
 		var lump := vn(x * .18 + 2, z * .18 + 8) * .55 + vn(x * .45, z * .45 + 4) * .18
 		d += A * lerpf(dun, led + lump - 2.0, smooth((r - .05) / .5))
+	# below the shallows, knobbly ground at the 10-50 m scale: warped ridges, hummocks and hollows, stronger
+	# the deeper it gets and on rock, patchy from place to place, so no stretch of floor is a smooth ramp
+	var A2 := smooth((-b - 25.0) / 120.0)
+	if A2 > 0:
+		var wx := vn(x * .006 + 11, z * .006 + 3) * 30.0
+		var wz := vn(x * .006 + 7, z * .006 + 19) * 30.0
+		var rr := 1.0 - absf(vn((x + wx) * .02 + 5, (z + wz) * .02 + 1))
+		var hum := vn((x + wx) * .045 + 2, (z + wz) * .045 + 9) * .6 + vn(x * .09 + 4, z * .09 + 7) * .25
+		var amp := (1.5 + 6.0 * smooth((-b - 200.0) / 1500.0)) * (.45 + .55 * smooth(vn(x * .004 + 1, z * .004 + 2) * 1.5 + .3)) * (1.0 + .6 * r)
+		d += A2 * (rr * rr * 1.6 - .55 + hum) * amp
 	return d * m
 
 ## the sea floor between grid points, rounded off (a cubic B-spline over the 4 × 4 points round it) instead
@@ -933,13 +994,13 @@ func load_game() -> bool:
 	# everything you've earned; rebuild the water from your ledger (the same liters gone, from the new
 	# sea), and put you, the boat and your field pumps back at the shack
 	if int(S.get("ver", 2)) < 3: migrate_island()
-	elif int(S.get("ver", 2)) < WORLD_VER: # version 4 reshaped the sea floor: same rebuild, its own note
+	elif int(S.get("ver", 2)) < WORLD_VER: # versions 4 and 5 reshaped the sea floor: same rebuild, its own note
 		migrate_island()
 		S.erase("migratedIsland")
 		S.migratedFloor = true
 	return true
 
-const WORLD_VER := 4
+const WORLD_VER := 5
 
 ## the Speed Boat is free; these make it bigger, faster, and give it tanks to haul water in
 var BOAT_UP := [
@@ -1405,6 +1466,8 @@ func mobs_done() -> void:
 	mob_queue = []
 var boardwalk: MultiMeshInstance3D # the planks from the shack to the depot
 var sea_extras: Node3D
+var caves: Node3D     # (caves.gd)
+var atlantis: Node3D  # (atlantis.gd)
 var night := 0.0 # 0 by day, 1 at night (set by World)
 var dusk := 0.0
 

@@ -91,7 +91,16 @@ void fragment() {
 		c = mix(c, c * 0.72, tuft * g_amt * (1.0 - smoothstep(30.0, 60.0, dist)));
 	}
 	// ---- cliffs: banded rock, stripes along the contour like Wind Waker's cliffs
-	vec3 rk = mix(s2l(vec3(0.66, 0.58, 0.52)), s2l(vec3(0.52, 0.45, 0.42)), step(0.5, fract(wp.y / 2.6 + vnt(q * 0.05) * 0.6)));
+	// (under water the bands soften into broad, uneven strata with patchy rock: the island's cliffs keep
+	// their crisp cartoon stripes, but a rough sea floor striped every 2.6 m looked like a contour map)
+	float bnd = step(0.5, fract(wp.y / 2.6 + vnt(q * 0.05) * 0.6));
+	float uw_k = smoothstep(10.0, 40.0, sea_level - wp.y);
+	if (uw_k > 0.0) {
+		float soft = smoothstep(0.25, 0.75, fract(wp.y / 9.0 + vnt(q * 0.018) * 1.8 + vnt(q * 0.09) * 0.5)) * 0.55 + vnt(q * 0.22) * 0.3;
+		bnd = mix(bnd, soft, uw_k);
+	}
+	vec3 rk = mix(s2l(vec3(0.66, 0.58, 0.52)), s2l(vec3(0.52, 0.45, 0.42)), bnd);
+	rk *= 1.0 + (vnt(q * 0.35) - 0.5) * 0.25 * uw_k;
 	rk = mix(rk, base * 0.9, deep * 0.5);
 	c = mix(c, rk, rock);
 	c *= patchy;

@@ -50,10 +50,16 @@ float rock_at(vec2 p) {
 }
 float sm(float t) { t = clamp(t, 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 // small-scale relief: sand ripples, broken rock on slopes (G.detail_at does the same on the CPU)
+uniform vec4 flat_sites[8]; // (as G.flat_sites) where the fine relief is smoothed away: Atlantis and the sea caves
 float detail_at(vec2 p) {
 	float x = p.x, z = p.y, m = 1.0;
+	for (int k = 0; k < 8; k++) {
+		vec4 f = flat_sites[k];
+		if (f.w <= 0.0 || abs(x - f.x) > f.w || abs(z - f.y) > f.w) continue;
+		m *= sm((length(p - f.xy) - f.z) / (f.w - f.z));
+	}
 	float ez74 = SHORE_Z - 74.0, ezb = SHORE_Z + 60.0;
-	if (z > ez74 && z < ezb) m = 1.0 - sm((z - ez74) / 12.0) * sm((ezb - z) / 12.0) * sm((x + 80.0) / 12.0) * sm((112.0 - x) / 12.0);
+	if (z > ez74 && z < ezb) m *= 1.0 - sm((z - ez74) / 12.0) * sm((ezb - z) / 12.0) * sm((x + 80.0) / 12.0) * sm((112.0 - x) / 12.0);
 	if (m <= 0.0) return 0.0;
 	float r = rock_at(p), b = base_at(p);
 	float d = sin((x * 0.8 + z * 0.6) * 1.9 + vnl(x * 0.05, z * 0.05) * 5.0) * 0.045 + vnl(x * 0.13 + 17.0, z * 0.13 + 5.0) * 0.2 + vnl(x * 0.5 + 3.0, z * 0.5 + 1.0) * 0.05;
@@ -73,6 +79,16 @@ float detail_at(vec2 p) {
 		float led = (floor(q) + sm((fract(q) - 0.35) / 0.3)) * 1.4;
 		float lump = vnl(x * 0.18 + 2.0, z * 0.18 + 8.0) * 0.55 + vnl(x * 0.45, z * 0.45 + 4.0) * 0.18;
 		d += A * mix(dun, led + lump - 2.0, sm((r - 0.05) / 0.5));
+	}
+	// (as in g.gd) knobbly ground at the 10-50 m scale below the shallows
+	float A2 = sm((-b - 25.0) / 120.0);
+	if (A2 > 0.0) {
+		float wx = vnl(x * 0.006 + 11.0, z * 0.006 + 3.0) * 30.0;
+		float wz = vnl(x * 0.006 + 7.0, z * 0.006 + 19.0) * 30.0;
+		float rr = 1.0 - abs(vnl((x + wx) * 0.02 + 5.0, (z + wz) * 0.02 + 1.0));
+		float hum = vnl((x + wx) * 0.045 + 2.0, (z + wz) * 0.045 + 9.0) * 0.6 + vnl(x * 0.09 + 4.0, z * 0.09 + 7.0) * 0.25;
+		float amp = (1.5 + 6.0 * sm((-b - 200.0) / 1500.0)) * (0.45 + 0.55 * sm(vnl(x * 0.004 + 1.0, z * 0.004 + 2.0) * 1.5 + 0.3)) * (1.0 + 0.6 * r);
+		d += A2 * (rr * rr * 1.6 - 0.55 + hum) * amp;
 	}
 	return d * m;
 }

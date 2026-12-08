@@ -51,6 +51,7 @@ func _ready() -> void:
 		mi.material_override = m
 		mi.extra_cull_margin = 16384
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.material_overlay = Highlight.material()
 		add_child(mi)
 		t_mms.append(mm)
 
@@ -76,6 +77,7 @@ func _cell(ci: int, cj: int) -> Array:
 		var z := (cj + rng.randf()) * TC
 		var gy := G.ground_at(x, z)
 		var d := -gy
+		if d > 20 and G.in_site(x, z): continue
 		if d < .6 or G.slope_at(x, z) > .8: continue
 		var pool: Array = SHALLOW if d < 40 else (MID if d < 500 else DEEP)
 		var kind: String = pool[rng.randi() % pool.size()]

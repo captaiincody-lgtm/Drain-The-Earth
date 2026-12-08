@@ -144,6 +144,11 @@ func _build_marks() -> void:
 		for r in sx.relics:
 			if sx.has_relic(r): _pin(Vector3(r.x, r.y, r.z), Color("ffd36a"), String(G.RELICS[int(r.id)].n), 220, 55)
 			elif lv >= 2: _pin(Vector3(r.x, r.y, r.z), Color("ffd36a"), "?", 220, 55)
+	# Atlantis (once you've found it or been told the way), and the sea caves you've explored
+	if G.S.get("atlFound", false) or G.S.get("atlHint", false):
+		_pin(Vector3(G.ATLANTIS.x, -2560, G.ATLANTIS.y), Color("7ff0e0"), "Atlantis" if G.S.get("atlFound", false) else "Atlantis?", 900, 90)
+	for c in G.cave_sites:
+		if Caves.visited(c): _pin(Vector3(c.x, c.y, c.z), Color("c9a2ff"), "Sea cave", 260, 50)
 	_build_regions()
 	_build_routes()
 	if G.boat and G.boat.placed: _pin(G.boat.position, Color("ff6a3d"), "Boat", 160, 50)
