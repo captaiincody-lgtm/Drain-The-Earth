@@ -626,8 +626,11 @@ func collect_secret(s: Dictionary, P) -> void:
 	G.popup(String(s.name) + " · +" + G.RD + G.money(v) + " · +%s%d" % [G.GM, gems])
 	if s.get("tape") != null:
 		var tp := int(s.tape)
-		if not S.tapes.has(tp): S.tapes.append(tp)
-		G.say("Mixtape found: %s! Play it on the radio at the Salt Shack." % G.sfx.song_for_tape(tp), 7)
+		var first: bool = not S.tapes.has(tp)
+		if first: S.tapes.append(tp)
+		G.say("Mixtape found: %s! It's on the radio now (and you can pick it at the Salt Shack any time)." % G.sfx.song_for_tape(tp), 7)
+		var si: int = G.sfx.song_index_for_tape(tp)
+		if first and si >= 0: G.sfx.set_song(si, false)
 	elif s.tier == 4:
 		G.say("Found: " + String(s.name), 5)
 	for q in 40: G.fx.emit(Vector3(s.x, s.y + 1, s.z), Vector3((P.x - s.x) * 1.5 + (randf() - .5) * 4, 3 + randf() * 6, (P.z - s.z) * 1.5 + (randf() - .5) * 4), 1, .22, Fx.GOLD, -10, .8)

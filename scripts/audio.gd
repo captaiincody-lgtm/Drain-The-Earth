@@ -600,10 +600,24 @@ func song_for_tape(tp: int) -> String:
 		if s.has("unlock") and s.unlock.has("tape") and int(s.unlock.tape) == tp: return s.n
 	return "?"
 
+## a new depth record unlocks that depth's song, and it starts playing there and then (the deepest
+## one, if you passed more than one at once), so the music changes as you go down
 func depth_unlocks(old: float, now: float) -> void:
-	for s in SONGS:
+	var pick := -1
+	for i in SONGS.size():
+		var s: Dictionary = SONGS[i]
 		if s.has("unlock") and s.unlock.has("depth") and old < s.unlock.depth and now >= s.unlock.depth:
-			G.say("%s m deep! New song on the radio: %s" % [G.fmt_int(s.unlock.depth), s.n], 6)
+			pick = i
+	if pick < 0: return
+	var sp: Dictionary = SONGS[pick]
+	G.say("%s m deep! Now playing: %s" % [G.fmt_int(sp.unlock.depth), sp.n], 6)
+	set_song(pick, false)
+## the same for a song you unlock another way (a mixtape)
+func song_index_for_tape(tp: int) -> int:
+	for i in SONGS.size():
+		var s: Dictionary = SONGS[i]
+		if s.has("unlock") and s.unlock.has("tape") and int(s.unlock.tape) == tp: return i
+	return -1
 
 func set_song(i: int, announce: bool) -> void:
 	G.S.song = i
