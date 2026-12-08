@@ -23,6 +23,7 @@ var dump := 0.0
 var walk := 0.0
 var dive := false
 var slide := false
+var slideT := 0.0 # (how long this slide has run: it wears out)
 var skim := false
 var usedDbl := false
 var runT := 0.0
@@ -495,14 +496,21 @@ func update(dt: float) -> void:
 					for i in 3: emit(Vector3(x + wx * .3, y + .1, z + wz * .3), Vector3((rnd() - .5) * 2 - wx * 1.5, -1 - rnd(), (rnd() - .5) * 2 - wz * 1.5), .7, .16, Fx.DUST, -6, 1.5)
 				emit(Vector3(x + wx * .2, y + 1.2, z + wz * .2), Vector3((rnd() - .5) * .8, -.5, (rnd() - .5) * .8), .6, .12, Fx.DUST, -8, 1)
 	elif slide: # ---- belly slide: friction, gravity pulls you downhill, gentle steering ----
+		slideT += dt
 		var fr := maxf(1.2, 6 - 1.6 * S.slick)
 		var pull = 22.0 + 9 * S.slick
 		var g := G.grad_at(x, z)
+		# a slide wears out: after a couple of seconds the friction builds, and the downhill boost fades,
+		# so even a kilometre-long slope (or a slick belly on the flat) brings you to a stop
+		var tire := clampf((slideT - 2.0) / 4.0, 0, 1)
 		if not skim:
 			# gravity along the slope: steeper hills pull harder, and going downhill there's little friction
-			vx -= g.x * pull * dt; vz -= g.y * pull * dt
+			vx -= g.x * pull * (1 - .7 * tire) * dt; vz -= g.y * pull * (1 - .7 * tire) * dt
 			var downhill := -(vx * g.x + vz * g.y) / maxf(.001, Vector2(vx, vz).length())
-			if downhill > .05: fr *= clampf(1 - downhill * 2.5, .15, 1)
+			if downhill > .05: fr *= lerpf(clampf(1 - downhill * 2.5, .15, 1), 1.0, tire)
+		fr *= 1 + 3 * tire
+		# pull back against the way you're going to brake hard
+		if ml > 0 and (mx * vx + mz * vz) < -.5 * Vector2(vx, vz).length(): fr += 30
 		var sp := Vector2(vx, vz).length()
 		var ns := maxf(0, sp - fr * dt)
 		if sp > 0:
@@ -523,7 +531,12 @@ func update(dt: float) -> void:
 			AN.slideSnd = .11
 			G.sfx.play("slide")
 		if onG and randf() < dt * 30: emit(Vector3(x - sin(face) * .6, y + .05, z - cos(face) * .6), Vector3((rnd() - .5) * 2, 1 + rnd(), (rnd() - .5) * 2), .5, .2, Fx.FOAM if skim else (Fx.SAND if -gy < 200 else Fx.DUST), -6, 2)
-		if sp < 1.4 or jump_buf > 0:
+		var get_up: bool = tapE or G.key(KEY_C) # (E or C: get up off your belly, keeping a bit of the speed)
+		if get_up and not jump_buf > 0:
+			tapE = false
+			vx *= .35; vz *= .35
+			AN.sqV += 2
+		if sp < 1.4 or jump_buf > 0 or get_up:
 			slide = false; skim = false
 			if jump_buf > 0:
 				jump_buf = 0
@@ -694,6 +707,7 @@ func update(dt: float) -> void:
 	if climb:
 		onG = false
 	elif (slide or dive) and S.skim and surf2 > g2 + .3 and y <= surf2 + .05 and Vector2(vx, vz).length() > 7: # skimming: a fast slide rides on the water
+		if not slide: slideT = 0.0
 		y = surf2; vy = 0; onG = true; skim = true; slide = true; dive = false
 		AN.skimT -= dt
 		if AN.skimT <= 0:
@@ -708,7 +722,7 @@ func update(dt: float) -> void:
 				var imp := maxf(0, -oldVy)
 				var dsoil := -g2 < 200
 				if dive:
-					dive = false; slide = true
+					dive = false; slide = true; slideT = 0.0
 					AN.sqV -= 2
 					G.sfx.land(maxf(6, imp * .6))
 					for i in 20: emit(Vector3(x, g2 + .05, z), Vector3((rnd() - .5) * 4 + vx * .2, 1 + rnd() * 2, (rnd() - .5) * 4 + vz * .2), .6, .24, Fx.SAND if dsoil else Fx.DUST, -5, 2)

@@ -555,7 +555,7 @@ func hud_update(P: Player, cam: Camera3D) -> void:
 	elif P.onG and G.beach.near_chair(P) != null: msg = "E: kick back in the beach chair"
 	elif G.depot.near_radio(P): msg = "E: change the radio station · now: " + String(G.sfx.SONGS[S.song].n)
 	elif P.dump > 0: msg = "Pouring…"
-	elif P.slide: msg = "Skimming! Space to hop up" if P.skim else "Wheee! Space to hop up"
+	elif P.slide: msg = ("Skimming!" if P.skim else "Wheee!") + " Space to hop up · E or C to stand · pull back to brake"
 	elif P.climb: msg = ("Wall running!" if P.wall_run else "Climbing · push into the wall to go up · Space to wall-jump · pull away to let go" + (" · hold Shift to wall-run" if S.get("wallrun", 0) else ""))
 	elif G.relay and G.relay.held: msg = "Dragging the Drain Cart · let go of E to set it down (%d / %d m of hose)" % [int(G.relay.hose_dist(G.relay.pos())), int(G.relay.max_len())]
 	elif G.relay and G.relay.owned() and S.carry <= 0 and Vector2(P.x - G.relay.handle().x, P.z - G.relay.handle().y).length() < 1.8: msg = "Hold E at the handle and walk to drag the Drain Cart"
@@ -633,7 +633,7 @@ func _hud_clean(P: Player, cam: Camera3D) -> void:
 	elif cw and cw.rescue_hint(P) != "": msg = cw.rescue_hint(P)
 	elif cw and cw.wreck_hint(P) != "": msg = cw.wreck_hint(P)
 	elif P.dump > 0: msg = "Recycling…"
-	elif P.slide: msg = "Wheee! Space to hop up"
+	elif P.slide: msg = "Wheee! Space to hop up · E or C to stand · pull back to brake"
 	elif P.climb: msg = "Climbing · push into the wall to go up · Space to wall-jump · pull away to let go"
 	elif G.robot.AN.steepT > 0: msg = "Too steep to stand on! Push into the slope to climb it"
 	elif P.draining: msg = "Draining down the hose: a full load takes %s s (Hose Pump %d/%d)" % [G._secs(G.relay.tank_secs()), int(S.get("relayPump", 0)), G.relay.FLOW.size() - 1]
