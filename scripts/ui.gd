@@ -515,7 +515,7 @@ func hud_update(P: Player, cam: Camera3D) -> void:
 	Achievements.update()
 	_update_project()
 	_update_boost_list()
-	ctext.text = "%s: %s / %s L\n%s: %s L/s" % [G.TANKS[S.tank].n, G.big(S.carry), G.big(G.cap()), G.ARMS[S.arm].n, G.big(G.fill_rate())]
+	ctext.text = "%s: %s / %s L\n%s: %s" % [G.TANKS[S.tank].n, G.big(S.carry), G.big(G.cap()), G.ARMS[S.arm].n, (G.big(G.fill_rate() * 1.2) + " L a dunk") if S.arm == 0 else (G.big(G.fill_rate()) + " L/s")]
 	if int(S.get("boatTank", 0)) > 0: ctext.text += "\nBoat tanks: %s / %s L%s" % [G.big(S.boatWater), G.big(G.boat_cap()), " · intake on" if S.get("boatIntake", false) else ""]
 	jrow.visible = S.jet > 0
 	if S.jet:
@@ -566,7 +566,8 @@ func hud_update(P: Player, cam: Camera3D) -> void:
 	elif np >= 0: msg = "F: pick up this field pump"
 	elif full: msg = "Full: press Q to send it home" if S.portal else "Full! Carry it back to the depot"
 	elif lk != null and lk != G.sea: msg = "Trapped lake: hold E to scoop" + (" · F to place a field pump" if S.pumps.size() < S.fp else "")
-	elif lk != null: msg = ("Pumping…" if S.arm else "Scooping…") if P.scoop else ("Hold E to pump" if S.arm else "Hold E to scoop")
+	elif lk != null and S.arm == 0: msg = "Splash!" if P.dunk > 0 else "E: dunk your hand in for a handful (hold it to keep scooping)"
+	elif lk != null: msg = "Pumping…" if P.scoop else "Hold E to pump"
 	elif sea_hint != "": msg = sea_hint
 	else:
 		var ns = null
@@ -2283,9 +2284,9 @@ func _intro_for_mode() -> void:
 		return
 	_overlay("A public works project", "Drain the Earth", [
 		"There are 1.335 quintillion cubic meters of water in Earth's oceans. That's 1,335,000,000,000,000,000,000 liters. Somebody has to get rid of it. You are a small robot.",
-		"Your right hand is a little scoop, and there's a water bottle on your back. Fill it at the shore, carry it up the boardwalk and pour it into the depot to earn Robo-Dollars. Right now the depot is a water bottle too. It gets bigger every time you fill it.",
+		"Your right hand is a little scoop, and there's a water bottle on your back. Dunk your hand in at the shore a few times to fill it, carry it up the boardwalk and pour it into the depot to earn Robo-Dollars. Right now the depot is a water bottle too. It gets bigger every time you fill it.",
 		"Everything is to scale: the deepest trench is really 10,935 meters down. Cliffs can be climbed, and there's a flying umbrella in the Workshop."],
-		[["W A S D", "Walk and swim"], ["Hold E", "Scoop water · at the depot, pour it in"], ["Walk into a cliff", "Climb it"], ["Shift", "Sprint"], ["Space, Space", "Jump, then dive onto your belly"], ["Tab", "Workshop: upgrades, customizing, settings"], ["Drag / Scroll", "Turn and zoom the camera"]],
+		[["W A S D", "Walk and swim"], ["E", "Dunk your hand in the water (hold E to pump, once you have a pump) · at the depot, pour it in"], ["Walk into a cliff", "Climb it"], ["Shift", "Sprint"], ["Space, Space", "Jump, then dive onto your belly"], ["Tab", "Workshop: upgrades, customizing, settings"], ["Drag / Scroll", "Turn and zoom the camera"]],
 		"Your machines pump from the open ocean. When it drops below a ridge, the water behind it is cut off into a lake, and that's on you.",
 		"Power on", func(): G.main.start_game())
 

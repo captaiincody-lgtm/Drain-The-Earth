@@ -396,13 +396,14 @@ func animate(dt: float, P: Player) -> void:
 	var s := clampf(AN.sq, -.35, .4)
 	var rig := part("rig")
 	rig.scale = Vector3(1 - s * .45, 1 + s, 1 - s * .45)
-	AN.crouch = G.damp(AN.crouch, .17 if P.crouch else (.1 if P.scoop else (.03 if P.dump > 0 else 0.0)), 14.0 if P.crouch else 10.0, dt)
+	AN.crouch = G.damp(AN.crouch, .17 if P.crouch else (.1 if P.scoop or P.dunk > 0 else (.03 if P.dump > 0 else 0.0)), 14.0 if P.crouch else 10.0, dt)
 	part("torso").position.y = .42 - AN.crouch
 	# DJ Woofer's party: everybody dances (walking or standing still), in time with the song
 	var dancing: bool = G.events != null and G.events.partying() and P.onG and not P.swim and not P.climb and not P.slide and not P.dive and not P.scoop and P.dump <= 0 and AN.sitk < .01
 	var beat := G.time * TAU * 124.0 / 60.0 / 2
 	rig.position.y = ((absf(sin(P.walk)) * .07 * minf(norm, 1) * (.4 if P.crouch else 1.0)) if P.onG and moving and not P.swim and not P.slide else 0.0) + (sin(t_ * 3) * .05 if swimming else 0.0) + (sin(t_ * 2.2) * .012 if not moving and P.onG and not P.slide and not steepV else 0.0) + AN.pitch * .28 + (absf(sin(P.climbPh)) * .05 if P.climb else 0.0)
-	rig.rotation = Vector3(AN.lean + (.35 if P.scoop else 0.0) + AN.pitch + ((1 - AN.flip) * PI * 2 if AN.flip > 0 else 0.0), 0, AN.roll + (sin(t_ * 3) * .08 if swimming else 0.0))
+	var dunk_lean := sin(clampf(1.0 - P.dunk / P.DUNK, 0, 1) * PI) * .4 if P.dunk > 0 else 0.0
+	rig.rotation = Vector3(AN.lean + (.35 if P.scoop else 0.0) + dunk_lean + AN.pitch + ((1 - AN.flip) * PI * 2 if AN.flip > 0 else 0.0), 0, AN.roll + (sin(t_ * 3) * .08 if swimming else 0.0))
 	if dancing: # bounce on the beat and sway the hips
 		rig.position.y += absf(sin(beat)) * .12
 		rig.rotation.z += sin(beat) * .16
@@ -472,6 +473,11 @@ func animate(dt: float, P: Player) -> void:
 		if t == 0:
 			aP = .02 if P.scoop else -.22
 			bP = -1.02 + sin(t_ * 16) * .14 if P.scoop else -1.25 - AN.dumpArm * .7 + (sin(P.walk * 2) * .05 if moving else 0.0)
+			if P.dunk > 0: # the dunk: reach forward and down into the water, then lift the handful up
+				var k := 1.0 - P.dunk / P.DUNK
+				var dip := sin(minf(k / .55, 1.0) * PI * .5) if k < .55 else 1.0 - G.smooth((k - .55) / .45)
+				bP = lerpf(-1.25, -.35, dip) - (.35 * sin(clampf((k - .55) / .45, 0, 1) * PI) if k > .55 else 0.0)
+				aP = .05
 		else:
 			aP = .26
 			bP = -1.05 + sin(t_ * 16) * .05 if P.scoop else -.58 - AN.dumpArm * .85 + (sin(P.walk) * .25 * minf(norm, 1) if moving else sin(t_ * 2) * .03)
@@ -535,7 +541,7 @@ func animate(dt: float, P: Player) -> void:
 	elif AN.ouch > 0 or steepV: expr = "ouch"
 	elif P.climb: expr = "scoop"
 	elif P.dump > 0: expr = "pour"
-	elif P.scoop: expr = "scoop"
+	elif P.scoop or P.dunk > 0: expr = "scoop"
 	elif flying: expr = "happy"
 	elif not P.onG and not P.swim: expr = "jump"
 	elif AN.happy > 0: expr = "happy"
@@ -552,7 +558,7 @@ func animate(dt: float, P: Player) -> void:
 		hy = clampf(atan2(sin(atan2(to.x, to.z) - P.face), cos(atan2(to.x, to.z) - P.face)), -1.0, 1.0)
 	if AN.sitk > .5: hy = sin(t_ * .3) * .15
 	head.rotation.y = G.damp(head.rotation.y, hy, 4, dt)
-	head.rotation.x = G.damp(head.rotation.x, .35 if P.scoop else (-.4 if P.dive or P.slide or P.climb else (-.3 if vSwim and P.vy > 0 else 0.0)), 6, dt)
+	head.rotation.x = G.damp(head.rotation.x, .35 if P.scoop or P.dunk > 0 else (-.4 if P.dive or P.slide or P.climb else (-.3 if vSwim and P.vy > 0 else 0.0)), 6, dt)
 	# antenna spring + beacon blink
 	var ax: float = (P.vx - AN.pvx) / maxf(dt, 1e-3)
 	var az: float = (P.vz - AN.pvz) / maxf(dt, 1e-3)

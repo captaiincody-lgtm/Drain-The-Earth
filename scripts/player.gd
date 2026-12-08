@@ -14,6 +14,11 @@ var coy := 0.0
 var swim := false
 var rest := false
 var scoop := false
+## the cupped hand doesn't suck water up: you dunk it in and lift out a handful (about a quarter of a
+## liter, more with its upgrades). dunk counts down through one dip; hold E and it dips again
+const DUNK := .7
+var dunk := 0.0
+var dunk_done := true
 var dump := 0.0
 var walk := 0.0
 var dive := false
@@ -163,6 +168,46 @@ func finish_dump() -> void:
 	G.fun.on_pour()
 	G.popup(("+" + G.load_txt(c) + " recycled" if G.clean else "+" + G.vol(c)) + " · +" + G.RD + G.money(paid))
 	G.depot.money_pop(paid)
+
+## the cupped hand: one dip into the water in front of you, and a handful lifted out at the bottom of it
+func _dunk(dt: float, want: bool, lk) -> void:
+	var S: Dictionary = G.S
+	if dunk <= 0:
+		if not want: return
+		dunk = DUNK
+		dunk_done = false
+		return
+	dunk -= dt
+	if not dunk_done and dunk <= DUNK * .45: # the hand is in the water
+		dunk_done = true
+		var fx_at := Vector3(x + sin(face) * 1.0, y, z + cos(face) * 1.0)
+		var sw := G.surface_at(fx_at.x, fx_at.z)
+		if sw.size(): fx_at.y = float(sw[0])
+		var got := 0.0
+		if lk != null and S.carry < G.cap():
+			got = G.take_liters(lk, minf(G.cap() - S.carry, G.fill_rate() * 1.2))
+			S.carry += got
+			if randf() < G.crit_chance() * .7: # Lucky Gulp: a big gulp straight to the depot, paid double
+				var gulp := G.take_liters(lk, G.fill_rate() * 5)
+				G.fx.big_splash(fx_at, 6)
+				G.overflow(gulp, 2.0)
+		if swim and y < fx_at.y - 1.0:
+			for i in 10: emit(G.robot.hand_pos() + Vector3(rnd() - .5, rnd() - .5, rnd() - .5) * .5, Vector3((rnd() - .5) * 1.5, 1 + rnd() * 1.5, (rnd() - .5) * 1.5), .6, .08, Fx.BUBBLE, 1.0, 1.0)
+		else:
+			G.fx.small_splash(fx_at)
+			G.add_splash(fx_at.x, fx_at.z, .35)
+			G.fx.ripple(fx_at, 1.2, 1.0, .5, .35)
+		G.sfx.play_at("scoop", .9, .9 + rnd() * .25)
+		if got > 0: G.popup("+" + G.vol(got))
+		if S.carry >= G.cap() - 1e-6:
+			S.carry = G.cap()
+			AN().happy = 1
+			G.popup("Full!")
+	if dunk <= 0:
+		dunk = 0.0
+		if want and S.carry < G.cap() and lk != null: # holding E: dip again
+			dunk = DUNK
+			dunk_done = false
 
 ## Cannonball Scoop: a hard splash fills part of your tank from the water you landed in
 func _cannonball(impact: float) -> void:
@@ -758,7 +803,9 @@ func update(dt: float) -> void:
 			G.depot.money_pop(drain_pay)
 			drain_got = 0.0
 			drain_pay = 0.0
-	scoop = not G.clean and dump <= 0 and keyE and not G.menu_open and lk != null and not G.depot.near_radio(self) and not slide and not dive and not climb and not jetting and not (near and S.carry > 0) and not (G.relay and (G.relay.held or (S.carry > 0 and G.relay.near_funnel(self)))) and S.carry < G.cap()
+	var want_scoop: bool = not G.clean and dump <= 0 and keyE and not G.menu_open and lk != null and not G.depot.near_radio(self) and not slide and not dive and not climb and not jetting and not (near and S.carry > 0) and not (G.relay and (G.relay.held or (S.carry > 0 and G.relay.near_funnel(self)))) and S.carry < G.cap()
+	scoop = want_scoop and S.arm > 0
+	_dunk(dt, want_scoop and S.arm == 0, lk)
 	if scoop:
 		var amt := minf(G.cap() - S.carry, G.fill_rate() * dt)
 		S.carry += G.take_liters(lk, amt)
