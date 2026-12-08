@@ -71,6 +71,7 @@ func _mat(L: float, amp: float, freq: float, wave: float, ph: float, lateral := 
 	m.set_shader_parameter("phase", ph)
 	m.set_shader_parameter("lateral", 1.0 if lateral else 0.0)
 	m.set_shader_parameter("glow", glow)
+	m.set_shader_parameter("big", 1.0 if L >= 8.0 else 0.0) # (whales, giant squid, the leviathan: seen from far off)
 	return m
 
 ## how high its back rises above its middle (so a surfaced whale shows just its back)

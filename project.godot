@@ -42,3 +42,11 @@ sick={
 "type": "float",
 "value": 0.0
 }
+uw_fog={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+uw_see={
+"type": "float",
+"value": 0.0
+}

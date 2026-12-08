@@ -271,6 +271,15 @@ func _update_streams(dt: float, P: Player) -> void:
 	var hp: Vector3 = G.robot.hand_pos()
 	var t_ := G.time
 	intake.on = G.damp(intake.on, 1.0 if P.scoop else 0.0, 14.0 if P.scoop else 8.0, dt)
+	# under water there's no stream from the surface: the water swirls straight into the intake
+	var hw := G.water_at(hp.x, hp.z)
+	var sub: bool = hw.size() > 0 and hp.y < float(hw[0]) - .25
+	if sub:
+		intake.m.visible = false
+		whirl.visible = false
+		if P.scoop: _suck(dt, hp, tier)
+		_update_pour(dt, P, hp)
+		return
 	intake.m.visible = intake.on > .02
 	whirl.visible = intake.on > .02 and tier > 0
 	if intake.m.visible:
@@ -298,6 +307,25 @@ func _update_streams(dt: float, P: Player) -> void:
 		if G.robot.AN.ripT <= 0:
 			G.robot.AN.ripT = .28
 			ripple(A, 1 + tier * .3, .9, .45)
+	_update_pour(dt, P, hp)
+
+## (under water) little motes of water and bubbles spiralling into the intake from all around it
+var _suck_acc := 0.0
+func _suck(dt: float, hp: Vector3, tier: int) -> void:
+	var r := .9 + .25 * tier
+	_suck_acc += dt * (28.0 + 8.0 * tier)
+	while _suck_acc >= 1.0:
+		_suck_acc -= 1.0
+		var dir := Vector3(randf_range(-1, 1), randf_range(-.6, 1), randf_range(-1, 1)).normalized()
+		var p := hp + dir * r * randf_range(.7, 1.0)
+		var to := hp - p
+		var life := randf_range(.35, .55)
+		var tang := dir.cross(Vector3.UP).normalized() * .9 # (a little swirl)
+		emit(p, to / life + tang, life, randf_range(.06, .13), BUBBLE if randf() < .35 else WATER, 0.0, 0.0)
+
+func _update_pour(dt: float, P: Player, hp: Vector3) -> void:
+	var tier: int = G.S.arm
+	var t_ := G.time
 	pour.on = G.damp(pour.on, 1.0 if P.dump > 0 else 0.0, 16.0 if P.dump > 0 else 7.0, dt)
 	pour.m.visible = pour.on > .02
 	if pour.m.visible:

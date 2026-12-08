@@ -189,7 +189,7 @@ func spawn(c: Dictionary, near: bool) -> void:
 		var a := randf() * TAU
 		# when you're swimming, fish turn up closer and around your depth, so the deep isn't empty
 		var rr := (45.0 if near else 4.0) + randf() * 170
-		if p_swim: rr = (22.0 if near else 4.0) + randf() * 75
+		if p_swim: rr = (22.0 if near else 4.0) + randf() * 100
 		var x := cx + cos(a) * rr
 		var z := cz + sin(a) * rr
 		var bot := G.ground_at(x, z)
@@ -262,7 +262,7 @@ func update(dt0: float) -> void:
 					buf.append_array(c.row)
 					continue
 				dt = dt0 * every
-			if c.dead or d2 > (130 * 130 if p_swim else 230 * 230) or (p_swim and not c.dead and absf(c.y - cy) > 120 and c.has("row")):
+			if c.dead or d2 > (170 * 170 if p_swim else 230 * 230) or (p_swim and not c.dead and absf(c.y - cy) > 120 and c.has("row")):
 				if c.dead and c.t > 0: c.t -= dt
 				elif spawn_budget > 0:
 					spawn_budget -= 1 # only a few new creatures per frame, so respawns never stack up into a hitch

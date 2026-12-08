@@ -10,7 +10,7 @@ extends Node3D
 ## weeds lie flat and brown, corals bleach. Sea grapes let out bubbles.
 
 const CC := 32.0
-const R := 3        # cells each way that are filled in (kelp: one more, it's tall)
+const R := 4        # cells each way that are filled in (kelp: one more, it's tall)
 
 # per model: shader mode (flora.gdshader), sway, how pale it goes dry, glow, the most at once, tints
 const KINDS := {
@@ -74,7 +74,7 @@ func _ready() -> void:
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
 		mm.mesh = _mesh(k)
-		mm.instance_count = int(d.cap)
+		mm.instance_count = int(float(d.cap) * 1.7) # (the caps were sized for 7 × 7 cells; it shows 9 × 9 now)
 		mm.visible_instance_count = 0
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
