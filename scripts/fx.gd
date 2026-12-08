@@ -329,7 +329,7 @@ func _update_pour(dt: float, P: Player, hp: Vector3) -> void:
 	pour.on = G.damp(pour.on, 1.0 if P.dump > 0 else 0.0, 16.0 if P.dump > 0 else 7.0, dt)
 	pour.m.visible = pour.on > .02
 	if pour.m.visible:
-		var pr: Vector3 = G.depot.pour_point()
+		var pr: Vector3 = G.depot.pour_to(Vector3(P.x, P.y, P.z))
 		var d := Vector2(pr.x - hp.x, pr.z - hp.z).length()
 		var arc := .5 + d * .28
 		var on: float = pour.on

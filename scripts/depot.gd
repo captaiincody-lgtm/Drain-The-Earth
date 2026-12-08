@@ -367,6 +367,47 @@ func box() -> AABB:
 		return AABB(a.position + g.position, a.size)
 	var r: float = cur.get("r", 2.0)
 	return AABB(g.position - Vector3(r, 0, r), Vector3(2 * r, 2, 2 * r))
+## the round wall of a tank or silo (x, z, radius), from the model's upper half, so the ladders, pipes and
+## chutes at its foot don't stretch it
+func _tank() -> Vector3:
+	if cur.has("tank"): return cur.tank
+	var a := box()
+	var t := Vector3(a.get_center().x, a.get_center().z, minf(a.size.x, a.size.z) * .5)
+	var g: Node3D = cur.g
+	var m = g.get_meta("model") if g.has_meta("model") else null
+	if m is MeshInstance3D:
+		var mi: MeshInstance3D = m
+		var lo := Vector2(1e9, 1e9)
+		var hi := Vector2(-1e9, -1e9)
+		var top := a.position.y + a.size.y * .55
+		for si in mi.mesh.get_surface_count():
+			for v in mi.mesh.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]:
+				var w: Vector3 = mi.transform * Vector3(v) + g.position
+				if w.y < top: continue
+				lo = Vector2(minf(lo.x, w.x), minf(lo.y, w.z))
+				hi = Vector2(maxf(hi.x, w.x), maxf(hi.y, w.z))
+		if hi.x > lo.x: t = Vector3((lo.x + hi.x) * .5, (lo.y + hi.y) * .5, minf(hi.x - lo.x, hi.y - lo.y) * .5)
+	cur.tank = t
+	return t
+## how far (x, z) is from the container's walls (0 inside it): round for the tanks and silos, a box for the rest
+func edge_dist(x: float, z: float) -> float:
+	var a := box()
+	if stage_i >= 6:
+		var tk := _tank()
+		return maxf(0.0, Vector2(x, z).distance_to(Vector2(tk.x, tk.y)) - tk.z)
+	return Vector2(maxf(maxf(a.position.x - x, x - a.end.x), 0.0), maxf(maxf(a.position.z - z, z - a.end.z), 0.0)).length()
+## where a pour from `from` lands: the small containers' middle; inside the pool's near edge; the near wall of a tank
+func pour_to(from: Vector3) -> Vector3:
+	if not cur or stage_i < 5 or Vector2(from.x, from.z).distance_to(dump_point()) < 4.0: return pour_point()
+	var a := box()
+	if stage_i == 5:
+		return Vector3(clampf(from.x, a.position.x + 1.5, a.end.x - 1.5), a.end.y - .4, clampf(from.z, a.position.z + 1.5, a.end.z - 1.5))
+	var tk := _tank()
+	var c := Vector2(tk.x, tk.y)
+	var d := Vector2(from.x, from.z) - c
+	if d.length() < .01: d = Vector2(0, -1)
+	var w := c + d.normalized() * tk.z
+	return Vector3(w.x, float(cur.pour.y), w.y)
 ## where the hose plugs in: low on the container's east side, half way along it
 func hose_inlet() -> Vector3:
 	var a := box()

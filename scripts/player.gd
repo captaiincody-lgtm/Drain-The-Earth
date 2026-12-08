@@ -97,7 +97,9 @@ func reach_lake():
 func at_depot() -> bool:
 	var dp: Vector2 = G.depot.dump_point()
 	var r: float = 3.2 if G.depot.stage_i >= 5 else maxf(2.6, minf(6, G.depot.stage_r() * .5))
-	return Vector2(x - dp.x, z - dp.y).length() < r + G.pour_range() and y < G.depot.depot_y + 3 + G.pour_range() * .5
+	if y >= G.depot.depot_y + 3 + G.pour_range() * .5: return false
+	# any side of the container will do, not just the front by the chute
+	return Vector2(x - dp.x, z - dp.y).length() < r + G.pour_range() or G.depot.edge_dist(x, z) < 2.2 + G.pour_range()
 
 func near_pump() -> int:
 	var pumps: Array = G.S.pumps
