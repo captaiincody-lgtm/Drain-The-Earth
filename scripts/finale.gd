@@ -381,6 +381,7 @@ func _finish() -> void:
 	cam_on = false
 	G.S.won = true
 	G.S.dry = true
+	G.unlock_clean() # (finishing Drain the Earth opens up Clean the Earth on the title menu)
 	for b in bars:
 		b.offset_bottom = 0 if b == bars[0] else b.offset_bottom
 	bars[0].offset_bottom = 0

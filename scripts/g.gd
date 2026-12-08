@@ -852,20 +852,52 @@ func has_save(m: String) -> bool:
 	var o = JSON.parse_string(FileAccess.get_file_as_string(p))
 	return typeof(o) == TYPE_DICTIONARY and o.has("S") and o.S.get("started", false)
 ## which game to boot into: --mode=clean on the command line, else the one you last played
+var boot_action := "" # (what the title menu asked for before a restart: "play" a save, or start a "new" world)
 func load_mode() -> void:
 	var m := "drain"
 	var cf := ConfigFile.new()
-	if cf.load(MODE_CFG) == OK: m = String(cf.get_value("game", "mode", "drain"))
+	if cf.load(MODE_CFG) == OK:
+		m = String(cf.get_value("game", "mode", "drain"))
+		boot_action = String(cf.get_value("game", "boot", ""))
+		if boot_action != "":
+			cf.set_value("game", "boot", "")
+			cf.save(MODE_CFG)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--mode="): m = a.substr(7)
 	set_mode(m, false)
+func _cfg_set(key: String, v) -> void:
+	var cf := ConfigFile.new()
+	cf.load(MODE_CFG) # (keep what else is in there)
+	cf.set_value("game", key, v)
+	cf.save(MODE_CFG)
 func set_mode(m: String, remember := true) -> void:
 	mode = "clean" if m == "clean" else "drain"
 	save_path = save_of(mode)
-	if remember:
-		var cf := ConfigFile.new()
-		cf.set_value("game", "mode", mode)
-		cf.save(MODE_CFG)
+	if remember: _cfg_set("mode", mode)
+## what the next launch should do without stopping at the title menu (see load_mode)
+func set_boot(action: String) -> void: _cfg_set("boot", action)
+## Clean the Earth opens up once you've finished Drain the Earth (or if you've already a Clean world going)
+func clean_unlocked() -> bool:
+	var cf := ConfigFile.new()
+	if cf.load(MODE_CFG) == OK and bool(cf.get_value("game", "cleanUnlocked", false)): return true
+	if has_save("clean"): return true
+	return bool(save_info("drain").get("won", false))
+func unlock_clean() -> void: _cfg_set("cleanUnlocked", true)
+## a save's headline numbers, for the title menu's Load Game list ({} when there's no game there)
+func save_info(m: String) -> Dictionary:
+	var p := save_of(m)
+	if not FileAccess.file_exists(p): return {}
+	var o = JSON.parse_string(FileAccess.get_file_as_string(p))
+	if typeof(o) != TYPE_DICTIONARY or not o.has("S") or not o.S.get("started", false): return {}
+	var s: Dictionary = o.S
+	var D := float(s.get("D", 0.0))
+	var st := STAGES.size() - 1
+	for i in STAGES.size():
+		if D < float(STAGES[i][0]):
+			st = i
+			break
+	return {"played": float(s.get("played", 0.0)), "saved": float(s.get("saved", 0.0)), "won": bool(s.get("won", false)), "D": D,
+		"stage": String(STAGES[st][1]), "coins": float(s.get("coins", 0.0)), "kg": float(s.get("cleanKg", 0.0)), "pcs": int(s.get("cleanPcs", 0))}
 var S := {}
 
 func fresh() -> Dictionary:

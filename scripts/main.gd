@@ -232,8 +232,8 @@ func _boot() -> void:
 		var w0 := G.water_at(P.x, P.z)
 		if w0.size(): P.y = maxf(P.y, w0[0] - 1)
 		G.state = "end" if G.S.won else "play"
-		if G.S.won: ui.show_ending(false)
-		else:
+		if G.S.won and G.boot_action == "play": ui.show_ending(false)
+		elif not G.S.won:
 			var c := G.apply_offline(Time.get_unix_time_from_system() - float(G.S.saved)) # an hour of machine time at most
 			if c > 0: get_tree().create_timer(.4).timeout.connect(func(): G.say("While you were away, your machines drained %s." % G.vol(c), 8))
 		if G.S.get("migratedIsland", false):
@@ -255,7 +255,6 @@ func _boot() -> void:
 		P.y = G.ground_at(P.x, P.z)
 		G.S.maxTrap = -1
 		G.state = "intro"
-		ui.show_intro()
 	if G.clean: G.clean.recount()
 	if G.S.maxTrap < 0: G.S.maxTrap = G.trapped_count()
 	robot.apply_look()
@@ -282,6 +281,16 @@ func _boot() -> void:
 	audio.set_song(G.S.song, false)
 	audio.apply_vol()
 	cam_tgt = Vector3(P.x, P.y + 1, P.z)
+	# what's on screen first: the title menu, unless the menu itself just restarted the game to play a
+	# save (boot "play") or start a new world in the other game (boot "new")
+	if G.boot_action == "new":
+		new_world()
+		G.state = "intro"
+		ui.intro_for_mode()
+	elif G.boot_action == "play" and saved: pass
+	else:
+		G.state = "menu"
+		ui.show_title()
 	_warmup_start()
 
 # ---------------------------------------------------------------- shader warm-up
@@ -377,11 +386,50 @@ func choose_mode(m: String) -> void:
 		RenderingServer.global_shader_parameter_set("sick", 0.0)
 	G.S.mode = G.mode
 
-## switch to the other game: save this one, then restart the game into the other's save
-func restart_into(m: String) -> void:
+## switch to the other game: save this one, then restart the game into the other's save (straight
+## into play, or a new world there: see G.set_boot)
+func restart_into(m: String, boot := "play") -> void:
 	save()
 	G.set_mode(m)
+	G.set_boot(boot)
 	OS.set_restart_on_exit(true, OS.get_cmdline_args())
+	get_tree().quit()
+
+# ---------------------------------------------------------------- the title menu's actions (ui.show_title)
+## carry on with a saved game: this one's already loaded behind the menu; the other game restarts into its save
+func play_save(m: String) -> void:
+	if m != G.mode or not G.S.started:
+		restart_into(m, "play")
+		return
+	ui.hide_overlay()
+	if G.S.won:
+		G.state = "end"
+		ui.show_ending(false)
+		return
+	G.state = "play"
+	audio.play("level")
+
+## a new world in game m (its save, if any, is replaced): the intro, then Power on
+func new_game(m: String) -> void:
+	if m != G.mode:
+		if G.S.started or G.has_save(m): # (this world has been played: the other game starts clean, from a restart)
+			restart_into(m, "new")
+			return
+		choose_mode(m) # (nothing's been played here yet: switch in place)
+	new_world()
+	G.state = "intro"
+	ui.intro_for_mode()
+
+## back to the title menu (from the pause menu): saved first
+func to_title() -> void:
+	if G.state == "play": save()
+	if ui.paused: ui.toggle_pause()
+	if G.menu_open: ui.toggle_menu(false)
+	G.state = "menu"
+	ui.show_title()
+
+func quit_game() -> void:
+	if G.state == "play": save()
 	get_tree().quit()
 
 func start_game() -> void:
@@ -525,6 +573,7 @@ func _process(delta: float) -> void:
 	# a true pause: no play time, no machines, no events, no sun moving (the waves still lap)
 	var sim := not ui.paused
 	G.time += dt
+	if G.state == "menu": yaw += dt * .05 # (the title menu: the camera slowly circles the robot)
 	world.set_time(G.time)
 	if G.state == "play" and sim:
 		P.yaw = yaw

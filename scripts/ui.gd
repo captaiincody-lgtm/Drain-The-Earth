@@ -1933,6 +1933,7 @@ func _pause_body(body: VBoxContainer) -> void:
 		G.main.save()
 		G.sfx.play("click")
 		G.say("Game saved.", 2)))
+	row.add_child(btn("Main menu", "ghost", func(): G.main.to_title()))
 	row.add_child(btn("Save and quit", "ghost", func():
 		G.main.save()
 		get_tree().quit()))
@@ -2009,6 +2010,7 @@ func _tab_settings(body: VBoxContainer) -> void:
 	left.add_child(h3("Save"))
 	left.add_child(lbl("Progress saves automatically. Machines keep working for up to 2 hours while you're away.", 13, Color("bcd6ea"), F.inter400, true))
 	var rb := btn("Reset progress", "ghost")
+	rb.visible = not settings_title
 	rb.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	rb.pressed.connect(func():
 		var now := Time.get_ticks_msec() / 1000.0
@@ -2021,11 +2023,12 @@ func _tab_settings(body: VBoxContainer) -> void:
 			rb.text = "Click again to reset")
 	left.add_child(rb)
 	var other := "drain" if G.clean else "clean"
-	var sw := btn("Play Drain the Earth instead" if G.clean else "Play Clean the Earth instead", "ghost")
-	sw.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	sw.pressed.connect(func(): G.main.restart_into(other))
-	left.add_child(sw)
-	left.add_child(lbl("Each game keeps its own save. Switching saves this one and restarts the game into the other" + (" (your world there is waiting)." if G.has_save(other) else ", starting a new world."), 12, Color("8fb3c8"), F.inter400, true))
+	if not settings_title and (other == "drain" or G.clean_unlocked()): # (Clean the Earth opens once Drain the Earth is finished)
+		var sw := btn("Play Drain the Earth instead" if G.clean else "Play Clean the Earth instead", "ghost")
+		sw.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		sw.pressed.connect(func(): G.main.restart_into(other, "play" if G.has_save(other) else "new"))
+		left.add_child(sw)
+		left.add_child(lbl("Each game keeps its own save. Switching saves this one and restarts the game into the other" + (" (your world there is waiting)." if G.has_save(other) else ", starting a new world."), 12, Color("8fb3c8"), F.inter400, true))
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(right)
@@ -2236,43 +2239,183 @@ func hide_overlay() -> void:
 	ov.visible = false
 	for c in ov.get_children(): c.queue_free()
 
-## a new world: first, which game
-func show_intro() -> void:
+# ---------------------------------------------------------------- the title menu
+## What you see when the game starts: New Game, Load Game, Settings, Quit, over the island (the camera
+## slowly circles the robot). New Game picks the game: Drain the Earth (recommended), or Clean the
+## Earth once you've finished draining it. Load Game lists each game's save. (main.gd: play_save,
+## new_game, to_title, quit_game)
+var title_view := ""
+var settings_title := false # (the settings panel opened from the title: no reset or game-switch buttons)
+func show_title(view := "") -> void:
+	title_view = view
 	for c in ov.get_children(): c.queue_free()
 	ov.visible = true
 	var bg := ColorRect.new()
-	bg.color = Color(3 / 255.0, 12 / 255.0, 22 / 255.0, .6)
+	var gm := ShaderMaterial.new()
+	gm.shader = preload("res://shaders/ui_grad.gdshader")
+	gm.set_shader_parameter("a", Color(3 / 255.0, 12 / 255.0, 22 / 255.0, .9)) # (dark behind the menu, the island showing on the right)
+	gm.set_shader_parameter("b", Color(3 / 255.0, 12 / 255.0, 22 / 255.0, .3))
+	bg.material = gm
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ov.add_child(bg)
-	var cc := CenterContainer.new()
-	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
-	ov.add_child(cc)
+	var m := MarginContainer.new()
+	m.set_anchors_preset(Control.PRESET_FULL_RECT)
+	for k in ["margin_left", "margin_right"]: m.add_theme_constant_override(k, 72)
+	for k in ["margin_top", "margin_bottom"]: m.add_theme_constant_override(k, 56)
+	ov.add_child(m)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 48)
+	m.add_child(h)
+	# the left column: the name, and the four buttons
+	var left := VBoxContainer.new()
+	left.custom_minimum_size.x = 360
+	left.add_theme_constant_override("separation", 12)
+	left.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_child(left)
+	left.add_child(lbl("A public works project", 15, C_SEA, F.inter600))
+	var t := lbl("Drain\nthe Earth", 76, C_SAND, F.baloo800)
+	t.add_theme_constant_override("line_spacing", -44)
+	t.add_theme_constant_override("outline_size", 14)
+	t.add_theme_color_override("font_outline_color", Color(.02, .08, .16, .8))
+	left.add_child(t)
+	left.add_child(lbl("…and, once it's dry, Clean the Earth" if G.clean_unlocked() else "One small robot. 1.335 quintillion cubic meters of water.", 15, Color("bcd6ea"), F.inter400, true))
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 18
+	left.add_child(gap)
+	var any_save := G.has_save("drain") or G.has_save("clean")
+	var items := [["New Game", "gold", "new"], ["Load Game", "sea", "load"], ["Settings", "ghost", "settings"], ["Quit", "ghost", "quit"]]
+	for it in items:
+		var key: String = it[2]
+		var b := btn(String(it[0]), String(it[1]), func():
+			if key == "quit": G.main.quit_game()
+			else: show_title("" if title_view == key else key))
+		b.custom_minimum_size = Vector2(320, 54)
+		b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		b.add_theme_font_size_override("font_size", 20)
+		if key == "load" and not any_save:
+			b.disabled = true
+			b.tooltip_text = "No saved games yet"
+		if key == title_view: # (the open panel's button: outlined in sand, with light text)
+			for st in ["normal", "hover", "pressed"]: b.add_theme_stylebox_override(st, sbox(Color(1, 1, 1, .1), 10, C_SAND, 2, Vector4(13, 9, 13, 9)))
+			for fc in ["font_color", "font_hover_color", "font_pressed_color"]: b.add_theme_color_override(fc, C_SAND)
+		left.add_child(b)
+	var foot := lbl("In the game, Esc opens the pause menu (and the way back here).", 12, C_MUT)
+	left.add_child(foot)
+	# the right: whichever panel's open
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_child(right)
+	match view:
+		"new": _title_new(right)
+		"load": _title_load(right)
+		"settings": _title_settings(right)
+		_:
+			if view.begins_with("confirm:"): _title_confirm(right, view.substr(8))
+
+func _title_panel(parent: Control, head: String, sub: String) -> VBoxContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", sbox(C_PANEL, 18, Color(120 / 255.0, 200 / 255.0, 1, .25), 1, Vector4(30, 26, 30, 26)))
-	p.custom_minimum_size.x = 700
-	cc.add_child(p)
+	p.add_theme_stylebox_override("panel", sbox(C_PANEL, 18, Color(120 / 255.0, 200 / 255.0, 1, .25), 1, Vector4(28, 24, 28, 24)))
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(p)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	p.add_child(v)
-	v.add_child(lbl("A new world", 14, C_SEA, F.inter600))
-	v.add_child(lbl("What's the job?", 46, C_SAND, F.baloo800))
-	v.add_child(lbl("Two games, one small robot. Each keeps its own save, and you can switch between them any time in Settings.", 15, Color("bcd6ea"), F.inter400, true))
+	v.add_child(lbl(head, 34, C_SAND, F.baloo800))
+	if sub != "": v.add_child(lbl(sub, 14, Color("bcd6ea"), F.inter400, true))
+	return v
+
+const MODES := {
+	"drain": ["Drain the Earth", "Empty the oceans. All of them: by hand to start with, then by machine. Every liter of the 1.335 quintillion counts, and everything is to scale, down to the bottom of the trench."],
+	"clean": ["Clean the Earth", "The sea is choked with trash, from the beach to the bottom of the trench. Pick it up, recycle it, and watch the ocean come back to life. A separate world with its own save."]}
+
+func _title_new(parent: Control) -> void:
+	var v := _title_panel(parent, "New Game", "Which job? Each game keeps its own save.")
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	v.add_child(row)
+	for m in ["drain", "clean"]:
+		var mm: String = m
+		var locked: bool = m == "clean" and not G.clean_unlocked()
+		var b: Button
+		if locked:
+			b = btn("Locked · finish Drain the Earth first", "ghost")
+			b.disabled = true
+		else:
+			b = btn("Start", "go", func():
+				if G.has_save(mm): show_title("confirm:" + mm)
+				else: G.main.new_game(mm))
+		var tagline := "Recommended · start here" if m == "drain" else ("Unlocked" if not locked else "Locked")
+		var c := card(MODES[m][0], MODES[m][1], {"eff": tagline, "btn": b, "cls": "hi" if m == "drain" else ("locked" if locked else "")})
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		c.custom_minimum_size.y = 220
+		row.add_child(c)
+
+func _title_confirm(parent: Control, m: String) -> void:
+	var info := G.save_info(m)
+	var v := _title_panel(parent, "Start over?", "You already have a %s world: %s. A new game replaces it, and that can't be undone." % [MODES[m][0], _save_line(m, info)])
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	v.add_child(row)
-	var opts := [
-		["drain", "Drain the Earth", "Empty the oceans. All of them, by hand to start with, then by machine. Every liter of the 1.335 quintillion counts.", "Drain it"],
-		["clean", "Clean the Earth", "The sea is choked with trash, from the beach to the bottom of the trench. Pick it up, recycle it, and watch the ocean come back to life.", "Clean it"]]
-	for o in opts:
-		var m: String = o[0]
-		var c := card(String(o[1]), String(o[2]), {"eff": ("you have a world in progress" if G.has_save(m) else "new"), "btn": btn(String(o[3]), "go", func():
-			G.sfx.play("click")
-			G.main.choose_mode(m)
-			_intro_for_mode())})
-		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(c)
+	var go := btn("Start a new world", "go", func(): G.main.new_game(m))
+	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(go)
+	var keep := btn("Keep playing it instead", "sea", func(): G.main.play_save(m))
+	keep.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(keep)
+	var back := btn("Back", "ghost", func(): show_title("new"))
+	row.add_child(back)
 
-func _intro_for_mode() -> void:
+static func _ago(t: float) -> String:
+	if t <= 0: return ""
+	var d := Time.get_unix_time_from_system() - t
+	if d < 120: return "just now"
+	if d < 3600: return "%d minutes ago" % floori(d / 60)
+	if d < 86400: return "%d hour%s ago" % [floori(d / 3600), "" if floori(d / 3600) == 1 else "s"]
+	return "%d day%s ago" % [floori(d / 86400), "" if floori(d / 86400) == 1 else "s"]
+
+func _save_line(m: String, info: Dictionary) -> String:
+	var hh := floori(float(info.get("played", 0.0)) / 3600)
+	var mi := floori(fmod(float(info.get("played", 0.0)), 3600) / 60)
+	var bits: Array = ["%dh %dm played" % [hh, mi]]
+	if m == "drain": bits.append("depot: " + String(info.get("stage", "")))
+	else: bits.append("%s recycled" % Clean.kg_txt(float(info.get("kg", 0.0))))
+	if info.get("won", false): bits.append("finished!")
+	var ago := _ago(float(info.get("saved", 0.0)))
+	if ago != "": bits.append("last played " + ago)
+	return " · ".join(bits)
+
+func _title_load(parent: Control) -> void:
+	var v := _title_panel(parent, "Load Game", "")
+	var n := 0
+	for m in ["drain", "clean"]:
+		var info := G.save_info(m)
+		if info.is_empty(): continue
+		n += 1
+		var mm: String = m
+		var c := card(MODES[m][0], _save_line(m, info), {"eff": "loaded" if (m == G.mode and G.S.started) else "", "btn": btn("Continue", "go", func(): G.main.play_save(mm))})
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.add_child(c)
+	if n == 0:
+		v.add_child(intro_p("No saved games yet."))
+		v.add_child(btn("New Game", "gold", func(): show_title("new")))
+
+func _title_settings(parent: Control) -> void:
+	var v := _title_panel(parent, "Settings", "")
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size.y = minf(560.0, root.get_viewport_rect().size.y - 260)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(sc)
+	var body := VBoxContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 10)
+	sc.add_child(body)
+	settings_title = true
+	_tab_settings(body)
+	settings_title = false
+
+## the intro for the game you're starting (Power on starts it)
+func intro_for_mode() -> void:
 	if G.clean:
 		_overlay("A public works project", "Clean the Earth", [
 			"The ocean is a mess. Bottles and bags, cigarette butts and crisp packets, tyres, lost fishing nets, rusting drums: from the beach all the way down to the bottom of the trench. Somebody has to pick it up. You are a small robot.",
