@@ -1953,6 +1953,7 @@ func _tab_settings(body: VBoxContainer) -> void:
 	var left := VBoxContainer.new()
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(left)
+	_display_settings(left)
 	left.add_child(h3("Audio"))
 	for v in [["master", "Master"], ["music", "Music"], ["sfx", "Sound effects"]]:
 		var row := HBoxContainer.new()
@@ -2034,6 +2035,67 @@ func _tab_settings(body: VBoxContainer) -> void:
 	h.add_child(right)
 	right.add_child(h3("Controls"))
 	right.add_child(keys_grid([["W A S D", "Move"], ["Shift", "Sprint (on land and in water)"], ["Space", "Jump · again in the air to double-jump · swim up"], ["Space, then hold Space", "Fly with the Heli-brella (once you own it)"], ["E in the air", "Dive (belly-slide on landing)"], ["Walk into a cliff", "Climb · Space wall-jumps"], ["C", "Crouch · swim down in water"], ["Hold E", "Pump water · pour at the depot · radio"], ["F", "Field pump"], ["Q", "Pocket Portal"], ["R", "Aqua Jet (under water)"], ["T", "Treasure Sonar ping"], ["E at a tower · G", "Zip down · winch back up"], ["E at the boat · B", "Drive the Speed Boat · call it over"], ["N", "Pin a Field Notebook entry"], ["Tab", "Workshop"], ["Esc", "Pause · settings · save · quit"], ["M", "Music on/off"], ["Drag  Scroll", "Camera"]]))
+
+## Settings → Display (display.gd): window or fullscreen, window size, 3D render resolution, UI scale, VSync
+func _display_settings(left: VBoxContainer) -> void:
+	left.add_child(h3("Display"))
+	var D: Dictionary = Display.s
+	var modes: Array = Display.MODES.map(func(m): return m[1])
+	var mi := 0
+	for i in Display.MODES.size():
+		if Display.MODES[i][0] == D.mode: mi = i
+	left.add_child(_option("Display mode", modes, mi, func(i):
+		D.mode = Display.MODES[i][0]
+		_display_changed()))
+	var sz: Array = Display.sizes()
+	var si := sz.size() - 1 # (a saved size too big for this screen shows as the biggest that fits)
+	for i in sz.size():
+		if sz[i] == D.size: si = i
+	var size_row := _option("Window size", sz.map(func(z): return Display.size_text(z)), si, func(i):
+		D.size = sz[i]
+		_display_changed())
+	size_row.get_child(1).disabled = D.mode != "windowed"
+	size_row.tooltip_text = "" if D.mode == "windowed" else "Fullscreen always uses your screen's own resolution: lower the 3D render resolution instead."
+	left.add_child(size_row)
+	var s3: Array = Display.SCALES_3D.map(func(x): return "%d%%%s" % [roundi(x * 100), " (sharpest)" if x >= .99 else (" (fastest)" if x <= .5 else "")])
+	left.add_child(_option("3D render resolution", s3, maxi(0, Display.SCALES_3D.find(float(D.scale3d))), func(i):
+		D.scale3d = Display.SCALES_3D[i]
+		_display_changed()))
+	var us: Array = Display.UI_SCALES.map(func(x): return "Automatic" if x <= 0 else "%d%%" % roundi(x * 100))
+	left.add_child(_option("UI scale", us, maxi(0, Display.UI_SCALES.find(float(D.ui))), func(i):
+		D.ui = Display.UI_SCALES[i]
+		_display_changed()))
+	left.add_child(_check("VSync (smooth, no tearing; off can raise the frame rate)", D.vsync, func(on):
+		D.vsync = on
+		_display_changed()))
+	left.add_child(lbl("UI scale now: %d%% (it stops growing once the menus would run out of room). Lower the 3D render resolution if it stutters: the picture is upscaled, and the menus stay sharp." % roundi(Display.ui_now(get_tree()) * 100), 12, Color("8fb3c8"), F.inter400, true))
+
+func _display_changed() -> void:
+	Display.save_cfg()
+	Display.apply(get_tree())
+	await get_tree().process_frame
+	if G.state == "menu" and title_view == "settings": show_title("settings")
+	elif G.menu_open: render_menu()
+
+func _option(text: String, items: Array, sel: int, cb: Callable) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	var l := lbl(text, 15)
+	l.custom_minimum_size.x = 170
+	row.add_child(l)
+	var o := OptionButton.new()
+	o.focus_mode = Control.FOCUS_NONE
+	o.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	o.add_theme_font_size_override("font_size", 15)
+	o.add_theme_font_override("font", F.inter600)
+	for st in ["normal", "hover", "pressed", "disabled"]: o.add_theme_stylebox_override(st, sbox(Color(1, 1, 1, .08 if st == "hover" else .04), 10, Color(1, 1, 1, .2), 1, Vector4(12, 7, 12, 7)))
+	for fc in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]: o.add_theme_color_override(fc, C_INK)
+	o.add_theme_color_override("font_disabled_color", C_MUT)
+	for it in items: o.add_item(String(it))
+	if sel >= 0: o.select(sel)
+	else: o.select(-1)
+	o.item_selected.connect(func(i): G.sfx.play("click"); cb.call(i))
+	row.add_child(o)
+	return row
 
 func _check(text: String, on: bool, cb: Callable) -> CheckBox:
 	var c := CheckBox.new()

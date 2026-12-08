@@ -28,10 +28,11 @@ void fragment() {
 	SPECULAR = 0.25;
 	if (glow > 0.0) EMISSION = glow_col * gl * glow * (0.75 + 0.25 * sin(TIME * 1.7 + phase));
 	// something this big shows as a dark shape long before the small stuff does
-	if (big > 0.5 && uw_see > 0.0) {
-		float d = length(VERTEX);
-		FOG = vec4(uw_fog, 0.92 * smoothstep(uw_see * 0.3, uw_see * 3.2, d));
-	}
+	// (FOG is written on every path: left unset on some, Metal and some Vulkan drivers draw garbage)
+	float d = length(VERTEX);
+	if (uw_see <= 0.0) FOG = vec4(0.0);
+	else if (big > 0.5) FOG = vec4(uw_fog, 0.92 * smoothstep(uw_see * 0.3, uw_see * 3.2, d));
+	else FOG = vec4(uw_fog, smoothstep(uw_see * 0.22, uw_see * 0.6, d));
 }
 void light() {
 	float lit = smoothstep(0.0, 0.08, dot(NORMAL, LIGHT)) * smoothstep(0.2, 0.75, ATTENUATION);

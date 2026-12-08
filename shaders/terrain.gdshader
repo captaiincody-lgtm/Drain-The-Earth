@@ -147,7 +147,9 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(N, 0.0)).xyz);
 	// under water the land melts into the murk well before the water does, so no far-off hills,
 	// islands or rises show as hard dark shapes; the sea floor round you, and the animals, stay
-	if (uw_see > 0.0) FOG = vec4(uw_fog, smoothstep(uw_see * 0.22, uw_see * 0.6, dist));
+	// (always written: a shader that writes FOG on only some paths leaves it unset on the others, and
+	// Metal and some Vulkan drivers then drew the whole island black)
+	FOG = uw_see > 0.0 ? vec4(uw_fog, smoothstep(uw_see * 0.22, uw_see * 0.6, dist)) : vec4(0.0);
 	if (wd > 0.0 && wd < 140.0) {
 		float cs = caus(wp.xz, t_game);
 		EMISSION = vec3(0.75, 0.95, 1.0) * step(0.55, cs) * exp(-wd / 18.0) * smoothstep(0.0, 0.6, wd) * max(N.y, 0.0) * 0.35 * (1.0 - smoothstep(25.0, 90.0, dist));

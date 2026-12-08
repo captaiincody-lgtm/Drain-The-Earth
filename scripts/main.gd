@@ -53,6 +53,9 @@ var shots: Array = [] # [time, path] for automated screenshots (--shot=path)
 func _ready() -> void:
 	G.main = self
 	var t0 := Time.get_ticks_msec()
+	Display.load_cfg() # (the screen settings: this computer's, not the save's)
+	Display.apply(get_tree())
+	get_tree().root.size_changed.connect(func(): Display.apply_ui(get_tree()))
 	G.load_world()
 	G.S = G.fresh()
 	G.reset_lakes()
