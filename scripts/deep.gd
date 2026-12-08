@@ -35,6 +35,7 @@ var titanic_told := false
 func _ready() -> void:
 	_build_titanic()
 	_build_snow()
+	_build_drift()
 	var sh := Shader.new()
 	sh.code = TRINKET_SHADER
 	for k in KINDS:
@@ -233,7 +234,68 @@ func _build_snow() -> void:
 	snow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(snow)
 
+## the water itself: specks of drifting particles in every direction, far past the near snow, so you
+## can feel how far the water goes (and how fast you're moving) without seeing the land out there
+var drift: MultiMeshInstance3D
+var drift_mat: ShaderMaterial
+func _build_drift() -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var q := QuadMesh.new()
+	q.size = Vector2(1, 1)
+	mm.mesh = q
+	mm.instance_count = 6000
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 91
+	for i in mm.instance_count:
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * rng.randf_range(.6, 1.4)), Vector3(rng.randf_range(0, DRIFT_BOX), rng.randf_range(0, DRIFT_BOX), rng.randf_range(0, DRIFT_BOX))))
+	drift = MultiMeshInstance3D.new()
+	drift.multimesh = mm
+	drift_mat = ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = DRIFT_SHADER.replace("BOX", "%.1f" % DRIFT_BOX)
+	drift_mat.shader = sh
+	drift.material_override = drift_mat
+	drift.extra_cull_margin = 16384
+	drift.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(drift)
+const DRIFT_BOX := 280.0
+const DRIFT_SHADER := """shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, blend_add, fog_disabled;
+global uniform vec3 uw_fog;
+global uniform float uw_dark;
+uniform vec3 centre;
+uniform float amount = 1.0;
+varying float fade;
+void vertex() {
+	vec3 b = MODEL_MATRIX[3].xyz;
+	float s = fract(sin(dot(b, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+	vec3 dr = vec3(sin(TIME * 0.05 + s * 30.0) * 2.0, sin(TIME * 0.07 + s * 11.0) * 1.0, cos(TIME * 0.04 + s * 20.0) * 2.0);
+	vec3 p = centre + mod(b + dr - centre + BOX * 0.5, BOX) - BOX * 0.5;
+	vec4 vp = VIEW_MATRIX * vec4(p, 1.0);
+	float d = -vp.z;
+	// a speck a couple of pixels across however far it is, fading out at the box's edge and right up close
+	float sz = max(0.06, d * 0.005) * length(MODEL_MATRIX[0].xyz);
+	fade = amount * (1.0 - smoothstep(BOX * 0.3, BOX * 0.48, length(p - centre))) * smoothstep(1.5, 6.0, d);
+	POSITION = PROJECTION_MATRIX * (vp + vec4(VERTEX.xy * sz, 0.0, 0.0));
+}
+void fragment() {
+	float r = length(UV - 0.5);
+	if (r > 0.5) discard;
+	vec3 c = mix(vec3(0.55, 0.75, 0.8), vec3(0.45, 0.6, 0.55), uw_dark) * (0.35 + 0.65 * (1.0 - uw_dark * 0.6));
+	ALBEDO = c * fade * (1.0 - smoothstep(0.15, 0.5, r)) * 0.8;
+}
+"""
+
 func _update_snow(P: Player) -> void:
+	# (the drift: wherever you're under water)
+	var cam := get_viewport().get_camera_3d()
+	if drift and cam:
+		var cp := cam.global_position
+		var cw := G.water_at(cp.x, cp.z)
+		var under: bool = cw.size() > 0 and cp.y < float(cw[0]) - .3
+		drift.visible = under
+		if under: drift_mat.set_shader_parameter("centre", cp)
 	var wa := G.water_at(P.x, P.z)
 	var depth: float = wa[0] - P.y if wa.size() else 0.0
 	var amt := smoothstep(150.0, 500.0, depth)

@@ -10,7 +10,9 @@ uniform vec3 patch_c = vec3(0.0, 0.0, -1.0); // centre x, z, half-size
 uniform vec3 fade_c = vec3(0.0, 0.0, -1.0);  // (patches) where the relief fades out: the outer ring's edge
 uniform vec3 hole_c = vec3(0.0, 0.0, -1.0);  // (the outer ring) the fine patch inside it, not drawn twice
 uniform float sea_level = 0.0;
-global uniform float sick; // (Clean the Earth) how filthy it is here: grimy sand, plastic grit, a tar-dark strandline
+global uniform float sick;
+global uniform vec3 uw_fog;    // (world.gd) under water: the fog colour, and
+global uniform float uw_see;   //   how far you can see (0 when you're not under water) // (Clean the Earth) how filthy it is here: grimy sand, plastic grit, a tar-dark strandline
 uniform float t_game = 0.0;
 varying vec3 wp;
 varying vec3 vcol;
@@ -134,6 +136,9 @@ void fragment() {
 	SPECULAR = 0.0;
 	METALLIC = 0.0;
 	NORMAL = normalize((VIEW_MATRIX * vec4(N, 0.0)).xyz);
+	// under water the land melts into the murk well before the water does, so no far-off hills,
+	// islands or rises show as hard dark shapes; the sea floor round you, and the animals, stay
+	if (uw_see > 0.0) FOG = vec4(uw_fog, smoothstep(uw_see * 0.22, uw_see * 0.6, dist));
 	if (wd > 0.0 && wd < 140.0) {
 		float cs = caus(wp.xz, t_game);
 		EMISSION = vec3(0.75, 0.95, 1.0) * step(0.55, cs) * exp(-wd / 18.0) * smoothstep(0.0, 0.6, wd) * max(N.y, 0.0) * 0.35 * (1.0 - smoothstep(25.0, 90.0, dist));
