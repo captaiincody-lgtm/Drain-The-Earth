@@ -58,11 +58,13 @@ varying vec4 col;
 void vertex() { col = COLOR; }
 void fragment() {
 	// soft across the streak, bright at the head (UV.y = 0) and fading down the tail
-	float across = 1.0 - abs(UV.x * 2.0 - 1.0);
-	float along = 1.0 - UV.y;
+	// (clamped: at a streak's edge UV can stray a hair outside 0..1, and pow() of a negative is NaN; a
+	// far spark is nearly all edge, so it drew as a black dot that the glow smeared into a white blob)
+	float across = clamp(1.0 - abs(UV.x * 2.0 - 1.0), 0.0, 1.0);
+	float along = clamp(1.0 - UV.y, 0.0, 1.0);
 	float a = pow(across, 1.6) * (0.25 + 0.75 * along);
 	vec3 c = mix(col.rgb, vec3(1.0), pow(across, 6.0) * along * 0.7);
-	ALBEDO = c * a * col.a * 2.2;
+	ALBEDO = clamp(c * a * clamp(col.a, 0.0, 1.0) * 2.2, vec3(0.0), vec3(8.0));
 }"""
 	var m := ShaderMaterial.new()
 	m.shader = sh
@@ -181,7 +183,7 @@ func _process(dt: float) -> void:
 		sp_v[i] = v
 		var p := sp_p[i] + v * dt
 		sp_p[i] = p
-		var f := sp_life[i] / sp_max[i]
+		var f := clampf(sp_life[i] / maxf(sp_max[i], .001), 0, 1)
 		var kind := sp_kind[i]
 		if kind == 1 and randf() < dt * 14: # glitter left hanging behind
 			var j := head
@@ -200,6 +202,9 @@ func _process(dt: float) -> void:
 		if side.length() < .001: side = Vector3.RIGHT
 		side = side.normalized() * sp_w[i] * 2.4 * (.6 + .4 * f)
 		var mid := p - tail * .5
+		if not (p.is_finite() and v.is_finite()): # (a bad spark: drop it rather than draw garbage)
+			sp_life[i] = 0
+			continue
 		var basis := Basis(side, dir * len, side.cross(dir).normalized())
 		mm.set_instance_transform(n, Transform3D(basis, mid))
 		var c := sp_c[i]
