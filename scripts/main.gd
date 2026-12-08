@@ -240,6 +240,9 @@ func _boot() -> void:
 			G.S.erase("migratedIsland")
 			G.S.erase("migrated")
 			get_tree().create_timer(1.2).timeout.connect(func(): G.say("The world has changed: the shack is on an island now, and the sea goes on forever (sail off one edge and you come back on the other). Everything you've earned is still yours.", 12))
+		if G.S.get("migratedDrain", false):
+			G.S.erase("migratedDrain")
+			get_tree().create_timer(2.5).timeout.connect(func(): G.say("The intake drain by the boardwalk has been replaced by the Drain Cart: a drain grate on wheels you can drag anywhere its hose reaches. It's yours (or, if you already had the cart, the drain's price is back in your pocket).", 12))
 		if G.S.get("migratedFloor", false):
 			G.S.erase("migratedFloor")
 			get_tree().create_timer(1.2).timeout.connect(func(): G.say("The sea floor has been reshaped: shelves, canyons, reefs and seamounts. Everything you've earned is still yours, and the water you've drained is still gone.", 12))

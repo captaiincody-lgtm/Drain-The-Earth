@@ -557,12 +557,12 @@ func hud_update(P: Player, cam: Camera3D) -> void:
 	elif P.dump > 0: msg = "Pouring…"
 	elif P.slide: msg = "Skimming! Space to hop up" if P.skim else "Wheee! Space to hop up"
 	elif P.climb: msg = ("Wall running!" if P.wall_run else "Climbing · push into the wall to go up · Space to wall-jump · pull away to let go" + (" · hold Shift to wall-run" if S.get("wallrun", 0) else ""))
-	elif G.relay and G.relay.held: msg = "Dragging the relay funnel · let go of E to set it down (%d / %d m of hose)" % [int(G.relay.hose_dist(G.relay.pos())), int(G.relay.max_len())]
-	elif G.relay and S.carry > 0 and G.relay.near_funnel(P): msg = "E: pour your tank into the relay funnel"
-	elif G.relay and G.relay.owned() and S.carry <= 0 and Vector2(P.x - G.relay.handle().x, P.z - G.relay.handle().y).length() < 1.8: msg = "Hold E at the handle and walk to drag the relay funnel"
+	elif G.relay and G.relay.held: msg = "Dragging the Drain Cart · let go of E to set it down (%d / %d m of hose)" % [int(G.relay.hose_dist(G.relay.pos())), int(G.relay.max_len())]
+	elif G.relay and G.relay.owned() and S.carry <= 0 and Vector2(P.x - G.relay.handle().x, P.z - G.relay.handle().y).length() < 1.8: msg = "Hold E at the handle and walk to drag the Drain Cart"
 	elif G.robot.AN.steepT > 0: msg = "Too steep to stand on! Push into the slope to climb it" + (", or fly up with the Heli-brella" if S.jet else "")
-	elif P.draining: msg = "The intake drain is pulling it in…"
+	elif P.draining: msg = "Draining down the hose: %s left · a full tank takes %s s (Hose Pump %d/%d in the Workshop's Depot tab)" % [G.vol(S.carry), G._secs(G.relay.tank_secs()), int(S.get("relayPump", 0)), G.relay.FLOW.size() - 1]
 	elif near and S.carry > 0: msg = "Press E to pour it into the " + String(G.STAGES[si2][1]).to_lower()
+	elif G.relay and G.relay.owned() and S.carry > 0 and Vector2(P.x - G.relay.cart.position.x, P.z - G.relay.cart.position.z).length() < 4.0: msg = "Step onto the Drain Cart's grate to send your tank home down the hose"
 	elif np >= 0: msg = "F: pick up this field pump"
 	elif full: msg = "Full: press Q to send it home" if S.portal else "Full! Carry it back to the depot"
 	elif lk != null and lk != G.sea: msg = "Trapped lake: hold E to scoop" + (" · F to place a field pump" if S.pumps.size() < S.fp else "")
@@ -636,7 +636,7 @@ func _hud_clean(P: Player, cam: Camera3D) -> void:
 	elif P.slide: msg = "Wheee! Space to hop up"
 	elif P.climb: msg = "Climbing · push into the wall to go up · Space to wall-jump · pull away to let go"
 	elif G.robot.AN.steepT > 0: msg = "Too steep to stand on! Push into the slope to climb it"
-	elif P.draining: msg = "The intake is pulling it in…"
+	elif P.draining: msg = "Draining down the hose: a full load takes %s s (Hose Pump %d/%d)" % [G._secs(G.relay.tank_secs()), int(S.get("relayPump", 0)), G.relay.FLOW.size() - 1]
 	elif near and S.carry > 0: msg = "Press E to tip it into the recycling"
 	elif full: msg = "Full! Carry it back to the depot to recycle it"
 	elif sea_hint != "": msg = sea_hint

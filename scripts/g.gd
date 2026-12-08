@@ -178,14 +178,14 @@ const KNITS := [
 const TRAILS := [["", "No trail", 0.0], ["sparkle", "Sparkles", 100.0], ["bubbles", "Bubbles", 600.0], ["rainbow", "Rainbow", 5000.0]]
 
 var DEPOT_UP := [
-	{"k": "drain", "n": "Intake Drain", "d": "A big drain grate beside the boardwalk, piped to the depot. Stand on it and your tank drains into the depot by itself, about twice as fast as pouring.", "max": 1, "cost": func(_n): return 150.0},
 	{"k": "ref", "n": "Salt Refinery", "d": "Earn more Robo-Dollars per liter.", "max": 10, "cost": func(n): return 500 * pow(40, n), "eff": func(n): return "%d%% Robo-Dollars per liter" % (100 + n * 25)},
-	{"k": "relay", "n": "Relay Funnel", "d": "A wheeled hopper with a big funnel, hosed back to the depot. Pour your tank into it (E) and the hose pumps it home while you go back for more. Drag it: hold E at its handle with an empty tank and walk. It has no intake of its own: you still carry the water to it.", "max": 1, "cost": func(_n): return 300.0},
-	{"k": "relayLen", "n": "Longer Hose", "d": "More hose on the relay's reel: drag it farther from the depot.", "max": 6, "cost": func(n): return 250 * pow(5.5, n), "eff": func(n): return "%d m of hose" % int(Relay.LEN[n]), "lock": func(): return "" if S.get("relay", 0) else "Buy the Relay Funnel first"},
-	{"k": "relayPump", "n": "Hose Pump", "d": "A stronger pump in the relay: its hopper empties into the depot faster.", "max": 5, "cost": func(n): return 300 * pow(6.5, n), "eff": func(n): return "%s tank%s a second" % [str(Relay.FLOW[n]), "" if Relay.FLOW[n] == 1.0 else "s"], "lock": func(): return "" if S.get("relay", 0) else "Buy the Relay Funnel first"},
+	{"k": "relay", "n": "Drain Cart", "d": "A drain grate on wheels, hosed back to the depot. Park it near where you're pumping, step onto the grate, and your tank drains into the depot through the hose: no walk home. Drag it: hold E at its handle with an empty tank and walk.", "max": 1, "cost": func(_n): return 300.0},
+	{"k": "relayLen", "n": "Longer Hose", "d": "More hose on the Drain Cart's reel: park it farther from the depot.", "max": 6, "cost": func(n): return 250 * pow(5.5, n), "eff": func(n): return "%d m of hose" % int(Relay.LEN[n]), "lock": func(): return "" if S.get("relay", 0) else "Buy the Drain Cart first"},
+	{"k": "relayPump", "n": "Hose Pump", "d": "A stronger pump on the Drain Cart: your tank empties through its grate faster, so you spend less time standing on it and more time pumping.", "max": 5, "cost": func(n): return 300 * pow(6.5, n), "eff": func(n): return "a full tank drains in %s s" % _secs(1.0 / Relay.FLOW[n]), "lock": func(): return "" if S.get("relay", 0) else "Buy the Drain Cart first"},
 	{"k": "portal", "n": "Pocket Portal", "d": "Press Q to send what's in your tank to the depot from anywhere (once it's at least half full).", "max": 1, "cost": func(_n): return 2e8, "lock": func(): return "" if Chapters.sea_depth() >= 500 else "Opens up once the sea is down to −500 m"},
 ]
 const FP_MAX := 12
+func _secs(x: float) -> String: return ("%.1f" % x) if x < 10 else str(roundi(x))
 func fp_cost(n: int) -> float: return round(300 * pow(6, n))
 const RD := "Ɍ" # Robo-Dollars (fonts/icons.ttf draws it as the coin: tools/make_icons.py)
 const GM := "\uE000" # gems (drawn as the gem by the same font)
@@ -835,7 +835,7 @@ const PERSONAL_KEYS := ["carry", "arm", "armMax", "tank", "tankMax", "armUp", "t
 	"ballast", "floaty", "cannon", "luck", "compound", "bubbleVal", "rainbow", "duck", "petCrab", "petSlug", "pet", "duckPaddle", "duckNose", "hats", "hat",
 	"trails", "trail", "fins", "aqjet", "lamp", "sonar", "knits", "ach", "wear", "bottles", "portal", "x", "z", "music", "sfx", "vol", "autoCam", "shadows",
 	"look", "tab", "pin", "partied", "pinBuy", "showProject", "reduceMotion", "cleanPay"]
-const TRANSIENT_KEYS := ["migrated", "migratedIsland", "migratedFloor"]
+const TRANSIENT_KEYS := ["migrated", "migratedIsland", "migratedFloor", "migratedDrain"]
 
 ## the save, split the way a host and its crew would hold it
 func state_split() -> Dictionary:
@@ -903,6 +903,11 @@ func load_game() -> bool:
 	if not o.S.has("boatHull"): # the boat used to cost money: everyone has one now
 		f.boatDriven = int(o.S.get("boat", 0)) > 0
 		f.boat = 1
+	if f.drain > 0: # the fixed Intake Drain became the Drain Cart: get the cart for it, or your money back
+		f.drain = 0
+		if f.relay > 0: f.coins = float(f.coins) + 150.0
+		else: f.relay = 1
+		f.migratedDrain = true
 	if f.duck > 0 and f.petCrab == 0 and f.petSlug == 0: # Quackers retired; he's been replaced by a crab
 		f.petCrab = 1
 		f.pet = "crab"

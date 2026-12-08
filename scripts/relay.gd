@@ -1,23 +1,23 @@
 class_name Relay
 extends Node3D
-## The Relay Funnel (a Depot upgrade): a wheeled hopper with a big funnel on top, hosed back to the
-## depot. You still carry the water: pour your tank into its funnel (E) and the hose pumps it home
-## while you go back for more. Drag it where you want it: stand at its handle with an empty tank and
-## hold E, then walk; let go to set it down. It only goes as far as its hose (Longer Hose upgrades),
-## and its hose pump (Hose Pump upgrades) decides how fast the hopper empties into the depot.
-## There is no intake on it: it can't drink the sea by itself.
+## The Drain Cart (a Depot upgrade): a steel drain grate on a wheeled skid, hosed back to the depot.
+## Step onto its grate with water in your tank and the tank drains through it, down the hose and into
+## the depot, with no button to press. Its pump (Hose Pump upgrades) sets how fast that goes, and the
+## hose (Longer Hose upgrades) how far from the depot you can park it. Drag it where you want it: stand
+## at its handle with an empty tank and hold E, then walk; let go to set it down. It can't drink the sea
+## by itself: you still fetch the water, it just saves you the walk home.
 
 const LEN := [40.0, 90.0, 180.0, 350.0, 700.0, 1400.0, 2800.0]
-const FLOW := [.25, .5, 1.0, 2.0, 4.0, 8.0] # hopper → depot, in tanks-full per second
+const FLOW := [.3, .6, 1.2, 2.5, 5.0, 10.0] # tanks-full a second, through the grate and down the hose
 var cart: Node3D
-var hopper_water: MeshInstance3D
+var swirl: MeshInstance3D
 var wheels: Array = []
 var hose: MeshInstance3D
 var hose_mat: StandardMaterial3D
 var held := false
+var draining := false # (set by the player while their tank empties through the grate)
 var _hose_key := ""
 var _hose_t := 0.0
-var _flow_pop := 0.0
 var _said_far := 0.0
 var roll := 0.0
 
@@ -30,8 +30,9 @@ func _ready() -> void:
 
 func owned() -> bool: return int(G.S.get("relay", 0)) > 0
 func max_len() -> float: return LEN[clampi(int(G.S.get("relayLen", 0)), 0, LEN.size() - 1)]
-func hopper_cap() -> float: return maxf(G.cap() * 3.0, 3.0)
-func flow_rate() -> float: return G.cap() * FLOW[clampi(int(G.S.get("relayPump", 0)), 0, FLOW.size() - 1)]
+func flow() -> float: return FLOW[clampi(int(G.S.get("relayPump", 0)), 0, FLOW.size() - 1)]
+func flow_rate() -> float: return G.cap() * flow() # (liters a second for your tank)
+func tank_secs() -> float: return 1.0 / flow() # how long a full tank takes to drain
 func anchor() -> Vector2:
 	var dp: Vector2 = G.depot.dump_point()
 	return Vector2(dp.x - 2.5, dp.y - 1.5)
@@ -41,7 +42,7 @@ func pos() -> Vector2:
 	var a := anchor()
 	return Vector2(a.x - 3, a.y - 4)
 func handle() -> Vector2:
-	return pos() + Vector2(sin(cart.rotation.y), cos(cart.rotation.y)) * 1.35
+	return pos() + Vector2(sin(cart.rotation.y), cos(cart.rotation.y)) * 1.6
 
 ## how far the hose runs from the depot to here (a straight run, the way it's laid)
 func hose_dist(p: Vector2) -> float: return p.distance_to(anchor())
@@ -70,20 +71,31 @@ func _cyl(rt: float, rb: float, h: float, seg := 20) -> CylinderMesh:
 func _build() -> void:
 	cart = Node3D.new()
 	add_child(cart)
-	# the cart (a Blender model: tools/blender/build_props.py) with its two wheels, which spin
-	var body := Assets.instance("relay_cart")
+	# the cart (a Blender model: tools/blender/build_props.py), on four small wheels that spin
+	var body := Assets.instance("drain_cart")
 	cart.add_child(body)
-	for s in [-1, 1]:
-		var w := Assets.instance("cart_wheel")
-		w.position = Vector3(s * .86, .42, 0)
-		cart.add_child(w)
-		wheels.append(w)
-	# the water in the hopper (seen over the rim, under the funnel)
-	hopper_water = _part(_cyl(.6, .6, 1.0), _m(Color(.2, .6, .95, .9), .1), Vector3(0, .7, 0), cart)
-	(hopper_water.material_override as StandardMaterial3D).transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	# a sign on the funnel: POUR HERE ↓
+	for sx in [-1, 1]:
+		for sz in [-.62, .62]:
+			var w := Assets.instance("cart_wheel")
+			w.scale = Vector3.ONE * .45
+			w.position = Vector3(sx * 1.06, .19, sz)
+			cart.add_child(w)
+			wheels.append(w)
+	# water swirling in the sump under the bars (shown while it drains)
+	var sm := StandardMaterial3D.new()
+	sm.albedo_color = Color(.15, .55, .85, .85)
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.roughness = .05
+	var q := PlaneMesh.new()
+	q.size = Vector2(1.6, 1.5)
+	swirl = MeshInstance3D.new()
+	swirl.mesh = q
+	swirl.material_override = sm
+	swirl.position.y = .1
+	swirl.visible = false
+	cart.add_child(swirl)
 	var l := Label3D.new()
-	l.text = "POUR HERE ↓"
+	l.text = "DRAIN ↓"
 	l.font = G.ui_fonts.baloo800 if G.ui_fonts else null
 	l.font_size = 48
 	l.pixel_size = .006
@@ -91,7 +103,7 @@ func _build() -> void:
 	l.modulate = Color("ffd23c")
 	l.outline_modulate = Color(.1, .1, .15)
 	l.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	l.position = Vector3(0, 3.15, 0)
+	l.position = Vector3(0, 1.55, -1.2)
 	cart.add_child(l)
 	hose = MeshInstance3D.new()
 	hose.material_override = hose_mat
@@ -145,23 +157,13 @@ func update(dt: float, P) -> void:
 			roll += mv.length() / .42
 	_place()
 	for w in wheels: w.rotation.x = roll
-	# the hopper empties down the hose into the depot
+	# (water left in the old Relay Funnel's hopper goes home)
 	var buf := float(S.get("relayBuf", 0.0))
 	if buf > 0:
-		var a := minf(buf, flow_rate() * dt)
-		buf -= a
-		if buf < 1e-9: buf = 0.0
-		G.credit(a)
-		_flow_pop += a
-		if buf <= 0 and _flow_pop > 0:
-			G.depot.money_pop(_flow_pop * G.coin_mult())
-			_flow_pop = 0.0
-		if randf() < dt * 10: # water rushing into the depot from the hose
-			var dp: Vector2 = G.depot.dump_point()
-			G.fx.emit(Vector3(anchor().x, G.depot.depot_y + 1.2, anchor().y), Vector3((dp.x - anchor().x) * 1.5, 2, (dp.y - anchor().y) * 1.5), .5, .16, Fx.WATER, -12)
-	S.relayBuf = buf
-	hopper_water.scale.y = maxf(.01, buf / hopper_cap())
-	hopper_water.position.y = .7 + .5 * hopper_water.scale.y - .5
+		G.depot.money_pop(G.credit(buf))
+		S.relayBuf = 0.0
+	swirl.visible = draining
+	if draining: swirl.rotation.y += dt * 6
 	# lay the hose (only when the cart has moved, and not every frame)
 	_hose_t -= dt
 	var key := str(roundi(cart.position.x)) + "," + str(roundi(cart.position.z)) + "," + str(G.depot.stage_i)
@@ -172,33 +174,35 @@ func update(dt: float, P) -> void:
 
 func _lay_hose() -> void:
 	var a := anchor()
-	var b := Vector2(cart.position.x, cart.position.z) + Vector2(-sin(cart.rotation.y), -cos(cart.rotation.y)) * .95
+	var b := Vector2(cart.position.x, cart.position.z) + Vector2(-sin(cart.rotation.y), -cos(cart.rotation.y)) * 1.5
 	var n := clampi(roundi(a.distance_to(b) / 3.0), 2, 900)
 	var pts := PackedVector3Array()
 	pts.append(Vector3(a.x, G.depot.depot_y + 1.2, a.y))
 	for q in range(1, n + 1):
 		var p := a.lerp(b, float(q) / n)
 		var y := G.floor_at(p.x, p.y, G.ground_at(p.x, p.y) + 1.5) + .12
-		if q == n: y = cart.position.y + 1.0
+		if q == n: y = cart.position.y + .62
 		pts.append(Vector3(p.x, y, p.y))
 	hose.mesh = G.depot._tube(pts, .09, 6)
 
-## pour your tank into the funnel (E beside it): what doesn't fit waits in your tank
-func near_funnel(P) -> bool:
+## are you standing on the grate? (the skid is 1.9 × 2 m; a little slack round it)
+func on_grate(P) -> bool:
 	if not owned() or held: return false
-	return Vector2(P.x - cart.position.x, P.z - cart.position.z).length() < 2.6 and absf(P.y - cart.position.y) < 2.5
+	var d := Vector2(P.x - cart.position.x, P.z - cart.position.z)
+	var a := -cart.rotation.y
+	var lx := d.x * cos(a) - d.y * sin(a)
+	var lz := d.x * sin(a) + d.y * cos(a)
+	return absf(lx) < 1.15 and absf(lz) < 1.15 and absf(P.y - cart.position.y) < 1.0
 
-func pour(P) -> float:
-	var S: Dictionary = G.S
-	var room := hopper_cap() - float(S.get("relayBuf", 0.0))
-	var a := minf(float(S.carry), room)
-	if a <= 0:
-		G.say("The relay's hopper is full: give it a moment to pump it home (Hose Pump upgrades make it quicker).", 3)
-		return 0.0
-	S.carry = float(S.carry) - a
-	S.relayBuf = float(S.get("relayBuf", 0.0)) + a
-	G.sfx.play_at("pour", .8, 1.1)
-	var top := cart.position + Vector3(0, 2.7, 0)
-	for q in 30: G.fx.emit(Vector3(P.x, P.y + 1.4, P.z), (top - Vector3(P.x, P.y + 1.4, P.z)) / .45 + Vector3((randf() - .5) * .6, 2.2, (randf() - .5) * .6), .45, .16, Fx.WATER, -10)
-	G.popup("Poured %s into the relay funnel" % G.vol(a))
-	return a
+## water spiralling down through the bars
+func drain_fx(dt: float) -> void:
+	var c := cart.position
+	for q in 3:
+		if randf() > dt * 60: continue
+		var a := randf() * TAU
+		var r := .2 + randf() * .6
+		G.fx.emit(Vector3(c.x + cos(a) * r, c.y + .45, c.z + sin(a) * r), Vector3(-sin(a) * 2.2 - cos(a) * 1.2, -2.5, cos(a) * 2.2 - sin(a) * 1.2), .35, .13, Fx.WATER if q else Fx.FOAM, -4, 1)
+	if randf() < dt * 8: # and rushing out of the hose into the depot
+		var dp: Vector2 = G.depot.dump_point()
+		var an := anchor()
+		G.fx.emit(Vector3(an.x, G.depot.depot_y + 1.2, an.y), Vector3((dp.x - an.x) * 1.5, 2, (dp.y - an.y) * 1.5), .5, .16, Fx.WATER, -12)

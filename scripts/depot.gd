@@ -216,7 +216,6 @@ func _hide_old(dn: Dictionary, n: Node, keep: Array) -> void:
 		else: _hide_old(c, kids[q], keep)
 
 func update_depot(dt: float) -> void:
-	update_drain()
 	update_screen(dt)
 	_pop_tick(dt)
 	var i := G.stage_idx()
@@ -722,95 +721,8 @@ func pump_lake(p: Dictionary):
 	p.v = best
 	return G.lake_of(best)
 
-# ---------------------------------------------------------------- the intake drain (Depot upgrade)
-## A big steel grate set into the sand beside the boardwalk, piped to the depot. Stand on it and your
-## tank drains into the depot by itself, about twice as fast as pouring by hand. Solid: you stand on it.
-const DRAIN_C := Vector2(16.5, 28.0)
-const DRAIN_HX := 2.2
-const DRAIN_HZ := 1.6
-var drain_node: Node3D
-var drain_top := 0.0
-var _drain_col := {}
-func update_drain() -> void:
-	var on: bool = int(G.S.get("drain", 0)) > 0
-	if on == (drain_node != null): return
-	if drain_node:
-		if drain_node.has_meta("pipe"): drain_node.get_meta("pipe").queue_free()
-		drain_node.queue_free()
-		drain_node = null
-		return
-	drain_node = Node3D.new()
-	add_child(drain_node)
-	# set flush into the sand, tilted with the beach, so you just walk onto it
-	var gy := G.ground_at(DRAIN_C.x, DRAIN_C.y)
-	var g := G.grad_at(DRAIN_C.x, DRAIN_C.y)
-	drain_top = gy + .05
-	drain_node.position = Vector3(DRAIN_C.x, gy, DRAIN_C.y)
-	drain_node.rotation = Vector3(atan(g.y), 0, -atan(g.x))
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color("141a20")
-	dark.roughness = 1.0
-	var water := StandardMaterial3D.new()
-	water.albedo_color = Color(.15, .5, .75, .85)
-	water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	water.roughness = .05
-	water.metallic = .2
-	# the concrete kerb, the dark pit under the bars, and the bars themselves
-	var top := .05 # (relative to the node, which sits on the sand)
-	var grate := Assets.instance("drain_grate") # the kerb, frame, bars and bolts (build_extras.py)
-	grate.position.y = top - .02
-	drain_node.add_child(grate)
-	_dbox(Vector3(DRAIN_HX * 2 - .1, .05, DRAIN_HZ * 2 - .1), Vector3(0, top - .25, 0), dark)
-	var wpl := _dbox(Vector3(DRAIN_HX * 2 - .2, .02, DRAIN_HZ * 2 - .2), Vector3(0, top - .2, 0), water)
-	wpl.name = "swirl"
-	# the pipe to the depot, half buried in the sand
-	var dp := dump_point()
-	var a := Vector3(DRAIN_C.x - DRAIN_HX, gy - .05, DRAIN_C.y)
-	var b := Vector3(dp.x + 1.2, depot_y + .1, dp.y - 1.2)
-	var pts := PackedVector3Array()
-	for q in 13:
-		var u := q / 12.0
-		var p := a.lerp(b, u)
-		if absf(p.x - 6) < 2.4: p.y = G.ground_at(p.x, p.z) - .05 # (under the boardwalk, not through it)
-		else: p.y = G.ground_at(p.x, p.z) + .02
-		pts.append(p)
-	var pm := MeshInstance3D.new()
-	pm.mesh = _tube(pts, .22)
-	pm.material_override = Assets.material("drain_steel")
-	add_child(pm)
-	drain_node.set_meta("pipe", pm)
-
-func _mat_c(c: Color) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = c
-	m.roughness = .9
-	return m
-
-func _dbox(size: Vector3, pos: Vector3, m: Material) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
-	mi.material_override = m
-	mi.position = pos
-	drain_node.add_child(mi)
-	return mi
-
-## are you standing on the drain grate?
-func on_drain(P) -> bool:
-	if drain_node == null: return false
-	return absf(P.x - DRAIN_C.x) < DRAIN_HX + .1 and absf(P.z - DRAIN_C.y) < DRAIN_HZ + .1 and absf(P.y - G.ground_at(P.x, P.z)) < .5
-
-## the drain's swirl and gurgle while it's pulling water out of your tank
-func drain_fx(dt: float) -> void:
-	if drain_node == null: return
-	for q in 3:
-		var a := randf() * TAU
-		var r := randf() * 1.2
-		G.fx.emit(Vector3(DRAIN_C.x + cos(a) * r, drain_top + .05, DRAIN_C.y + sin(a) * r), Vector3(-sin(a) * 2.5 - cos(a) * 1.5, -1.5, cos(a) * 2.5 - sin(a) * 1.5), .45, .14, Fx.WATER if q else Fx.FOAM, -2, 1)
-
 # ---------------------------------------------------------------- the payout pop over the depot
-## When water goes into the depot by hand (or the drain, the boat, a lucky gulp), a big tropical
+## When water goes into the depot by hand (or the Drain Cart, the boat, a lucky gulp), a big tropical
 ## "+Ɍ123" pops up over the depot: sunny gold with a coral outline, bobbing up through a burst of
 ## confetti and petals. Pops close together are added up.
 var _pop: Label3D

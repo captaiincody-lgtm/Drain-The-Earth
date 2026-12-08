@@ -30,8 +30,7 @@ var dashCD := 0.0
 var dashT := 0.0
 var climb := false
 var wall_run := false
-var relay_e := false     # (E was already down last frame: one pour per press at the relay funnel)
-var draining := false     # standing on the intake drain while it empties your tank
+var draining := false     # standing on the Drain Cart's grate while it empties your tank
 var drain_got := 0.0
 var drain_pay := 0.0
 var drain_snd := 0.0     # sprinting straight up a cliff (Wall Run)
@@ -778,21 +777,19 @@ func update(dt: float) -> void:
 		if dump <= 0: finish_dump()
 	elif S.carry > 0 and near and not slide and not dive and not climb and not G.depot.near_radio(self) and keyE and not G.menu_open:
 		start_dump(false)
-	elif S.carry > 0 and G.relay and G.relay.near_funnel(self) and not slide and not dive and not climb and keyE and not G.menu_open and not relay_e:
-		G.relay.pour(self)
-	relay_e = keyE
-	# the intake drain: stand on the grate and your tank empties into the depot by itself (about
-	# twice as fast as pouring)
-	draining = S.carry > 0 and dump <= 0 and G.depot.on_drain(self)
+	# the Drain Cart: stand on its grate and your tank empties down its hose into the depot, as fast
+	# as its pump allows
+	draining = S.carry > 0 and dump <= 0 and not swim and G.relay != null and G.relay.on_grate(self)
+	if G.relay: G.relay.draining = draining
 	if draining:
-		var a := minf(S.carry, G.cap() / maxf(.3, G.pour_time() * .5) * dt)
+		var a := minf(S.carry, G.relay.flow_rate() * dt)
 		S.carry -= a
 		if S.carry < G.cap() * .002:
 			a += S.carry
 			S.carry = 0.0
 		drain_pay += G.credit(a)
 		drain_got += a
-		G.depot.drain_fx(dt)
+		G.relay.drain_fx(dt)
 		drain_snd -= dt
 		if drain_snd <= 0:
 			drain_snd = .16
@@ -805,7 +802,7 @@ func update(dt: float) -> void:
 			G.depot.money_pop(drain_pay)
 			drain_got = 0.0
 			drain_pay = 0.0
-	var want_scoop: bool = not G.clean and dump <= 0 and keyE and not G.menu_open and lk != null and not G.depot.near_radio(self) and not slide and not dive and not climb and not jetting and not (near and S.carry > 0) and not (G.relay and (G.relay.held or (S.carry > 0 and G.relay.near_funnel(self)))) and S.carry < G.cap()
+	var want_scoop: bool = not G.clean and dump <= 0 and keyE and not G.menu_open and lk != null and not G.depot.near_radio(self) and not slide and not dive and not climb and not jetting and not (near and S.carry > 0) and not (G.relay and G.relay.held) and S.carry < G.cap()
 	scoop = want_scoop and S.arm > 0
 	_dunk(dt, want_scoop and S.arm == 0, lk)
 	if scoop:

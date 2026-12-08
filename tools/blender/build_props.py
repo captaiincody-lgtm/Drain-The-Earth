@@ -4,7 +4,8 @@
                   replaces, one surface, so the game keeps its own (customisable) colours on them
   beach_*         the beach umbrella (striped, scalloped) and lounger (wooden frame, striped cloth)
   supply_crate    a banded wooden crate with a yellow diamond tag; parachute: striped canopy and cords
-  relay_cart      the Relay Funnel's cart (body, hopper, funnel, reel, handle); cart_wheel
+  relay_cart      the old Relay Funnel's cart (body, hopper, funnel, reel, handle); cart_wheel
+  drain_cart      the Drain Cart: a low skid with a grate you stand on, a pump, the hose reel, a handle
   boat_hull       the Speed Boat (hull from the same sections as before, deck, seat, console, windshield,
                   outboard, rails); boat_drum, its water tanks
 
@@ -260,6 +261,36 @@ def relay():
         place(b, Matrix.Rotation(math.pi / 2, 4, "Y"))
         merge_bm(bm, b, 1)
     one("cart_wheel", wheel, ("rivet", "flag"))
+    def dcart(bm):  # the Drain Cart: a low skid with a steel grate you stand on, a pump, the hose reel, a handle
+        rbox(bm, (-0.95, 0.04, -1.0), (0.95, 0.12, 1.0), 0.03, 0)  # the skid
+        for sx in (-1, 1):  # side rails, and the kerb round the grate
+            rbox(bm, (sx * 0.95 - 0.06, 0.04, -1.0), (sx * 0.95 + 0.06, 0.2, 1.0), 0.025, 5)
+        for sz in (-1, 1):
+            rbox(bm, (-0.95, 0.04, sz * 0.82 - 0.06), (0.95, 0.2, sz * 0.82 + 0.06), 0.025, 5)
+        rbox(bm, (-0.82, 0.06, -0.76), (0.82, 0.08, 0.76), 0.0, 6)  # the dark sump under the bars
+        for i in range(13):  # the grate's bars
+            x = -0.78 + (i + 0.5) * 1.56 / 13
+            rbox(bm, (x - 0.035, 0.12, -0.76), (x + 0.035, 0.19, 0.76), 0.01, 2)
+        rbox(bm, (-0.8, 0.13, -0.035), (0.8, 0.18, 0.035), 0.01, 2)
+        for sx in (-1, 1):
+            for sz in (-1, 1):
+                sphere(bm, sx * 0.88, 0.2, sz * 0.9, 0.035, 4, 6)
+        # the pump at the back: a box with a cap, and the reel of yellow hose behind it
+        rbox(bm, (-0.42, 0.2, -1.22), (0.42, 0.66, -0.9), 0.06, 1)
+        rbox(bm, (-0.46, 0.64, -1.26), (0.46, 0.72, -0.86), 0.03, 2)
+        b = cone(0.32, 0.32, 0.56, 20)
+        place(b, Matrix.Translation(g2b(0, 0.62, -1.5)) @ Matrix.Rotation(math.pi / 2, 4, "Y"))
+        merge_bm(bm, b, 3)
+        for sx in (-0.31, 0.31):
+            b = cone(0.4, 0.4, 0.05, 20)
+            place(b, Matrix.Translation(g2b(sx, 0.62, -1.5)) @ Matrix.Rotation(math.pi / 2, 4, "Y"))
+            merge_bm(bm, b, 4)
+            tube(bm, [(sx * 1.1, 0.16, -1.2), (sx * 1.1, 0.62, -1.5)], 0.03, 2, 6)
+        # the handle at the front: two arms and a grip
+        for sx in (-0.45, 0.45):
+            tube(bm, [(sx, 0.18, 0.98), (sx, 0.6, 1.28), (sx * 1.05, 0.98, 1.5)], 0.035, 2, 8)
+        tube(bm, [(-0.5, 0.98, 1.5), (0.5, 0.98, 1.5)], 0.05, 5, 10)
+    one("drain_cart", dcart, ("crate_dark", "roof_a", "drain_steel", "flag", "rivet", "chrome", "coping"), 45)
 
 
 # ------------------------------------------------------------------ the Speed Boat

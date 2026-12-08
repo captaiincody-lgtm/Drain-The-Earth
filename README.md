@@ -187,8 +187,7 @@ sea is lowered to match; field pumps, the boat's spot, lake regions and waiting 
 Machines are light automation: up to 16 Intern Bots and one of each bigger machine. Each machine has two upgrades, Overclock (×2 output a level, 8 levels) and Wider Intake (×1.5 a level, 6 levels). Old saves with more than the cap keep about the same output as Overclock levels. A big screen beside the shack shows what your machines are pulling (L/s and Ɍ/s) and each machine's share.
 
 The depot lot: the boardwalk ends before the depot (nothing clips through the deck), the machines' hose is a green garden hose laid beside the boardwalk and on along the beach and sea bed (re-laid every 5 m of sea level, always at least a metre under water), and every pour pops a big "+Ɍ…" over the depot. Depot upgrades:
-- **Intake Drain**: a steel drain grate beside the boardwalk. Stand on it and your tank drains into the depot by itself, about twice as fast as pouring.
-- **Relay Funnel**: a wheeled hopper with a big funnel, hosed back to the depot. Pour your tank into it (E) and the hose pumps it home; drag it (hold E at its handle with an empty tank) as far as its hose reaches. Longer Hose (40 m to 2.8 km) and Hose Pump (how fast the hopper empties) upgrades. It has no intake: you still carry the water.
+- **Drain Cart**: a drain grate on a wheeled skid, hosed back to the depot. Step onto the grate with water in your tank and it drains down the hose into the depot, no button needed; drag the cart (hold E at its handle with an empty tank) as far as its hose reaches. Longer Hose (40 m to 2.8 km) sets how far, and Hose Pump how fast a full tank drains (3.3 s at first, down to 0.1 s). It can't drink the sea: you still fetch the water. (Saves with the old fixed Intake Drain get the cart for it, or the 150 back if they already had one.)
 - **Pocket Portal**: Q sends your tank home from anywhere; only once the sea is down to −500 m, and dear.
 
 The Workshop tabs (each with an icon): Pumps & Tanks, Upgrades, Robot (movement, tricks, swimming, climbing, Lucky Gulp, Heli-brella, Lucky Bubbles, pets), Machines (a list on the left: build and upgrade each), Depot, Explorer, Records (stats, the depot ladder, relics, sunken treasure, secrets), Map and Customize. The Field Notebook on the left is a checklist: a checkbox for each task, and a star you click (or N) to choose which one the on-screen marker points at.
@@ -251,7 +250,7 @@ lighthouse dome, a lantern and a flag. The rising water is still each stage's ow
 The props come from `tools/blender/build_props.py`: the robot's torso, head, caps, boots, soles and mitten
 hands (swapped in by geometry index through `SWAP` in `models.gd`, keeping the robot's own colours and
 pivots), the beach loungers and parasols (`beach.gd` recolours each one's stripes), the old beach set's
-umbrella and chair, the supply crate and its parachute, the Relay Funnel's cart and wheels, and the Speed
+umbrella and chair, the supply crate and its parachute, the Drain Cart and its wheels (and the old Relay Funnel cart), and the Speed
 Boat's hull (same hull sections as the old procedural one) and its water drums.
 
 `tools/blender/build_gear.py` adds the robot's gear and the big moving props: the eight back tanks and the
