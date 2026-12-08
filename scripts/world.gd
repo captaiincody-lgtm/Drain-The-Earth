@@ -416,6 +416,7 @@ const SKY_TOP_DAY := Color("cfeaff")
 const DEEP_AIR := Color("2a3550")
 const UNDER := Color("0b4a6e")
 const UNDER_DEEP := Color("020a18")
+var uw_dark := 0.0
 ## ---------------------------------------------------------------- day and night
 ## A day lasts DAY_LEN seconds; the night goes by faster. tod: 0 midnight, .25 sunrise, .5 noon, .75 sunset.
 const DAY_LEN := 1080.0
@@ -487,6 +488,11 @@ func set_view(uw: bool, depth_below: float, cam_y: float) -> void:
 	var dk := G.dusk
 	if uw:
 		var c := UNDER.lerp(UNDER_DEEP, clampf(depth_below / 400, 0, 1)).lerp(UNDER_DEEP, nt * .75)
+		# from the anglers' depths down (about 800 m and below) the blue goes: it's black down there
+		var abyss := G.smooth((depth_below - 650.0) / 500.0)
+		c = c.lerp(Color("010204"), abyss * .9)
+		RenderingServer.global_shader_parameter_set("uw_dark", abyss)
+		uw_dark = abyss
 		# (Clean the Earth) filthy water is a murky olive-brown, and you can't see far through it
 		if G.sick > 0: c = c.lerp(Color("3b4226").lerp(Color("0d1008"), clampf(depth_below / 400, 0, 1)), G.sick * .75)
 		env.fog_light_color = c
@@ -505,6 +511,8 @@ func set_view(uw: bool, depth_below: float, cam_y: float) -> void:
 		sky_mat.set_shader_parameter("dark", .9)
 	else:
 		env.fog_sky_affect = 0.0
+		RenderingServer.global_shader_parameter_set("uw_dark", 0.0)
+		uw_dark = 0.0
 		RenderingServer.global_shader_parameter_set("uw_see", 0.0)
 		sky_mat.set_shader_parameter("murk", 0.0)
 		var dd := clampf(-cam_y / 3000, 0, 1)
@@ -528,6 +536,6 @@ func set_view(uw: bool, depth_below: float, cam_y: float) -> void:
 	sun.light_color = Color("fff0d6").lerp(Color("ffb27a"), dk * .7).lerp(Color("9fb6ff"), nt)
 	sun.light_energy = (SUN_E * lerpf(.35, 1, lowsun) * dayk + .16 * nt) * (.42 if uw else 1.0) * (1 - .75 * storm)
 	env.ambient_light_color = Color("a9c0ff").lerp(Color("d8b8e0"), dk * .5).lerp(Color("4a5a8c"), nt) # (cool blue-violet shade, like Wind Waker)
-	env.ambient_light_energy = AMB_E * lerpf(1, .42, nt) * (.72 if uw else 1.0) * (1 - .4 * storm) + flash * 1.2
+	env.ambient_light_energy = AMB_E * lerpf(1, .42, nt) * (.72 if uw else 1.0) * (1 - .4 * storm) * lerpf(1.0, .4, uw_dark) + flash * 1.2
 	fill.light_energy = 0.0 # (cel shading: one sun, one ambient; extra lights only add muddy in-between tones)
 	bounce.light_energy = 0.0

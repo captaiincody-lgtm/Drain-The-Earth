@@ -126,7 +126,8 @@ const EXTRA := [
 	{"k": "squid_giant", "n": 4, "dep": [400, 4000], "zy": [300, 1100], "sz": [.8, 1.05], "sp": [1.0, 1.8], "mode": "squid", "col": .9, "colz": 1.6, "glow": 0.0, "wig": "tentacle"},
 	{"k": "squid_colossal", "n": 3, "dep": [1200, 5000], "zy": [1000, 2200], "sz": [.9, 1.15], "sp": [.8, 1.4], "mode": "squid", "col": 1.4, "colz": 1.5, "glow": 3.0, "wig": "tentacle"},
 	{"k": "hatchet", "n": 40, "dep": [250, 8000], "zy": [200, 1000], "sz": [.3, .45], "sp": [1.0, 2.0], "mode": "swim", "col": .12, "glow": 2.0, "wig": "swim"},
-	{"k": "angler", "n": 14, "dep": [1000, 8000], "zy": [900, 4000], "sz": [.5, .85], "sp": [.4, .8], "mode": "swim", "col": .35, "glow": 4.0, "wig": "swim"},
+	# (anglers are rare, and far bigger than real ones, which are a hand's length: for the wow of it)
+	{"k": "angler", "n": 4, "dep": [1000, 8000], "zy": [900, 4000], "sz": [2.5, 4.25], "sp": [.5, .9], "mode": "swim", "col": 1.75, "glow": 4.0, "wig": "swim"},
 	{"k": "gulper", "n": 10, "dep": [1000, 8000], "zy": [900, 3000], "sz": [.9, 1.4], "sp": [.6, 1.2], "mode": "swim", "col": .25, "glow": 3.0, "wig": "eel"},
 	{"k": "vampire", "n": 12, "dep": [600, 6000], "zy": [600, 1200], "sz": [.45, .65], "sp": [.4, .8], "mode": "jelly", "col": .22, "glow": 2.5, "wig": "cloak"},
 	{"k": "dumbo", "n": 12, "dep": [3000, 9000], "zy": [2800, 7500], "sz": [.45, .7], "sp": [.3, .6], "mode": "jelly", "col": .3, "glow": 0.0, "wig": "ears"},
@@ -190,6 +191,7 @@ func spawn(c: Dictionary, near: bool) -> void:
 		# when you're swimming, fish turn up closer and around your depth, so the deep isn't empty
 		var rr := (45.0 if near else 4.0) + randf() * 170
 		if p_swim: rr = (22.0 if near else 4.0) + randf() * 100
+		if sp.k == "angler": rr = (70.0 if near else 30.0) + randf() * 330 # (their lures show from far off: they can be)
 		var x := cx + cos(a) * rr
 		var z := cz + sin(a) * rr
 		var bot := G.ground_at(x, z)
@@ -262,7 +264,7 @@ func update(dt0: float) -> void:
 					buf.append_array(c.row)
 					continue
 				dt = dt0 * every
-			if c.dead or d2 > (170 * 170 if p_swim else 230 * 230) or (p_swim and not c.dead and absf(c.y - cy) > 120 and c.has("row")):
+			if c.dead or d2 > (460 * 460 if sp.k == "angler" else (170 * 170 if p_swim else 230 * 230)) or (p_swim and not c.dead and absf(c.y - cy) > 120 and c.has("row")):
 				if c.dead and c.t > 0: c.t -= dt
 				elif spawn_budget > 0:
 					spawn_budget -= 1 # only a few new creatures per frame, so respawns never stack up into a hitch
@@ -321,9 +323,64 @@ func update(dt0: float) -> void:
 				else: G.add_mob({"x": cp.x, "z": cp.z, "r": cr, "y0": cp.y - cr, "top": cp.y + cr})
 			if sp.k == "angler" and d2 < near_angler:
 				near_angler = d2
-				angler_light.position = Vector3(c.x, c.y, c.z) + Vector3(sin(c.h), .6, cos(c.h)) * .7 * sc
+				angler_light.position = Vector3(c.x, c.y, c.z) + Vector3(sin(c.h) * .66, .42, cos(c.h) * .66) * sc
 		sp.mm.buffer = buf
-	angler_light.light_energy = G.damp(angler_light.light_energy, 1.6 if near_angler < 900 else 0.0, 3, dt0)
+	angler_light.light_energy = G.damp(angler_light.light_energy, 2.2 if near_angler < 2500 else 0.0, 3, dt0)
+	angler_light.omni_range = 12.0
+	# the lures, every frame (far fish only move every few frames, but their lights shouldn't blink)
+	for sp in kinds:
+		if sp.k != "angler": continue
+		for c in sp.list:
+			if c.dead: continue
+			var lp := Vector3(c.x, c.y, c.z) + Vector3(sin(c.h) * .66, .42, cos(c.h) * .66) * float(c.s)
+			_lure(c, lp, Vector3(cx, cy, cz).distance_to(lp))
+	for k in lures:
+		if int(lures[k].get("seen", -99)) != frame: (lures[k].node as Node3D).visible = false # (that angler's gone)
+
+## an angler's lure, seen from far off: a soft green-white glow that keeps its size on screen and shines
+## through the murk (the fog doesn't touch it), pulsing slowly; it fades out beyond 450 m
+var lures := {}
+var _lure_tex: GradientTexture2D
+func _lure(c: Dictionary, p: Vector3, dist: float) -> void:
+	var id := int(c.i)
+	if not lures.has(id):
+		if _lure_tex == null:
+			_lure_tex = GradientTexture2D.new()
+			_lure_tex.fill = GradientTexture2D.FILL_RADIAL
+			_lure_tex.fill_from = Vector2(.5, .5)
+			_lure_tex.fill_to = Vector2(1, .5)
+			var gr := Gradient.new()
+			gr.set_color(0, Color(1, 1, 1, 1))
+			gr.set_color(1, Color(1, 1, 1, 0))
+			gr.add_point(.18, Color(1, 1, 1, .9))
+			gr.add_point(.45, Color(1, 1, 1, .25))
+			_lure_tex.gradient = gr
+		var mi := MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2(1, 1)
+		mi.mesh = q
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		m.billboard_keep_scale = true # (a billboard drops its node's scale otherwise)
+		m.disable_fog = true
+		m.albedo_texture = _lure_tex
+		m.albedo_color = Color(.75, 1, .55)
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		lures[id] = {"node": mi, "mat": m}
+	var L: Dictionary = lures[id]
+	L.seen = frame
+	var mi2: MeshInstance3D = L.node
+	mi2.visible = true
+	mi2.position = p
+	var pulse := .85 + .15 * sin(G.time * 1.6 + float(c.ph))
+	var fade := 1.0 - G.smooth((dist - 380.0) / 80.0)
+	mi2.scale = Vector3.ONE * maxf(1.4, dist * .045) # (grows with distance, so it stays a bright point on screen however far)
+	(L.mat as StandardMaterial3D).albedo_color = Color(.75, 1, .55, pulse * fade)
 
 # ---------------------------------------------------------------- temperaments
 ## a swimmer's turn: wander, or flee from you, or come and look you over, or circle (sharks); returns
@@ -719,3 +776,9 @@ func _floor_walker(c: Dictionary, sp: Dictionary, dt: float, t: float) -> Vector
 				c.h = 0.6 # (they all face the same way: into the current)
 	c.y = G.ground_at(c.x, c.z) + lift
 	return Vector3(0, c.h, 0)
+
+## (for the test scripts) where the anglers' lures are, and whether they show
+func debug_lures() -> Array:
+	var out: Array = []
+	for k in lures: out.append([(lures[k].node as Node3D).position, (lures[k].node as Node3D).visible])
+	return out
