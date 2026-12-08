@@ -56,6 +56,10 @@ func _ready() -> void:
 	for s in M.D.secrets:
 		var d: Dictionary = s.duplicate()
 		d.mesh = G.keys.get("sec." + str(int(s.id)))
+		# (they were placed on the old sea floor: set them back down on this one)
+		var gy := G.ground_at(float(s.x), float(s.z))
+		if d.mesh is Node3D: (d.mesh as Node3D).position.y += gy - float(s.y)
+		d.y = gy
 		_dress_secret(int(s.id), d.mesh)
 		d.found = false
 		secrets.append(d)
@@ -68,6 +72,7 @@ func _ready() -> void:
 	_make_fires()
 	# a hydrothermal chimney at each vent, its mouth where the bubbles and smoke come out (build_misc.py)
 	for v in M.D.vents:
+		v[1] = G.ground_at(float(v[0]), float(v[2])) + 4.5 # (the mouth, about 4.5 m up, on this sea floor)
 		var ch := Assets.instance("vent_chimney")
 		ch.position = Vector3(v[0], v[1], v[2])
 		ch.rotation.y = v[0] * .37
@@ -193,6 +198,7 @@ func _restyle_stage(i: int, dn: Dictionary, g: Node3D) -> void:
 	_hide_old(dn, g, keep)
 	var m := Assets.instance("stage_%d" % i)
 	g.add_child(m)
+	g.set_meta("model", m)
 
 func _gb_minx(gi: int) -> float:
 	var P: PackedFloat32Array = G.models.f32(G.models.D.geos[gi].pos)
@@ -351,10 +357,26 @@ func _tube(pts: PackedVector3Array, r: float, seg := 8) -> ArrayMesh:
 ## the machines' hose: out of the depot beside the boardwalk (not along it), down the beach, and
 ## on into the sea until the water over it is at least a metre deep (or 2.5 m where it can be), its
 ## end resting on the bed. Laid on the ground, never floating or poking out of the water.
+## the depot container's footprint at full size (from its model), in world space
+func box() -> AABB:
+	var g: Node3D = cur.g
+	var m = g.get_meta("model") if g.has_meta("model") else null
+	if m is MeshInstance3D:
+		var mi: MeshInstance3D = m
+		var a: AABB = mi.transform * mi.mesh.get_aabb()
+		return AABB(a.position + g.position, a.size)
+	var r: float = cur.get("r", 2.0)
+	return AABB(g.position - Vector3(r, 0, r), Vector3(2 * r, 2, 2 * r))
+## where the hose plugs in: low on the container's east side, half way along it
+func hose_inlet() -> Vector3:
+	var a := box()
+	var cz := clampf(dump_point().y, a.position.z + .6, a.end.z - .6)
+	return Vector3(a.end.x, depot_y + clampf(a.size.y * .3, .25, 1.0), cz)
+
 func _hose_path(tc: int) -> PackedVector3Array:
-	var dp := dump_point()
 	var L: float = G.sea.L if G.sea else -1e9
-	var start := Vector2(dp.x + 4.6, dp.y + .5) # (east of the deck, whose edge is at x ≈ 8)
+	var inl := hose_inlet()
+	var start := Vector2(inl.x + 1.8, inl.z) # (out from the side, then down the beach)
 	var tgt := Vector2(G.vX(tc), G.vZ(tc))
 	var dir := (tgt - start).normalized()
 	if dir == Vector2.ZERO: dir = Vector2(0, -1)
@@ -366,8 +388,10 @@ func _hose_path(tc: int) -> PackedVector3Array:
 		end = q
 		if g <= L - 2.5: break
 	var pts := PackedVector3Array()
-	pts.append(Vector3(dp.x + 1.4, depot_y + 1.3, dp.y + .5)) # out of the depot's side
-	pts.append(Vector3(start.x, depot_y + .25, start.y))
+	pts.append(inl + Vector3(-.15, 0, 0)) # plugged into the container's side
+	pts.append(inl + Vector3(.7, 0, 0))
+	pts.append(Vector3(inl.x + 1.4, lerpf(inl.y, G.ground_at(inl.x + 1.4, inl.z) + .25, .7), inl.z))
+	pts.append(Vector3(start.x, G.ground_at(start.x, start.y) + .25, start.y))
 	var n := clampi(roundi(start.distance_to(end) / 3.0), 4, 900)
 	for q in range(1, n + 1):
 		var u := float(q) / n
@@ -390,7 +414,7 @@ func update_machines() -> void:
 		if S.own[k] > 0: tiers += 1
 	# (a new hose only every 5 m of sea level: it's re-laid so its end always lies on the sea bed,
 	# at least a metre under water, and it never sticks up out of the sea)
-	var pk := str(tc) + "|" + str(tiers) + "|" + str(roundi(G.sea.L / 5.0) if G.sea else 0)
+	var pk := str(tc) + "|" + str(tiers) + "|" + str(roundi(G.sea.L / 5.0) if G.sea else 0) + "|" + str(stage_i)
 	if pk != pipe_key:
 		pipe_key = pk
 		if pipe:
@@ -404,6 +428,16 @@ func update_machines() -> void:
 				pipe.material_override = pipe_mat
 				pipe.extra_cull_margin = 16384
 				add_child(pipe)
+				# a brass coupling where it plugs into the container
+				var cp := MeshInstance3D.new()
+				var inl := hose_inlet()
+				cp.mesh = _tube(PackedVector3Array([inl + Vector3(-.05, 0, 0), inl + Vector3(.3, 0, 0)]), (.09 + .07 * tiers) * 1.5)
+				var cm := StandardMaterial3D.new()
+				cm.albedo_color = Color("c9a24a")
+				cm.metallic = .6
+				cm.roughness = .35
+				cp.material_override = cm
+				pipe.add_child(cp)
 	var sx := G.vX(G.lake_deep_cell(G.sea)) if G.sea else 0.0
 	var sz := G.vZ(G.lake_deep_cell(G.sea)) if G.sea else 0.0
 	var straw: Node3D = G.keys.straw
@@ -440,7 +474,7 @@ func animate(dt: float) -> void:
 	var dj: Vector3 = G.events.data.vis.g.global_position if party else Vector3.ZERO
 	for k in interns.size():
 		var r: Dictionary = interns[k]
-		r.g.visible = k < nI and (tc >= 0 or party)
+		r.g.visible = k < nI and (tc >= 0 or party or r.get("away", false))
 		if not r.g.visible: continue
 		if party: # they down cups and join the party: a ring round DJ Woofer, dancing
 			var a := float(k) / maxf(1, nI) * TAU + t_ * .25
@@ -463,17 +497,31 @@ func animate(dt: float) -> void:
 			r["arms.0"].rotation.z = .3; r["arms.1"].rotation.z = -.3
 			r.cupW.scale.y = .001
 			r.rig.position.y = absf(sin(bt)) * .12
+			r.away = true # (when the party's over they run back, not jump back)
 			continue
 		var ph := fmod(t_ * .04 + float(k) / maxf(1, nI), 1.0)
 		var out := ph < .5
 		var u := ph * 2 if out else 2 - ph * 2
-		var dl := Vector2(G.vX(tc) - dp.x, G.vZ(tc) - dp.y).length()
-		if dl == 0: dl = 1
-		var reach := minf(dl, 300) / dl # interns only walk the first 300 m
-		var ex := dp.x + (G.vX(tc) - dp.x) * reach
-		var ez := dp.y + (G.vZ(tc) - dp.y) * reach
+		var e := _water_edge(tc, dp) # to the water's edge and back, not into the sea
+		var ex := e.x
+		var ez := e.y
 		var x := lerpf(dp.x + (k - 3) * .9, ex, u)
 		var z := lerpf(dp.y, ez, u)
+		if r.get("away", false): # back from a party: run to their place on the route, then carry on
+			var cp: Vector3 = r.g.position
+			var dd := Vector2(x - cp.x, z - cp.z)
+			if dd.length() > .5:
+				var np := Vector2(cp.x, cp.z) + dd.normalized() * minf(dd.length(), 8.0 * get_process_delta_time())
+				r.g.position = Vector3(np.x, G.ground_at(np.x, np.y), np.y)
+				r.g.rotation = Vector3(0, atan2(dd.x, dd.y), 0)
+				r["legs.0"].rotation.x = sin(t_ * 12 + k) * .8
+				r["legs.1"].rotation.x = -sin(t_ * 12 + k) * .8
+				r["arms.0"].rotation.x = sin(t_ * 12 + k) * .6; r["arms.1"].rotation.x = -sin(t_ * 12 + k) * .6
+				r["arms.0"].rotation.z = .2; r["arms.1"].rotation.z = -.2
+				r.cupW.scale.y = .001
+				r.rig.position.y = absf(sin(t_ * 12 + k)) * .07
+				continue
+			r.away = false
 		r.g.position = Vector3(x, G.ground_at(x, z), z)
 		r.g.rotation = Vector3(0, atan2(ex - dp.x, ez - dp.y) + (0.0 if out else PI), 0)
 		r["legs.0"].rotation.x = sin(t_ * 9 + k) * .7
@@ -502,12 +550,35 @@ func animate(dt: float) -> void:
 		m.get_child(3).scale = Vector3.ONE * (1 + sin(t_ * 6) * .25)
 		if randf() < dt * 10: G.fx.emit(Vector3(m.position.x + .3, m.position.y + 1.9, m.position.z), Vector3((randf() - .5) * .6, 3 + randf() * 2, (randf() - .5) * .6), .8, .16, Fx.WATER, -12)
 	# the hose spills into the depot only once there is a hose (interns carry cups, they don't pour here)
-	if pipe != null and randf() < dt * 8: G.fx.emit(Vector3(dp.x + 1.4, depot_y + 1.45, dp.y + .5), Vector3((randf() - .5) * .4, .6, (randf() - .5) * .4 - .6), .6, .16, Fx.WATER, -14)
+	if pipe != null and randf() < dt * 8:
+		var inl := hose_inlet()
+		G.fx.emit(inl + Vector3(-.35, .1, (randf() - .5) * .3), Vector3(-1.2 - randf() * .6, .4, (randf() - .5) * .4), .5, .14, Fx.WATER, -6, 1.5)
 	for v in G.models.D.vents:
 		if pow(v[0] - G.player.x, 2) + pow(v[2] - G.player.z, 2) < 40000 and randf() < dt * 14:
 			var kk := G.vAt(v[0], v[2])
 			var wet := G.is_wet(kk)
 			G.fx.emit(Vector3(v[0] + (randf() - .5) * .4, v[1], v[2] + (randf() - .5) * .4), Vector3((randf() - .5) * .4, 2.0 if wet else 3.0, (randf() - .5) * .4), 3.5, .6, Fx.BUBBLE if wet else Fx.SMOKE, .6 if wet else .4, .5, 2)
+
+## where the interns turn round: the water's edge on the way from the depot to the sea (worked out
+## again only when the sea's edge moves)
+var _edge_key := ""
+var _edge := Vector2.ZERO
+func _water_edge(tc: int, dp: Vector2) -> Vector2:
+	var L: float = G.sea.L if G.sea else -1e9
+	var key := str(tc) + "|" + str(snappedf(L, .25))
+	if key == _edge_key: return _edge
+	_edge_key = key
+	var tgt := Vector2(G.vX(tc), G.vZ(tc)) if tc >= 0 else dp + Vector2(0, -20)
+	var dir := (tgt - dp).normalized()
+	if dir == Vector2.ZERO: dir = Vector2(0, -1)
+	_edge = dp + dir * minf(dp.distance_to(tgt), 300.0)
+	for q in 600:
+		var p := dp + dir * (q * .5)
+		if q * .5 > 300: break
+		if G.ground_at(p.x, p.y) <= L + .05:
+			_edge = p - dir * .4
+			break
+	return _edge
 
 # ---------------------------------------------------------------- secrets + field pumps
 ## the biggest secrets' one-off landmarks, remodelled (tools/blender/build_extras.py): the old pieces are

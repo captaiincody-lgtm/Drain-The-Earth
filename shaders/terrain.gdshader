@@ -7,11 +7,15 @@ render_mode cull_back;
 #include "res://shaders/toon.gdshaderinc"
 uniform float is_patch = 0.0;
 uniform vec3 patch_c = vec3(0.0, 0.0, -1.0); // centre x, z, half-size
+uniform vec3 fade_c = vec3(0.0, 0.0, -1.0);  // (patches) where the relief fades out: the outer ring's edge
+uniform vec3 hole_c = vec3(0.0, 0.0, -1.0);  // (the outer ring) the fine patch inside it, not drawn twice
 uniform float sea_level = 0.0;
 global uniform float sick; // (Clean the Earth) how filthy it is here: grimy sand, plastic grit, a tar-dark strandline
 uniform float t_game = 0.0;
 varying vec3 wp;
 varying vec3 vcol;
+varying vec3 snrm;    // (the patches) a smooth normal from the height field itself, so the sea floor isn't faceted
+varying float has_snrm;
 
 vec3 col_at(ivec2 c) { return texelFetch(cmap, c, 0).rgb; } // the Compatibility renderer lights in sRGB space
 float wet_at(ivec2 c) {
@@ -26,11 +30,21 @@ vec3 shade(ivec2 c) { float w = wet_at(c), f = 1.0 - 0.45 * w; vec3 b = col_at(c
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	if (is_patch > 0.5) {
-		float e = max(abs(w.x - patch_c.x), abs(w.z - patch_c.y));
-		float fade = sm((patch_c.z - e) / 24.0);
-		w.y = base_at(w.xz) + (fade > 0.0 ? detail_at(w.xz) * fade : 0.0);
+		vec3 fc = fade_c.z > 0.0 ? fade_c : patch_c;
+		float e = max(abs(w.x - fc.x), abs(w.z - fc.y));
+		float fade = sm((fc.z - e) / 48.0);
+		w.y = fade > 0.0 ? mix(base_at(w.xz), floor_at(w.xz), fade) + detail_at(w.xz) * fade : base_at(w.xz);
 		VERTEX.y = w.y - MODEL_MATRIX[3].y;
-	}
+		has_snrm = 0.0;
+		if (fade > 0.0 && w.y < -1.0) { // under water: smooth shading (above it, the beach keeps its painted facets)
+			float e2 = 1.0;
+			vec2 px = w.xz + vec2(e2, 0.0), pz = w.xz + vec2(0.0, e2);
+			float hx = mix(base_at(px), floor_at(px), fade) + detail_at(px) * fade;
+			float hz = mix(base_at(pz), floor_at(pz), fade) + detail_at(pz) * fade;
+			snrm = normalize(vec3(w.y - hx, e2, w.y - hz));
+			has_snrm = 1.0;
+		}
+	} else { has_snrm = 0.0; }
 	wp = w;
 	vec2 f = gridf(w.xz);
 	ivec2 i = ivec2(floor(f)); vec2 t = f - vec2(i);
@@ -39,8 +53,10 @@ void vertex() {
 
 void fragment() {
 	if (is_patch < 0.5 && patch_c.z > 0.0 && abs(wp.x - patch_c.x) < patch_c.z - 1.0 && abs(wp.z - patch_c.y) < patch_c.z - 1.0) discard; // a metre of overlap: no seam at the patch edge
+	if (is_patch > 0.5 && hole_c.z > 0.0 && abs(wp.x - hole_c.x) < hole_c.z - 1.0 && abs(wp.z - hole_c.y) < hole_c.z - 1.0) discard;
 	vec3 N = normalize(cross(dFdy(wp), dFdx(wp)));
 	if (N.y < 0.0) N = -N;
+	if (has_snrm > 0.99) N = normalize(snrm);
 	float dist = length(CAMERA_POSITION_WORLD - wp);
 	vec2 q = wp.xz;
 	float above = wp.y - sea_level;
@@ -126,6 +142,7 @@ void fragment() {
 
 void light() {
 	float ndl = dot(NORMAL, LIGHT);
-	if (LIGHT_IS_DIRECTIONAL) DIFFUSE_LIGHT += LIGHT_COLOR * toon_lit(ndl, ATTENUATION) / PI; // the sun: two crisp tones
+	// the sun: two crisp tones; under water, light that's been through the sea is soft, so the step softens
+	if (LIGHT_IS_DIRECTIONAL) DIFFUSE_LIGHT += LIGHT_COLOR * mix(toon_lit(ndl, ATTENUATION), smoothstep(-0.25, 0.7, ndl) * smoothstep(0.2, 0.75, ATTENUATION), has_snrm) / PI;
 	else DIFFUSE_LIGHT += LIGHT_COLOR * min(ATTENUATION, 1.0) * smoothstep(0.0, 0.5, ndl) / PI; // lamps and torches: a soft pool
 }

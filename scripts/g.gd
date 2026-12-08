@@ -362,10 +362,44 @@ func detail_at(x: float, z: float) -> float:
 		var n := vn(x * .08 + 3, z * .08 + 9)
 		var rk := pow(1 - absf(n), 2) - .3 + vn(x * .3 + 1, z * .3 + 2) * .24 + vn(x * .9 + 5, z * .9) * .06
 		d = lerpf(d, rk, r)
+	# the sea floor's own relief (as in common.gdshaderinc): dunes and megaripples on sediment; ridged
+	# outcrops broken into ledges, with boulder lumps, on rock
+	var A := smooth((-b - 2.5) / 10.0)
+	if A > 0:
+		var dun := vn(x * .035 + 31, z * .035 + 7) * .7 + sin((x * .6 + z * .8) * .12 + vn(x * .02, z * .02) * 4) * .35 * smooth(vn(x * .012 + 5, z * .012 + 2) * 1.6 + .2)
+		var n2 := vn(x * .022 + 40, z * .022 + 11)
+		var q := (pow(1 - absf(n2), 3) * 5 + vn(x * .07 + 9, z * .07 + 3) * 1.2) / 1.4
+		var led := (floorf(q) + smooth((q - floorf(q) - .35) / .3)) * 1.4
+		var lump := vn(x * .18 + 2, z * .18 + 8) * .55 + vn(x * .45, z * .45 + 4) * .18
+		d += A * lerpf(dun, led + lump - 2.0, smooth((r - .05) / .5))
 	return d * m
 
+## the sea floor between grid points, rounded off (a cubic B-spline over the 4 × 4 points round it) instead
+## of flat triangles, so slopes, benches and canyons read as landforms and not as facets. Only under water:
+## the beach and the island keep exactly the shape they always had. (common.gdshaderinc does the same.)
+func _hw(i: int, j: int) -> float: return h[posmod(j, GN - 1) * GN + posmod(i, GN - 1)]
+static func _bs(t: float) -> Vector4:
+	var t2 := t * t
+	var t3 := t2 * t
+	return Vector4((1 - t) * (1 - t) * (1 - t), 3 * t3 - 6 * t2 + 4, -3 * t3 + 3 * t2 + 3 * t + 1, t3) / 6.0
+func seabed_at(x: float, z: float) -> float:
+	var lin := base_at(x, z)
+	var k := smooth((-lin - 3.0) / 6.0)
+	if k <= 0: return lin
+	var fx := _gf(x)
+	var fz := _gf(z)
+	var i := floori(fx)
+	var j := floori(fz)
+	var wx := _bs(fx - i)
+	var wz := _bs(fz - j)
+	var sum := 0.0
+	for b in 4:
+		var row := _hw(i - 1, j - 1 + b) * wx.x + _hw(i, j - 1 + b) * wx.y + _hw(i + 1, j - 1 + b) * wx.z + _hw(i + 2, j - 1 + b) * wx.w
+		sum += row * wz[b]
+	return lerpf(lin, sum, k)
+
 func ground_at(x: float, z: float) -> float:
-	return base_at(x, z) + detail_at(x, z)
+	return seabed_at(x, z) + detail_at(x, z)
 
 ## props sit on the plain grid but never above it, so nothing floats where the far terrain has no relief drawn
 func prop_y(x: float, z: float) -> float:
@@ -801,7 +835,7 @@ const PERSONAL_KEYS := ["carry", "arm", "armMax", "tank", "tankMax", "armUp", "t
 	"ballast", "floaty", "cannon", "luck", "compound", "bubbleVal", "rainbow", "duck", "petCrab", "petSlug", "pet", "duckPaddle", "duckNose", "hats", "hat",
 	"trails", "trail", "fins", "aqjet", "lamp", "sonar", "knits", "ach", "wear", "bottles", "portal", "x", "z", "music", "sfx", "vol", "autoCam", "shadows",
 	"look", "tab", "pin", "partied", "pinBuy", "showProject", "reduceMotion", "cleanPay"]
-const TRANSIENT_KEYS := ["migrated", "migratedIsland"]
+const TRANSIENT_KEYS := ["migrated", "migratedIsland", "migratedFloor"]
 
 ## the save, split the way a host and its crew would hold it
 func state_split() -> Dictionary:
@@ -877,6 +911,11 @@ func load_game() -> bool:
 	if not o.S.has("order") and float(S.D) >= 150: S.order = Orders.LIST.size() # past the starter orders already
 	Chapters.migrate(S, o.S.has("chDone"))
 	var ver := int(o.S.get("ver", 1))
+	var fits := true # (a save from a different sea floor names lake basins this one hasn't got)
+	for e in o.get("lakes", []):
+		if not (e is Array) or int(e[0]) < 0 or int(e[0]) >= t_lo.size(): fits = false
+	if not fits and ver >= WORLD_VER: ver = 3
+	S.ver = ver
 	if ver >= WORLD_VER: lakes_from_save(o.get("lakes", []))
 	else: reset_lakes() # (an older world's lakes don't fit this one: migrate_island rebuilds them)
 	# saves from before the water ledger: count everything banked or carried as gone
@@ -889,9 +928,13 @@ func load_game() -> bool:
 	# everything you've earned; rebuild the water from your ledger (the same liters gone, from the new
 	# sea), and put you, the boat and your field pumps back at the shack
 	if int(S.get("ver", 2)) < 3: migrate_island()
+	elif int(S.get("ver", 2)) < WORLD_VER: # version 4 reshaped the sea floor: same rebuild, its own note
+		migrate_island()
+		S.erase("migratedIsland")
+		S.migratedFloor = true
 	return true
 
-const WORLD_VER := 3
+const WORLD_VER := 4
 
 ## the Speed Boat is free; these make it bigger, faster, and give it tanks to haul water in
 var BOAT_UP := [

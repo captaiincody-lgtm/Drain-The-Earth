@@ -35,38 +35,102 @@ function islandSD(x,z){// signed distance (m) outside the island's coast, on the
   if(!south&&sd>-120&&sd<300)sd+=(fbmT((x+HALF)/WIDE,(z+HALF)/WIDE,96)*38)*smooth(1-Math.abs(sd)/300);
   return sd;
 }
-// ---- terrain: depth by distance from the island's coast (shelf, slope, terraces, abyssal plain),
-// then mountains, a mid-ocean ridge and trenches; everything tiles, so the world loops at its edges
+// ---- terrain: the sea floor as real sea floors go, by distance from the island's coast:
+//   the shelf: a shallow, gently sloping plain whose width changes round the island, with drowned
+//     shorelines (old beaches, now flat benches), sand waves, and patch reefs in the shallows
+//   the shelf break, then the continental slope: steep in some places, gentle in others, with benches
+//     where it has slumped, and submarine canyons cut down it (they meander, and not every sector has one)
+//   the rise and the abyssal plain: elongated abyssal hills, with sediment ponds smoothing some of it flat
+//   and further out: seamounts (some flat-topped guyots), a mid-ocean ridge, trenches
+// everything tiles, so the world loops at its edges. Also bakes a rockiness map (bare rock vs sediment).
+const rockX=new Float32Array(NV);
+const terr=(q,w)=>{const fl=Math.floor(q),f=q-fl;return fl+smooth((f-.5+w)/(2*w))};// soft steps: flats with risers
 (function gen(){
   seed=1335;
-  const mounts=[];for(let k=0;k<44;k++)mounts.push({u:.07+rnd()*.86,v:.07+rnd()*.6,a:700+rnd()*2600,r:.028+rnd()*.03});
+  const mounts=[];for(let k=0;k<44;k++)mounts.push({u:.07+rnd()*.86,v:.07+rnd()*.6,a:700+rnd()*2600,r:.028+rnd()*.03,flat:hash(k,71)<.4,top:.5+hash(k,72)*.25});// (flat/top from a hash: the mounts stay where they always were)
   const tr=(u,v,cu,cv,ang,len,wid,amp)=>{const dx=WRAP(u-cu,1),dy=WRAP(v-cv,1),c=Math.cos(ang),s=Math.sin(ang),al=dx*c+dy*s,ac=-dx*s+dy*c;return amp*Math.exp(-al*al/(2*len*len)-ac*ac/(2*wid*wid))};
+  const NCAN=26,canOn=[];for(let k=0;k<NCAN;k++)canOn.push(hash(k,91)<.6?.6+hash(k,92)*.8:0);
   for(let j=0;j<GN;j++)for(let i=0;i<GN;i++){
     const u=i/(GN-1),v=j/(GN-1),x=u*WIDE-HALF,z=v*WIDE-HALF;
-    const sd=islandSD(x,z),s=44+sd;let d;
+    const sd=islandSD(x,z),s=44+sd;let d,rk=0,slopeZone=0;
     if(s<0){// inland: dunes rising to a low grassy hill
       const inl=-s;d=-3.5-16*smooth(inl/160)-fbmT(u,v,180,3,5)*2.2*smooth(inl/40);}
     else if(s<40)d=lerp(-3.5,-.5,s/40);
     else if(s<60)d=lerp(-.5,2,(s-40)/20);
-    else if(s<650)d=lerp(2,200,smooth((s-60)/590));
-    else if(s<2400){const base=lerp(200,4200,smooth((s-650)/1750)),q=(base+fbmT(u,v,22)*110)/300,fl=Math.floor(q);d=lerp(base,300*(fl+smooth((q-fl-.5)/.5)),smooth((s-700)/120));}
-    else d=4200;
-    const deep=smooth((s-2000)/700);
-    d+=deep*(fbmT(u,v,7)*320+fbmT(u,v,24,7,3)*90)+fbmT(u,v,40)*lerp(.4,8,smooth(Math.max(s,0)/900));
-    for(const m of mounts){const q=(WRAP(u-m.u,1)**2+WRAP(v-m.v,1)**2)/(2*m.r*m.r);if(q<9)d-=deep*m.a*Math.exp(-q);}
+    else{
+      const sh=s-60;
+      // how wide the shelf is, how deep its edge, how long the slope: all vary round the island
+      // (and the beach in front of the shack always gets a good wide shallows)
+      const nearBeach=smooth((260-Math.hypot(WRAP(x-6,WIDE),Math.max(0,WRAP(z-EZ(44),WIDE)+0)))/260);
+      const W=lerp(Math.max(240,520+420*fbmT(u,v,5,11,3)),600,nearBeach);
+      const brk=125+45*fbmT(u,v,4,2,9);
+      const L2=1750+650*fbmT(u,v,4,5,1);
+      if(sh<W){// ---- the shelf
+        const t=sh/W;
+        d=2+(brk-2)*(.62*t+.38*t*t);
+        const tm=smooth((fbmT(u,v,9,4,4)+.05)/.35);// drowned shorelines: flat benches at old sea levels
+        if(tm>0){const lv=[18,40,70,105];let best=d,bd=1e9;for(const L of lv){const q=Math.abs(d-L);if(q<bd){bd=q;best=L}}d=lerp(d,lerp(d,best,smooth(1-bd/9)),tm*.85);}
+        d+=fbmT(u,v,70,1,2)*2.5*smooth(sh/50);// sand waves
+        // patch reefs: knolls of rock and coral in the warm shallows, in groups (some reaches are bare sand)
+        const reefM=smooth((fbmT(u,v,11,8,8)+.02)/.28)*smooth((d-4)/4)*(1-smooth((d-42)/12));
+        const knoll=Math.max(0,fbmT(u,v,120,3,7)*1.6-.12);
+        d-=reefM*knoll*14;rk=Math.max(rk,reefM*smooth(knoll*3)*.85);
+        // rocky outcrops poking through the sand here and there
+        rk=Math.max(rk,smooth((fbmT(u,v,34,6,2)-.28)/.2)*.7*smooth(sh/80));
+      }else{// ---- the slope, the rise and the plain
+        const sl=sh-W,t=clamp(sl/L2,0,1);
+        const bot=4250+350*fbmT(u,v,3,6,6);
+        // the slope's shape varies: an even ramp in some places, steep in the middle and gentle at
+        // either end in others (where it drops off hard), and a long gentle apron elsewhere
+        const m=clamp(.5+.9*fbmT(u,v,5,1,8),0,1),ap=clamp(.5+.9*fbmT(u,v,4,3,3),0,1);
+        const f=lerp(lerp(t,smooth(t),m),Math.pow(t,1.6),ap*.6);
+        d=lerp(brk,bot,f);
+        slopeZone=(1-smooth((t-.85)/.3))*smooth(sl/40);
+        // slump benches: in some sectors the slope steps down in terraces of uneven height
+        const bm=smooth((fbmT(u,v,6,9,1)+.05)/.3)*slopeZone;
+        if(bm>0){const H=320+160*fbmT(u,v,8,2,2),q=d/H+fbmT(u,v,30,4,4)*.55;d=lerp(d,terr(q,.24)*H,bm*.8);rk=Math.max(rk,bm*.35);}
+        // submarine canyons: meandering grooves cut down the slope, some sectors without
+        const ang=Math.atan2(WRAP(z-ISL.z,WIDE),WRAP(x-ISL.x,WIDE));
+        const ca=(ang/(2*Math.PI)+.5)*NCAN+fbmT(u,v,10,7,5)*.9;
+        const ci=((Math.floor(ca+.5)%NCAN)+NCAN)%NCAN,cf=Math.abs(ca-Math.round(ca));
+        const cw=.07+.05*smooth(t*2);// narrow at the head, wider lower down
+        const groove=Math.pow(Math.max(0,1-cf/cw),1.6)*canOn[ci];
+        const cdep=lerp(60,420,smooth(t*2.5))*(1-smooth((t-.75)/.35));
+        const head=smooth((sl+120)/120);
+        d+=groove*cdep*head;rk=Math.max(rk,groove*.6*(1-smooth((t-.6)/.4)));
+        // rough rock on the upper slope, mud lower down
+        rk=Math.max(rk,slopeZone*smooth((fbmT(u,v,25,5,5)+.1)/.3)*.5*(1-t));
+        // the rise and plain: abyssal hills (elongated, like real ones, parallel to the ridge), sediment ponds
+        const plain=smooth((sl-L2*.75)/500);
+        if(plain>0){
+          const hu=u*.55+v*.2,hv=v*.9-u*.35;// stretched
+          const hills=(1-Math.abs(fbmT(hu-Math.floor(hu),hv-Math.floor(hv),18,3,1)))*2-1;
+          const pond=smooth((fbmT(u,v,6,8,8)-.08)/.25);
+          d+=plain*(hills*110*(1-pond*.85)+fbmT(u,v,60,2,2)*25*(1-pond));
+        }
+      }
+    }
+    // ---- the deep ocean's big features (they start where the slope ends)
+    const sh2=s-60,deep=s<60?0:smooth((sh2-1700)/900);
+    d+=deep*(fbmT(u,v,7)*300+fbmT(u,v,24,7,3)*80)+fbmT(u,v,40)*lerp(.4,6,smooth(Math.max(s,0)/900))*(s<60?1:.5);
+    for(const m of mounts){const q=(WRAP(u-m.u,1)**2+WRAP(v-m.v,1)**2)/(2*m.r*m.r);if(q<9){let c=m.a*Math.exp(-q);if(m.flat){const tp=m.a*m.top;c=c<tp?c:tp+(c-tp)*.08;}// guyots: planed flat tops
+      c*=1+.12*fbmT(u,v,50,m.u*10|0,m.v*10|0);d-=deep*c;if(q<3)rk=Math.max(rk,deep*(m.flat?.4:.7)*smooth(1-q/3));}}
     const rd=WRAP(u-(.52+.07*Math.sin(v*Math.PI*2*2)),1);d-=deep*1800*Math.exp(-rd*rd/.005);d+=deep*650*Math.exp(-rd*rd/(2*.01*.01));
-    const ad=Math.hypot(WRAP(u-.33,1),WRAP(v-.62,1));d=lerp(d,2300,smooth((.04-ad)/.013)*deep);
+    rk=Math.max(rk,deep*.6*Math.exp(-rd*rd/.002));
+    const ad=Math.hypot(WRAP(u-.33,1),WRAP(v-.62,1));d=lerp(d,2300+fbmT(u,v,30,1,1)*40,smooth((.04-ad)/.013)*deep);
     d+=(tr(u,v,.22,.36,.6,.13,.016,3300)+tr(u,v,.8,.26,-.4,.16,.02,6600)+tr(u,v,.62,.18,1.1,.08,.014,2600))*smooth((s-500)/700);// (the trenches' far tails would sink the island)
     if(d<140){const xx=(140-d)/160;d=lerp(d,140-160*(1-Math.exp(-xx)),deep);}
-    depM[j*GN+i]=d;
+    // the Titanic lies on a gentle stretch of plain about 3,800 m down
+    const td=Math.hypot(WRAP(x+456,WIDE),WRAP(z-2328,WIDE));if(td<700){const tw=smooth((700-td)/250);d=lerp(d,3800+fbmT(u,v,40,9,9)*25,tw);rk*=1-tw;}
+    depM[j*GN+i]=d;rockX[j*GN+i]=clamp(rk,0,1);
   }
   let mx=-1e9;for(let k=0;k<NV;k++)if(depM[k]>mx){mx=depM[k];TRENCH=k;}
   for(let k=0;k<NV;k++){if(depM[k]>6000)depM[k]=6000+(depM[k]-6000)*(MAXD_M-6000)/(mx-6000);h[k]=-depM[k];}
   // the pad the shack, deck and depot stand on (big enough for the largest depot)
   for(let k=0;k<NV;k++){if(h[k]<0)continue;const x=vX(k),z=vZ(k);const b=smooth((z-EZ(36))/6)*smooth((EZ(-40)-z)/10)*smooth((x+48)/8)*smooth((80-x)/8);if(b>0){h[k]=lerp(h[k],2.2,b);depM[k]=-h[k];}}
   // the far edges are the same place (the world loops): make the last row and column match the first
-  for(let j=0;j<GN;j++){h[j*GN+GN-1]=h[j*GN];depM[j*GN+GN-1]=depM[j*GN];}
-  for(let i=0;i<GN;i++){h[(GN-1)*GN+i]=h[i];depM[(GN-1)*GN+i]=depM[i];}
+  for(let j=0;j<GN;j++){h[j*GN+GN-1]=h[j*GN];depM[j*GN+GN-1]=depM[j*GN];rockX[j*GN+GN-1]=rockX[j*GN];}
+  for(let i=0;i<GN;i++){h[(GN-1)*GN+i]=h[i];depM[(GN-1)*GN+i]=depM[i];rockX[(GN-1)*GN+i]=rockX[i];}
 })();
 // ---- colours: depth tint, rock on steep ground, a little noise (as in the web version) ----
 const CSTOPS=[[-300,[.5,.68,.36]],[-35,[.62,.72,.4]],[-8,[.93,.85,.63]],[0,[.95,.87,.66]],[200,[.88,.74,.5]],[1000,[.78,.6,.42]],[2500,[.64,.48,.38]],[4000,[.5,.4,.38]],[5000,[.42,.36,.42]],[6500,[.32,.28,.42]],[11000,[.16,.13,.28]]];
@@ -80,7 +144,7 @@ for(let j=0;j<GN;j++)for(let i=0;i<GN;i++){const k=j*GN+i,d=depM[k],steep=1-nrmY
   const band=.5+.5*Math.sin(d*.045+fbmT(i/(GN-1),j/(GN-1),61)*3),rock=[lerp(.5,.36,band)*(d>4000?.75:1),lerp(.42,.3,band)*(d>4000?.72:1),lerp(.36,.3,band)*(d>4000?.9:1)];
   const w=smooth((steep-.25)/.35);c=c.map((v,q)=>lerp(v,rock[q],w));
   const n=1+(hash(k,7)-.5)*.1+fbmT(i/(GN-1),j/(GN-1),306)*.06;
-  const dx=(h[j*GN+Math.min(GN-1,i+1)]-h[j*GN+Math.max(0,i-1)])/(2*CELL),dz=(h[Math.min(GN-1,j+1)*GN+i]-h[Math.max(0,j-1)*GN+i])/(2*CELL),rk=smooth((Math.hypot(dx,dz)-.3)/.6);
+  const dx=(h[j*GN+Math.min(GN-1,i+1)]-h[j*GN+Math.max(0,i-1)])/(2*CELL),dz=(h[Math.min(GN-1,j+1)*GN+i]-h[Math.max(0,j-1)*GN+i])/(2*CELL),rk=Math.max(smooth((Math.hypot(dx,dz)-.25)/.5),h[k]<-2?rockX[k]:0);
   for(let q=0;q<3;q++)col[4*k+q]=Math.round(clamp(c[q]*n,0,1)*255);col[4*k+3]=Math.round(rk*255);}
 // ---- tileable lattice for the fine relief ----
 const noise=Buffer.alloc(256*256);for(let j=0;j<256;j++)for(let i=0;i<256;i++)noise[j*256+i]=Math.floor(hash(i+5000,j+9000)*255.999);

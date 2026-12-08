@@ -425,9 +425,9 @@ static func wreck_spots() -> Array:
 				var z := (cj + .5) * 48.0
 				var r := Vector2(x, z).distance_to(dp)
 				if r < minr: continue
-				var d := -G.ground_at(x, z)
+				var d := -G.base_at(x, z)
 				if d < w.d[0] or d > w.d[1]: continue
-				var sc := r / 1000.0 + G.slope_at(x, z) * 3.0
+				var sc := r / 1000.0 + Vector2(G.base_at(x + 12, z) - G.base_at(x - 12, z), G.base_at(x, z + 12) - G.base_at(x, z - 12)).length() / 24.0 * 3.0
 				if sc < bs:
 					bs = sc
 					best = Vector2(x, z)

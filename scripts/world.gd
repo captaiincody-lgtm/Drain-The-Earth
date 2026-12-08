@@ -36,6 +36,12 @@ var patch_cx := 1e9
 var patch_cz := 1e9
 const PH := 96.0
 const PN := 128
+## the relief ring round the fine patch: a 4 m grid out to 320 m, so the sea floor's ledges, dunes and
+## outcrops show as far as you can see under water (the 24 m mesh takes over beyond it)
+const RH := 320.0
+const RN := 160
+var ring: MeshInstance3D
+var ring_mat: ShaderMaterial
 
 func _ready() -> void:
 	get_tree().node_added.connect(_on_node_added)
@@ -240,6 +246,27 @@ func _terrain() -> void:
 	patch.material_override = patch_mat
 	patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(patch)
+	ring_mat = ShaderMaterial.new()
+	ring_mat.shader = sh
+	_bind_common(ring_mat)
+	ring_mat.set_shader_parameter("is_patch", 1.0)
+	var rv := PackedVector3Array()
+	var rs := 2 * RH / RN
+	for j in RN + 1:
+		for i in RN + 1:
+			rv.append(Vector3(-RH + i * rs, 0, -RH + j * rs))
+	var ra := []
+	ra.resize(Mesh.ARRAY_MAX)
+	ra[Mesh.ARRAY_VERTEX] = rv
+	ra[Mesh.ARRAY_INDEX] = _grid_indices(RN, RN + 1)
+	var rm := ArrayMesh.new()
+	rm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ra)
+	rm.custom_aabb = AABB(Vector3(-RH, -12000, -RH), Vector3(2 * RH, 14000, 2 * RH))
+	ring = MeshInstance3D.new()
+	ring.mesh = rm
+	ring.material_override = ring_mat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ring)
 
 ## the world loops, so the basin is drawn again on all eight sides (same mesh, same material): looking
 ## past an edge you see the other side, and crossing it is seamless. Off-screen copies are culled.
@@ -287,9 +314,15 @@ func update_patch(px: float, pz: float) -> void:
 	patch_cx = cx
 	patch_cz = cz
 	patch.position = Vector3(cx, 0, cz)
+	ring.position = Vector3(cx, 0, cz)
 	var pc := Vector3(cx, cz, PH)
-	terrain_mat.set_shader_parameter("patch_c", pc)
+	var rc := Vector3(cx, cz, RH)
+	terrain_mat.set_shader_parameter("patch_c", rc) # (the coarse mesh leaves a hole for the ring)
 	patch_mat.set_shader_parameter("patch_c", pc)
+	patch_mat.set_shader_parameter("fade_c", rc)
+	ring_mat.set_shader_parameter("patch_c", rc)
+	ring_mat.set_shader_parameter("fade_c", rc)
+	ring_mat.set_shader_parameter("hole_c", pc)
 
 # ---------------------------------------------------------------- water
 func _water() -> void:
@@ -368,6 +401,7 @@ func _water() -> void:
 func set_time(t: float) -> void:
 	terrain_mat.set_shader_parameter("t_game", t)
 	patch_mat.set_shader_parameter("t_game", t)
+	ring_mat.set_shader_parameter("t_game", t)
 	water_mat.set_shader_parameter("t_game", t)
 	wpatch_mat.set_shader_parameter("t_game", t)
 	mpatch_mat.set_shader_parameter("t_game", t)
@@ -375,6 +409,7 @@ func set_time(t: float) -> void:
 func set_sea(L: float) -> void:
 	terrain_mat.set_shader_parameter("sea_level", L)
 	patch_mat.set_shader_parameter("sea_level", L)
+	ring_mat.set_shader_parameter("sea_level", L)
 
 ## fog and light change underwater and with depth
 const SKY_TOP_DAY := Color("cfeaff")

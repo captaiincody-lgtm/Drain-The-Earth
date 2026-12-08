@@ -149,6 +149,14 @@ The world around the trash is `scripts/clean_world.gd` (models: `tools/blender/b
 
 
 
+## The sea floor
+
+`tools/bake.js` builds it as real sea floors go, by distance from the island: a shelf whose width changes round the coast (wide and shallow in front of the shack), with drowned shorelines (flat benches at old sea levels), sand waves, patch reefs and rocky outcrops; a shelf break, then a continental slope whose steepness and shape vary (an even ramp here, a hard drop there, a long gentle apron elsewhere), with slump benches in some sectors and meandering submarine canyons in others; then the rise and the abyssal plain, with elongated abyssal hills and flat sediment ponds; then seamounts (some flat-topped guyots), the ridge and the trenches. It also bakes a rockiness map (bare rock or sediment), and keeps the Titanic's stretch of plain at about 3,800 m. Saves from the old sea floor (world version 3, or any save whose lakes don't fit) are rebuilt on the new one from the water ledger, like the island move was.
+
+Between grid points the floor is a cubic B-spline under water (`G.seabed_at`, `floor_at` in `common.gdshaderinc`), not flat triangles, and `detail_at` adds the small relief: dunes and megaripples on sediment, ridged outcrops broken into ledges with boulder lumps on rock. The detailed patch (1.5 m grid, 192 m) sits inside a relief ring (4 m grid, 640 m), so the relief shows as far as you can see under water; under water the terrain is shaded with smooth normals from the height field and softer light.
+
+What grows follows the floor (`flora.gd`): coral reefs in patches on hard ground in the shallows, thickest on the knolls; seagrass meadows on shallow sand; kelp forests on rock a little deeper; sponge gardens and sea fans on rocky ledges down the slope; fields of sea pens on soft mud; giant tube worms only round the hydrothermal vents; boulders and rubble where it's rocky; bare sand and mud everywhere else.
+
 ## Saves
 
 Progress saves to `user://drain_the_earth.json` (or `user://clean_the_earth.json`) every 8 seconds and when you quit. Machines keep working for up to an hour while you're away. Esc pauses for real: no play time, no machines, no events.

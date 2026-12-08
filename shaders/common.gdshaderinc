@@ -19,6 +19,24 @@ float base_at(vec2 p) {
 	float d = H(i + ivec2(1, 1));
 	return d + (H(i + ivec2(0, 1)) - d) * (1.0 - t.x) + (H(i + ivec2(1, 0)) - d) * (1.0 - t.y);
 }
+// the sea floor rounded off between grid points (a cubic B-spline), under water only (as G.floor_at)
+float Hw(ivec2 c) { return texelFetch(hmap, ivec2(int(mod(float(c.x), float(GN - 1))), int(mod(float(c.y), float(GN - 1)))), 0).r; }
+vec4 bsw(float t) { float t2 = t * t, t3 = t2 * t; return vec4((1.0 - t) * (1.0 - t) * (1.0 - t), 3.0 * t3 - 6.0 * t2 + 4.0, -3.0 * t3 + 3.0 * t2 + 3.0 * t + 1.0, t3) / 6.0; }
+float floor_at(vec2 p) {
+	float lin = base_at(p);
+	float k = clamp((-lin - 3.0) / 6.0, 0.0, 1.0); k = k * k * (3.0 - 2.0 * k);
+	if (k <= 0.0) return lin;
+	vec2 f = gridf(p);
+	ivec2 i = ivec2(floor(f)); vec2 t = f - vec2(i);
+	vec4 wx = bsw(t.x), wz = bsw(t.y);
+	float sum = 0.0;
+	for (int b = 0; b < 4; b++) {
+		ivec2 r = i + ivec2(0, b - 1);
+		float row = Hw(r + ivec2(-1, 0)) * wx.x + Hw(r) * wx.y + Hw(r + ivec2(1, 0)) * wx.z + Hw(r + ivec2(2, 0)) * wx.w;
+		sum += row * wz[b];
+	}
+	return mix(lin, sum, k);
+}
 float lat(int x, int z) { return texelFetch(lattice, ivec2(x & 255, z & 255), 0).r; }
 float vnl(float x, float z) {
 	int xi = int(floor(x)), zi = int(floor(z)); float fx = x - floor(x), fz = z - floor(z);
@@ -44,6 +62,17 @@ float detail_at(vec2 p) {
 		float n = vnl(x * 0.08 + 3.0, z * 0.08 + 9.0);
 		float rk = pow(1.0 - abs(n), 2.0) - 0.3 + vnl(x * 0.3 + 1.0, z * 0.3 + 2.0) * 0.24 + vnl(x * 0.9 + 5.0, z * 0.9) * 0.06;
 		d = mix(d, rk, r);
+	}
+	// the sea floor's own relief, below the first few metres: low dunes and megaripples on sediment;
+	// on rock, ridged outcrops broken into ledges, with boulder lumps
+	float A = sm((-b - 2.5) / 10.0);
+	if (A > 0.0) {
+		float dun = vnl(x * 0.035 + 31.0, z * 0.035 + 7.0) * 0.7 + sin((x * 0.6 + z * 0.8) * 0.12 + vnl(x * 0.02, z * 0.02) * 4.0) * 0.35 * sm(vnl(x * 0.012 + 5.0, z * 0.012 + 2.0) * 1.6 + 0.2);
+		float n2 = vnl(x * 0.022 + 40.0, z * 0.022 + 11.0);
+		float q = (pow(1.0 - abs(n2), 3.0) * 5.0 + vnl(x * 0.07 + 9.0, z * 0.07 + 3.0) * 1.2) / 1.4;
+		float led = (floor(q) + sm((fract(q) - 0.35) / 0.3)) * 1.4;
+		float lump = vnl(x * 0.18 + 2.0, z * 0.18 + 8.0) * 0.55 + vnl(x * 0.45, z * 0.45 + 4.0) * 0.18;
+		d += A * mix(dun, led + lump - 2.0, sm((r - 0.05) / 0.5));
 	}
 	return d * m;
 }

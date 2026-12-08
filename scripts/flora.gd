@@ -28,6 +28,7 @@ const KINDS := {
 	"worm_giant": {"mode": 4, "sub": 2, "sway": .03, "bleach": .3, "glow": .5, "cap": 400, "cols": "white"},
 	"anemone_reef": {"mode": 5, "bleach": .7, "cap": 700, "cols": "anemone"},
 	"sea_pen": {"mode": 6, "sway": .05, "glow": 2.2, "cap": 900, "cols": "pen"},
+	"boulder": {"mode": 0, "sway": 0.0, "cap": 2200, "cols": "stone"},
 }
 const COLS := {
 	"coral": ["ff7a8a", "ff9a4a", "b77cff", "ffd85a", "4fd1c5", "a6e05a", "ff5a6e", "c9a7ff", "6aa8ff", "ffb3c7"],
@@ -42,13 +43,14 @@ const COLS := {
 	"white": ["ffffff"],
 	"anemone": ["ff8ad0", "9ae06a", "c9a7ff", "ff9a5a", "6ae0e0"],
 	"pen": ["6ff2ff", "b78cff", "ff9a6a", "8affc0"],
+	"stone": ["8f8a82", "7d7871", "9c968b", "6f6b66", "857a6c"],
 }
 # what grows on a reef, and how often
 const REEF := [["coral_stag", 3.0], ["coral_brain", 2.0], ["coral_table", 1.2], ["coral_finger", 1.5], ["coral_fan", 1.5],
 	["sponge_tubes", 1.4], ["anemone_reef", 1.3], ["worm_xmas", 1.0], ["worm_duster", .7], ["sea_grapes", .8]]
 const SCALE := {"coral_stag": [.8, 1.6], "coral_brain": [.6, 1.5], "coral_table": [.8, 1.8], "coral_finger": [.8, 1.5],
 	"coral_fan": [.9, 1.8], "sponge_tubes": [.8, 1.6], "anemone_reef": [.9, 1.6], "worm_xmas": [.8, 1.3], "worm_duster": [.9, 1.4],
-	"sea_grapes": [.8, 1.4], "seagrass": [.7, 1.3], "kelp": [.6, 1.4], "sea_pen": [.8, 1.6], "worm_giant": [.8, 1.5]}
+	"sea_grapes": [.8, 1.4], "seagrass": [.7, 1.3], "kelp": [.6, 1.4], "sea_pen": [.8, 1.6], "worm_giant": [.8, 1.5], "boulder": [.35, 1.6]}
 
 var names: Array = []
 var mms: Array = []
@@ -57,16 +59,22 @@ var cell_c := Vector2i(1 << 20, 0)
 var n_reef := FastNoiseLite.new()
 var n_kelp := FastNoiseLite.new()
 var n_grass := FastNoiseLite.new()
+var n_sponge := FastNoiseLite.new()
+var n_pen := FastNoiseLite.new()
+var n_kind := FastNoiseLite.new() # (which corals a patch of reef is mostly made of)
 var wet_kind := 0
 var wet_i := 0
 var bubble_t := 0.0
 
 func _ready() -> void:
-	for n in [n_reef, n_kelp, n_grass]:
+	for n in [n_reef, n_kelp, n_grass, n_sponge, n_pen, n_kind]:
 		n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	n_reef.seed = 71; n_reef.frequency = .012
-	n_kelp.seed = 72; n_kelp.frequency = .009
-	n_grass.seed = 73; n_grass.frequency = .02
+	n_reef.seed = 71; n_reef.frequency = .011
+	n_kelp.seed = 72; n_kelp.frequency = .008
+	n_grass.seed = 73; n_grass.frequency = .014
+	n_sponge.seed = 74; n_sponge.frequency = .01
+	n_pen.seed = 75; n_pen.frequency = .006
+	n_kind.seed = 76; n_kind.frequency = .03
 	var sh: Shader = load("res://shaders/flora.gdshader")
 	for k in KINDS:
 		var d: Dictionary = KINDS[k]
@@ -96,8 +104,12 @@ func _ready() -> void:
 
 ## a model with its vertex colours made display colours (as the fish are: life.gd _fish_mesh)
 static func _mesh(k: String) -> ArrayMesh:
-	var a := Assets.mesh(k, false).surface_get_arrays(0)
-	var c: PackedColorArray = a[Mesh.ARRAY_COLOR]
+	var a := Assets.mesh("rock" if k == "boulder" else k, false).surface_get_arrays(0)
+	var c = a[Mesh.ARRAY_COLOR]
+	if c == null: # (an uncoloured model: white, and the tint does the rest)
+		c = PackedColorArray()
+		c.resize((a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size())
+		c.fill(Color.WHITE)
 	for i in c.size(): c[i] = c[i].linear_to_srgb()
 	a[Mesh.ARRAY_COLOR] = c
 	var out := ArrayMesh.new()
@@ -113,45 +125,82 @@ func _pick(rng: RandomNumberGenerator, table: Array) -> String:
 		if r <= 0: return e[0]
 	return table[0][0]
 
-## what grows in one cell: [kind, x, y, z, yaw, scale, tint]
+## what grows in one cell: [kind, x, y, z, yaw, scale, tint]. Where things grow follows the sea floor, as
+## it does in a real sea: coral reefs in patches on hard ground in the warm shallows (thick on the knolls,
+## thinner between, with sand channels and bare reaches); seagrass meadows on shallow sand; kelp forests
+## anchored to rock a little deeper; sponge gardens and sea fans on rocky ledges and canyon walls down the
+## slope; fields of sea pens on the soft mud below; giant tube worms only round the hydrothermal vents;
+## boulders and rubble wherever it's rocky. Everywhere else is bare sand or mud.
+static func _band(d: float, a: float, b: float, c: float, e: float) -> float:
+	return G.smooth((d - a) / maxf(b - a, .001)) * (1.0 - G.smooth((d - c) / maxf(e - c, .001)))
+const REEF_HARD := [["coral_stag", 3.0], ["coral_brain", 2.2], ["coral_table", 1.4], ["coral_finger", 1.6], ["coral_fan", 1.2], ["sponge_tubes", .8], ["worm_xmas", 1.0]]
+const REEF_SOFT := [["anemone_reef", 1.6], ["sea_grapes", 1.6], ["worm_duster", .8], ["coral_brain", .6]]
+const DEEP_GARDEN := [["sponge_tubes", 3.0], ["coral_fan", 2.0], ["worm_duster", 1.0], ["anemone_reef", .5]]
 func _ents(ci: int, cj: int) -> Array:
 	var out: Array = []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = (ci * 92837111) ^ (cj * 689287499) ^ 5
-	for k in 80:
+	var vents: Array = []
+	if G.models:
+		for v in G.models.D.vents:
+			if absf(float(v[0]) - (ci + .5) * CC) < 60 and absf(float(v[2]) - (cj + .5) * CC) < 60: vents.append(Vector2(float(v[0]), float(v[2])))
+	for k in 150:
 		var x := (ci + rng.randf()) * CC
 		var z := (cj + rng.randf()) * CC
-		var gy := G.ground_at(x, z)
-		var d := -gy
 		var roll := rng.randf()
-		if d < .7 or G.slope_at(x, z) > .9: continue
+		var r2 := rng.randf()
+		# (cheap checks first, on the plain grid: most spots grow nothing, and the full height is dearer)
+		var d := -G.base_at(x, z)
+		if d < .3: continue
+		var sl := Vector2(G.base_at(x + 2, z) - G.base_at(x - 2, z), G.base_at(x, z + 2) - G.base_at(x, z - 2)).length() * .25
+		if sl > 1.2: continue
+		var rk := G.rock_at(x, z)
+		var det := G.detail_at(x, z)
+		var gy := G.seabed_at(x, z) + det
+		d = -gy
+		if d < .7: continue
+		var hard := clampf(rk * 1.5 + maxf(0.0, det) * .12, 0, 1)
+		var flat := 1.0 - G.smooth((sl - .2) / .35)
+		var w_reef := G.smooth((n_reef.get_noise_2d(x, z) + .02) / .3) * _band(d, 1.2, 3.0, 28.0, 45.0) * (.2 + .8 * hard)
+		var w_grass := G.smooth((n_grass.get_noise_2d(x, z) + .08) / .14) * _band(d, .7, 1.2, 10.0, 16.0) * (1.0 - hard) * flat
+		var w_kelp := G.smooth((n_kelp.get_noise_2d(x, z) - .02) / .25) * _band(d, 5.0, 9.0, 30.0, 48.0) * G.smooth((hard - .25) / .4)
+		var w_sponge := G.smooth((n_sponge.get_noise_2d(x, z) + .05) / .3) * _band(d, 25.0, 45.0, 300.0, 700.0) * hard * .5
+		var w_pen := G.smooth((n_pen.get_noise_2d(x, z) - .05) / .25) * _band(d, 80.0, 160.0, 1600.0, 2600.0) * (1.0 - hard) * flat * .35
+		var w_vent := 0.0
+		for v in vents: w_vent = maxf(w_vent, 1.0 - G.smooth((Vector2(x, z).distance_to(v) - 5.0) / 20.0))
+		var w_rock := hard * .12 * (.4 + .6 * G.smooth(sl / .4))
+		var tot := w_reef + w_grass + w_kelp + w_sponge + w_pen + w_vent + w_rock
+		if tot <= .001 or roll > minf(1.0, tot): continue
+		var pick := r2 * tot
 		var kind := ""
-		var nr := n_reef.get_noise_2d(x, z)
-		if d < 45 and nr > .18:
-			kind = _pick(rng, REEF) if roll < .55 + nr else ""
-		elif d >= 6 and d < 70 and n_kelp.get_noise_2d(x, z) > .2:
-			kind = "kelp" if roll < .5 else ""
-		elif d < 15 and n_grass.get_noise_2d(x, z) > -.05:
-			kind = "seagrass"
-		elif d >= 25 and d < 500 and roll < .07:
-			kind = ["sponge_tubes", "coral_fan", "worm_duster", "sponge_tubes"][rng.randi() % 4]
-		elif d >= 250 and roll < .1:
-			kind = "worm_giant" if d > 900 and roll < .025 else "sea_pen"
-		if kind == "": continue
+		var reef := false
+		if pick < w_reef:
+			reef = true
+			# a patch is mostly a few kinds of coral (they compete), and the hard knolls carry the most
+			var tab: Array = REEF_HARD if hard > .35 else REEF_SOFT
+			kind = _pick(rng, tab) if n_kind.get_noise_2d(x, z) * .5 + rng.randf() > .35 else tab[0][0]
+		elif (pick - w_reef) < w_grass: kind = "seagrass"
+		elif (pick - w_reef - w_grass) < w_kelp: kind = "kelp"
+		elif (pick - w_reef - w_grass - w_kelp) < w_sponge: kind = _pick(rng, DEEP_GARDEN)
+		elif (pick - w_reef - w_grass - w_kelp - w_sponge) < w_pen: kind = "sea_pen"
+		elif (pick - w_reef - w_grass - w_kelp - w_sponge - w_pen) < w_vent: kind = "worm_giant"
+		else: kind = "boulder"
 		var sr: Array = SCALE[kind]
 		var sc := lerpf(sr[0], sr[1], rng.randf())
 		if kind == "kelp": sc = minf(sc, (d - 1.5) / 8.0) # (8 m fronds: no taller than the water was)
+		if kind == "boulder": sc *= .6 + 1.4 * pow(rng.randf(), 3) # mostly rubble, the odd big one
 		if sc < .3: continue
-		if d > 200 and kind != "sea_pen": sc *= 1.4 # things grow bigger down in the cold
+		if d > 200 and not (kind in ["sea_pen", "boulder"]): sc *= 1.4 # things grow bigger down in the cold
 		var pal: Array = COLS[KINDS[kind].cols]
-		out.append([kind, x, gy - .04, z, rng.randf() * TAU, sc, Color(pal[rng.randi() % pal.size()])])
-		if d < 45 and nr > .18: # reefs grow in clumps: a few neighbours around each piece
-			for q in rng.randi_range(1, 3):
+		var yy := gy - (.15 * sc if kind == "boulder" else .04)
+		out.append([kind, x, yy, z, rng.randf() * TAU, sc, Color(pal[rng.randi() % pal.size()])])
+		if reef and hard > .35: # coral grows in clumps: neighbours around each piece
+			for q in rng.randi_range(1, 4):
 				var a := rng.randf() * TAU
-				var rr := 0.7 + rng.randf() * 1.3
+				var rr := 0.6 + rng.randf() * 1.4
 				var qx := x + cos(a) * rr
 				var qz := z + sin(a) * rr
-				var qk := _pick(rng, REEF)
+				var qk := _pick(rng, REEF_HARD)
 				var qs: Array = SCALE[qk]
 				var qp: Array = COLS[KINDS[qk].cols]
 				out.append([qk, qx, G.ground_at(qx, qz) - .04, qz, rng.randf() * TAU, lerpf(qs[0], qs[1], rng.randf()), Color(qp[rng.randi() % qp.size()])])

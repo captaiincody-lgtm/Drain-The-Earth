@@ -187,7 +187,10 @@ func _clear_beach(node: MultiMeshInstance3D, gone: Dictionary) -> void:
 			var k := Vector2i(floori(o.x), floori(o.z))
 			if not gone.has(k): gone[k] = []
 			gone[k].append(Vector2(o.x, o.z))
-		else: keep.append([xf, mm.get_instance_color(i) if mm.use_colors else Color.WHITE])
+		else:
+			# (scattered on the old sea floor: sit each one down on this one, a little sunk in)
+			if o.y < 0.0: xf.origin.y = G.ground_at(o.x, o.z) - .25 * xf.basis.get_scale().y
+			keep.append([xf, mm.get_instance_color(i) if mm.use_colors else Color.WHITE])
 	mm.instance_count = keep.size()
 	for i in keep.size():
 		mm.set_instance_transform(i, keep[i][0])
@@ -237,6 +240,9 @@ func _boot() -> void:
 			G.S.erase("migratedIsland")
 			G.S.erase("migrated")
 			get_tree().create_timer(1.2).timeout.connect(func(): G.say("The world has changed: the shack is on an island now, and the sea goes on forever (sail off one edge and you come back on the other). Everything you've earned is still yours.", 12))
+		if G.S.get("migratedFloor", false):
+			G.S.erase("migratedFloor")
+			get_tree().create_timer(1.2).timeout.connect(func(): G.say("The sea floor has been reshaped: shelves, canyons, reefs and seamounts. Everything you've earned is still yours, and the water you've drained is still gone.", 12))
 		if G.S.get("migrated", false):
 			G.S.erase("migrated")
 			get_tree().create_timer(1.2).timeout.connect(func(): G.say("Your save was updated to the new water accounting: your depot total now matches the water that's actually gone.", 9))
