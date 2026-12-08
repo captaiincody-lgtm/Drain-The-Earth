@@ -41,6 +41,7 @@ func _init() -> void:
 	halo_mat.set_shader_parameter("opacity", 0.0)
 	K["halo"].scale = Vector3.ONE * .7
 	_build_lamps()
+	_build_beams()
 	_refine_arms()
 	shadow_blob = MeshInstance3D.new()
 	var disc := CylinderMesh.new()
@@ -138,11 +139,121 @@ func _update_lamps(dt: float, P: Player) -> void:
 	lamp_k = G.damp(lamp_k, 1.0 if on else 0.0, 3, dt)
 	var lvl: int = G.S.get("lamp", 0)
 	var rng := (26.0 if deep > 0 else 34.0) * (1 + .4 * lvl)
+	var dark: float = G.world.uw_dark if G.world else 0.0
+	rng *= 1.0 + .8 * dark # (in the black, the beams reach further and burn brighter)
 	for L in lamps:
 		L.visible = lamp_k > .02
-		L.light_energy = lamp_k * (2.2 + .4 * lvl) * .4 # (Forward+ lights in linear space: much brighter)
+		L.light_energy = lamp_k * (2.2 + .4 * lvl) * .4 * (1.0 + 1.5 * dark) # (Forward+ lights in linear space: much brighter)
 		L.spot_range = rng
 	lamp_bulb.emission_energy_multiplier = lamp_k * 3.0
+	# the beams in the water: the sea dust in them lit up, and a faint shaft of light
+	if beam_mat == null or shaft_mat == null: return
+	var under := deep > 1.0
+	var k := lamp_k if under else 0.0
+	beam_dust.visible = k > .02
+	for b in beams: (b as MeshInstance3D).visible = k > .02
+	if k > .02:
+		var hb := part("head").global_basis
+		var dir := (hb * Vector3(0, -.12, 1)).normalized()
+		beam_mat.set_shader_parameter("head", head + dir * .3)
+		beam_mat.set_shader_parameter("dir", dir)
+		beam_mat.set_shader_parameter("on", k)
+		beam_mat.set_shader_parameter("reach", rng)
+		shaft_mat.set_shader_parameter("on", k * (.5 + .5 * dark))
+		var L2 := rng * .6
+		for bm in beams:
+			(bm as MeshInstance3D).scale = Vector3(L2 * .55, L2, L2 * .55)
+			(bm as MeshInstance3D).position = Vector3(0, 0, L2 * .5)
+
+## the lit sea dust and the light shafts in front of his lamps (shown only under water)
+var beam_dust: MultiMeshInstance3D
+var beam_mat: ShaderMaterial
+var beams: Array = []
+var shaft_mat: ShaderMaterial
+func _build_beams() -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var q := QuadMesh.new()
+	q.size = Vector2(1, 1)
+	mm.mesh = q
+	mm.instance_count = 4500
+	var rr := RandomNumberGenerator.new()
+	rr.seed = 7
+	for i in mm.instance_count:
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * rr.randf_range(.5, 1.5)), Vector3(rr.randf_range(0, 40), rr.randf_range(0, 40), rr.randf_range(0, 40))))
+	beam_dust = MultiMeshInstance3D.new()
+	beam_dust.multimesh = mm
+	beam_mat = ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = BEAM_DUST
+	beam_mat.shader = sh
+	beam_dust.material_override = beam_mat
+	beam_dust.extra_cull_margin = 16384
+	beam_dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	beam_dust.visible = false
+	beam_dust.top_level = true # (its own world-space box: it doesn't ride along with his transform)
+	add_child(beam_dust)
+	shaft_mat = ShaderMaterial.new()
+	var sh2 := Shader.new()
+	sh2.code = SHAFT
+	shaft_mat.shader = sh2
+	for s2 in [-1, 1]:
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = .01
+		cyl.bottom_radius = .5 # (× the length: the cone opens about 15 degrees each way)
+		cyl.height = 1.0
+		cyl.radial_segments = 16
+		cyl.cap_top = false
+		cyl.cap_bottom = false
+		var piv := Node3D.new()
+		piv.position = Vector3(s2 * .25, .49, .36)
+		piv.rotation = Vector3(-.12, s2 * .06, 0)
+		part("head").add_child(piv)
+		var m := MeshInstance3D.new()
+		m.mesh = cyl
+		m.material_override = shaft_mat
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.rotation.x = -PI / 2 # (the cylinder lies along +z, narrow end at his face, opening away)
+		m.visible = false
+		piv.add_child(m)
+		beams.append(m)
+
+const BEAM_DUST := """shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, blend_add, fog_disabled;
+uniform vec3 head;
+uniform vec3 dir = vec3(0.0, 0.0, 1.0);
+uniform float on = 0.0;
+uniform float reach = 26.0;
+varying float lit;
+void vertex() {
+	vec3 b = MODEL_MATRIX[3].xyz;
+	float s = fract(sin(dot(b, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+	vec3 drift = vec3(sin(TIME * 0.3 + s * 30.0) * 0.4, sin(TIME * 0.2 + s * 9.0) * 0.3 - TIME * 0.05, cos(TIME * 0.25 + s * 20.0) * 0.4);
+	vec3 p = head + mod(b + drift - head + 20.0, 40.0) - 20.0;
+	vec3 v = p - head;
+	float along = dot(v, dir);
+	float c = dot(normalize(v), dir);
+	lit = on * smoothstep(0.93, 0.975, c) * (1.0 - smoothstep(reach * 0.35, reach * 0.8, along)) * smoothstep(0.3, 1.2, along);
+	vec4 vp = VIEW_MATRIX * vec4(p, 1.0);
+	float sc = length(MODEL_MATRIX[0].xyz) * 0.05;
+	POSITION = PROJECTION_MATRIX * (vp + vec4(VERTEX.xy * sc, 0.0, 0.0));
+}
+void fragment() {
+	float r = length(UV - 0.5);
+	if (r > 0.5 || lit < 0.002) discard;
+	ALBEDO = vec3(1.0, 0.95, 0.82) * lit * (1.0 - smoothstep(0.1, 0.5, r)) * 2.4;
+}
+"""
+const SHAFT := """shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, blend_add, fog_disabled;
+uniform float on = 0.0;
+void fragment() {
+	// brightest by the lamp, fading along the beam, and soft at the edges of the cone
+	float along = UV.y;
+	float edge = pow(abs(dot(NORMAL, VIEW)), 2.0);
+	ALBEDO = vec3(1.0, 0.95, 0.8) * on * 0.035 * pow(1.0 - along, 3.0) * smoothstep(0.0, 0.08, along) * edge;
+}
+"""
 
 func _ready() -> void:
 	add_child(shadow_blob)
