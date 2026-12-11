@@ -911,6 +911,7 @@ func _dep_mark(P: Player, cam: Camera3D) -> void:
 	var em = G.finale.marker(P) if G.finale else null
 	if em == null and G.events: em = G.events.marker(P)
 	if em == null: em = Notebook.pinned_target(P)
+	if em == null and G.clean: em = G.clean.near_marker(P) # (Clean the Earth: the nearest piece you can carry)
 	if em == null and G.sea_extras:
 		var s = G.sea_extras.sonar_target(P)
 		if s != null: em = [Vector3(s.x, s.y + 1.5, s.z), "Sonar: " + ("relic" if s.kind == "relic" else "treasure")]
@@ -2329,21 +2330,22 @@ func show_title(view := "") -> void:
 	h.add_theme_constant_override("separation", 48)
 	m.add_child(h)
 	# the left column: the name, and the four buttons
-	var left := VBoxContainer.new()
-	left.custom_minimum_size.x = 360
-	left.add_theme_constant_override("separation", 12)
-	left.alignment = BoxContainer.ALIGNMENT_CENTER
-	h.add_child(left)
+	var lcol := VBoxContainer.new()
+	lcol.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_child(lcol)
+	var lw := _brass_window(lcol, Vector4(34, 30, 34, 28))
+	var left: VBoxContainer = lw[1]
+	left.custom_minimum_size.x = 330
 	left.add_child(lbl("A public works project", 15, C_SEA, F.inter600))
 	var t := lbl("Drain\nthe Earth", 76, C_SAND, F.baloo800)
 	t.add_theme_constant_override("line_spacing", -44)
 	t.add_theme_constant_override("outline_size", 14)
 	t.add_theme_color_override("font_outline_color", Color(.02, .08, .16, .8))
 	left.add_child(t)
-	left.add_child(lbl("…and, once it's dry, Clean the Earth" if G.clean_unlocked() else "One small robot. 1.335 quintillion cubic meters of water.", 15, Color("bcd6ea"), F.inter400, true))
-	var gap := Control.new()
-	gap.custom_minimum_size.y = 18
-	left.add_child(gap)
+	var tg := lbl("…and, once it's dry, Clean the Earth" if G.clean_unlocked() else "One small robot. 1.335 quintillion cubic meters of water.", 15, Color("bcd6ea"), F.inter400, true)
+	tg.custom_minimum_size.x = 300
+	left.add_child(tg)
+	left.add_child(WaveRule.new())
 	var any_save := G.has_save("drain") or G.has_save("clean")
 	var items := [["New Game", "gold", "new"], ["Load Game", "sea", "load"], ["Settings", "ghost", "settings"], ["Quit", "ghost", "quit"]]
 	for it in items:
@@ -2352,7 +2354,7 @@ func show_title(view := "") -> void:
 			if key == "quit": G.main.quit_game()
 			else: show_title("" if title_view == key else key))
 		b.custom_minimum_size = Vector2(320, 54)
-		b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.add_theme_font_size_override("font_size", 20)
 		if key == "load" and not any_save:
 			b.disabled = true
@@ -2361,7 +2363,7 @@ func show_title(view := "") -> void:
 			for st in ["normal", "hover", "pressed"]: b.add_theme_stylebox_override(st, sbox(Color(1, 1, 1, .1), 10, C_SAND, 2, Vector4(13, 9, 13, 9)))
 			for fc in ["font_color", "font_hover_color", "font_pressed_color"]: b.add_theme_color_override(fc, C_SAND)
 		left.add_child(b)
-	var foot := lbl("In the game, Esc opens the pause menu (and the way back here).", 12, C_MUT)
+	var foot := lbl("In the game, Esc opens the pause menu (and the way back here).", 12, C_MUT, F.inter400, true)
 	left.add_child(foot)
 	# the right: whichever panel's open
 	var right := VBoxContainer.new()
@@ -2375,17 +2377,82 @@ func show_title(view := "") -> void:
 		_:
 			if view.begins_with("confirm:"): _title_confirm(right, view.substr(8))
 
-func _title_panel(parent: Control, head: String, sub: String) -> VBoxContainer:
+## a window like the Workshop's: deep-water panel, brass rim with corner brackets and rivets, and
+## the heading on a riveted brass nameplate
+func _brass_window(parent: Control, pad := Vector4(30, 26, 30, 26)) -> Array:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", sbox(C_PANEL, 18, Color(120 / 255.0, 200 / 255.0, 1, .25), 1, Vector4(28, 24, 28, 24)))
-	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var st := sbox(Color(C_PANEL, 1.0), 22, Color("b8893a"), 3, Vector4(3, 3, 3, 3))
+	st.shadow_color = Color(0, .02, .06, .5)
+	st.shadow_size = 22
+	st.shadow_offset = Vector2(0, 8)
+	p.add_theme_stylebox_override("panel", st)
 	parent.add_child(p)
+	var bg := ColorRect.new()
+	var bgm := ShaderMaterial.new()
+	bgm.shader = preload("res://shaders/ui_panel.gdshader")
+	bg.material = bgm
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.resized.connect(func(): bgm.set_shader_parameter("size", bg.size))
+	p.add_child(bg)
+	var plate := Deco.new()
+	plate.under = true
+	p.add_child(plate)
+	var mc := MarginContainer.new()
+	for q in [["margin_left", pad.x], ["margin_top", pad.y], ["margin_right", pad.z], ["margin_bottom", pad.w]]: mc.add_theme_constant_override(q[0], int(q[1]))
+	p.add_child(mc)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
-	p.add_child(v)
-	v.add_child(lbl(head, 34, C_SAND, F.baloo800))
+	mc.add_child(v)
+	p.add_child(Deco.new())
+	return [p, v, plate]
+
+func _title_panel(parent: Control, head: String, sub: String) -> VBoxContainer:
+	var w := _brass_window(parent)
+	(w[0] as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var v: VBoxContainer = w[1]
+	var hl := VBoxContainer.new()
+	hl.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var t := lbl(head, 30, C_SAND, F.baloo800)
+	t.add_theme_color_override("font_shadow_color", Color(0, .05, .1, .6))
+	t.add_theme_constant_override("shadow_offset_y", 2)
+	hl.add_child(t)
+	v.add_child(hl)
+	(w[2] as Deco).title = hl
+	hl.resized.connect((w[2] as Deco).queue_redraw)
+	var wr := WaveRule.new()
+	v.add_child(wr)
 	if sub != "": v.add_child(lbl(sub, 14, Color("bcd6ea"), F.inter400, true))
 	return v
+
+## a mode's picture, in a brass frame (greyed out, with a padlock, while it's locked)
+func _mode_pic(m: String, h: float, locked := false) -> Control:
+	var f := PanelContainer.new()
+	f.add_theme_stylebox_override("panel", sbox(Color(0, 0, 0, .4), 12, Color("b8893a"), 2, Vector4(2, 2, 2, 2)))
+	f.custom_minimum_size.y = h
+	f.clip_contents = true
+	var tr := TextureRect.new()
+	tr.texture = load("res://assets/ui/mode_%s.jpg" % m)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if locked:
+		var gm := ShaderMaterial.new()
+		var sh := Shader.new()
+		sh.code = "shader_type canvas_item;\nvoid fragment(){ vec4 c = texture(TEXTURE, UV); float g = dot(c.rgb, vec3(.3,.59,.11)); COLOR = vec4(vec3(g) * vec3(.55,.62,.72), c.a); }"
+		gm.shader = sh
+		tr.material = gm
+	f.add_child(tr)
+	f.draw.connect(func():
+		for q in [Vector2(9, 9), Vector2(f.size.x - 9, 9), Vector2(9, f.size.y - 9), Vector2(f.size.x - 9, f.size.y - 9)]: Deco.rivet(f, q, .7))
+	if locked:
+		var cc := CenterContainer.new()
+		cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		f.add_child(cc)
+		var lk := lbl("Locked", 24, C_SAND, F.baloo800)
+		lk.add_theme_constant_override("outline_size", 10)
+		lk.add_theme_color_override("font_outline_color", Color(.02, .08, .16, .9))
+		cc.add_child(lk)
+	return f
 
 const MODES := {
 	"drain": ["Drain the Earth", "Empty the oceans. All of them: by hand to start with, then by machine. Every liter of the 1.335 quintillion counts, and everything is to scale, down to the bottom of the trench."],
@@ -2394,24 +2461,45 @@ const MODES := {
 func _title_new(parent: Control) -> void:
 	var v := _title_panel(parent, "New Game", "Which job? Each game keeps its own save.")
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
+	row.add_theme_constant_override("separation", 18)
 	v.add_child(row)
 	for m in ["drain", "clean"]:
 		var mm: String = m
 		var locked: bool = m == "clean" and not G.clean_unlocked()
+		var c := card_panel(C_CARD, 14, Vector4(14, 14, 14, 14))
+		c.mouse_filter = Control.MOUSE_FILTER_PASS
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		c.size_flags_stretch_ratio = 1.0
+		if m == "drain": # (the recommended one: a gold rim)
+			var st := sbox(C_CARD, 16, Color(C_GOLD, .7), 2, Vector4(14, 14, 14, 14))
+			c.add_theme_stylebox_override("panel", st)
+		row.add_child(c)
+		var cv := VBoxContainer.new()
+		cv.add_theme_constant_override("separation", 10)
+		c.add_child(cv)
+		cv.add_child(_mode_pic(m, 190, locked))
+		var hr := HBoxContainer.new()
+		cv.add_child(hr)
+		var nm := lbl(MODES[m][0], 24, C_SAND if not locked else C_MUT, F.baloo800)
+		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hr.add_child(nm)
+		var tag := lbl("★ Recommended" if m == "drain" else ("Unlocked" if not locked else "Locked"), 13, C_GOLD if m == "drain" else C_LBL, F.inter600)
+		tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		hr.add_child(tag)
+		var d := lbl(MODES[m][1], 14, Color("bcd6ea") if not locked else C_MUT, F.inter400, true)
+		d.custom_minimum_size.x = 240
+		d.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		cv.add_child(d)
 		var b: Button
 		if locked:
-			b = btn("Locked · finish Drain the Earth first", "ghost")
+			b = btn("Finish Drain the Earth to unlock", "ghost")
 			b.disabled = true
 		else:
-			b = btn("Start", "go", func():
+			b = btn("Start here" if m == "drain" else "Start", "go", func():
 				if G.has_save(mm): show_title("confirm:" + mm)
 				else: G.main.new_game(mm))
-		var tagline := "Recommended · start here" if m == "drain" else ("Unlocked" if not locked else "Locked")
-		var c := card(MODES[m][0], MODES[m][1], {"eff": tagline, "btn": b, "cls": "hi" if m == "drain" else ("locked" if locked else "")})
-		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		c.custom_minimum_size.y = 220
-		row.add_child(c)
+		b.custom_minimum_size.y = 48
+		cv.add_child(b)
 
 func _title_confirm(parent: Control, m: String) -> void:
 	var info := G.save_info(m)
@@ -2455,9 +2543,26 @@ func _title_load(parent: Control) -> void:
 		if info.is_empty(): continue
 		n += 1
 		var mm: String = m
-		var c := card(MODES[m][0], _save_line(m, info), {"eff": "loaded" if (m == G.mode and G.S.started) else "", "btn": btn("Continue", "go", func(): G.main.play_save(mm))})
+		var c := card_panel(C_CARD, 14, Vector4(12, 12, 16, 12))
+		c.mouse_filter = Control.MOUSE_FILTER_PASS
 		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		v.add_child(c)
+		var hr := HBoxContainer.new()
+		hr.add_theme_constant_override("separation", 16)
+		c.add_child(hr)
+		var pic := _mode_pic(m, 96)
+		pic.custom_minimum_size.x = 170
+		hr.add_child(pic)
+		var tv := VBoxContainer.new()
+		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tv.alignment = BoxContainer.ALIGNMENT_CENTER
+		hr.add_child(tv)
+		tv.add_child(lbl(MODES[m][0], 22, C_SAND, F.baloo800))
+		tv.add_child(lbl(_save_line(m, info), 13, Color("bcd6ea"), F.inter400, true))
+		var go := btn("Continue", "go", func(): G.main.play_save(mm))
+		go.custom_minimum_size = Vector2(150, 48)
+		go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		hr.add_child(go)
 	if n == 0:
 		v.add_child(intro_p("No saved games yet."))
 		v.add_child(btn("New Game", "gold", func(): show_title("new")))

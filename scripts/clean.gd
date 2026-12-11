@@ -58,6 +58,11 @@ const ZONES := [
 	{"id": "hadal", "n": "the Trench", "d": [6000.0, 12000.0], "dens": 1.5, "pool": {"bag": 4, "bottle": 1, "can": 1, "drum": .6}},
 ]
 const PATCH_R := 380.0
+## more trash, per zone: on top of each cell's first draw (which old saves already count), a second
+## draw from its own seed, this many times as dense again. Appending keeps every old piece where it
+## was and under the same bit, so a save from before still matches
+const MORE := [2.0, 2.0, 1.6, 1.6, 2.5, 2.5, 3.0, 3.0, 1.2]
+const CELL_MAX := 50 # (pieces in a cell: the saved bitmask must stay exact in JSON's doubles)
 
 ## real facts, each with its source. "kind:" ones come up the first time you pick that kind up,
 ## "zone:" ones when you restore a zone, the rest at milestones.
@@ -124,6 +129,7 @@ func _ready() -> void:
 		mi.material_override = m
 		mi.extra_cull_margin = 16384
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.material_overlay = Highlight.material() # (the gold "you can pick this up" outline)
 		add_child(mi)
 		mms.append(mm)
 	var t0 := Time.get_ticks_msec()
@@ -212,6 +218,16 @@ func _gen(k: Vector2i, full: bool) -> Array:
 	for p in pool: wsum += float(pool[p])
 	var cl := [Vector2(rng.randf(), rng.randf()), Vector2(rng.randf(), rng.randf())]
 	var out: Array = []
+	_draw(out, rng, n, pool, wsum, cl, k, zi, Z, full)
+	# the second draw (MORE): its own seed and clusters, appended after the first
+	var rng2 := RandomNumberGenerator.new()
+	rng2.seed = (k.x * 15485863) ^ (k.y * 32452843) ^ 777
+	var n2 := clampi(floori(float(Z.dens) * float(MORE[zi]) * (.4 + 1.2 * rng2.randf()) + rng2.randf()), 0, CELL_MAX - n)
+	var cl2 := [Vector2(rng2.randf(), rng2.randf()), Vector2(rng2.randf(), rng2.randf()), Vector2(rng2.randf(), rng2.randf())]
+	_draw(out, rng2, n2, pool, wsum, cl2, k, zi, Z, full)
+	return out
+
+func _draw(out: Array, rng: RandomNumberGenerator, n: int, pool: Dictionary, wsum: float, cl: Array, k: Vector2i, zi: int, Z: Dictionary, full: bool) -> void:
 	for i in n:
 		var r := rng.randf() * wsum
 		var kind := ""
@@ -221,7 +237,7 @@ func _gen(k: Vector2i, full: bool) -> Array:
 				kind = p
 				break
 		if kind == "": kind = pool.keys()[0]
-		var c: Vector2 = cl[i % 2] if rng.randf() < .7 else Vector2(rng.randf(), rng.randf())
+		var c: Vector2 = cl[i % cl.size()] if rng.randf() < .7 else Vector2(rng.randf(), rng.randf())
 		var ox := (rng.randf() - .5) * 14.0
 		var oz := (rng.randf() - .5) * 14.0
 		var alt := [rng.randf(), rng.randf(), rng.randf()] # (on the beach: other spots to try, for the strandline)
@@ -248,31 +264,12 @@ func _gen(k: Vector2i, full: bool) -> Array:
 			if w.size() and w[0] > gy + .3: y = w[0] - .02
 			else: floats = false
 		out.append([ki, Vector3(x, y, z), yaw, 30.0 if floats else -gy, floats])
-	return out
 
 const LITTER := ["butt", "wrapper", "bottle", "cup", "can", "bag", "rings", "foam"]
 func _cell(k: Vector2i) -> Array:
 	if cache.has(k): return cache[k]
 	var out := _gen(k, true)
-	# each small piece on the beach, in the shallows and in the patch brings a little litter with
-	# it (just for show: it goes when the piece does), so a dirty place looks it
-	var zi: int = cell_zone.get(k, -1)
-	if zi in [0, 1, 3]:
-		for q in out.size():
-			var e: Array = out[q]
-			var sats: Array = []
-			if INFO[KINDS[e[0]]].kg < 1:
-				for m in 2:
-					var h := G.hash2(k.x * 131 + q * 7 + m, k.y * 197 + m * 3)
-					var h2 := G.hash2(k.y * 151 + q * 11 + m, k.x * 83 + m)
-					var a := h * TAU
-					var r := .5 + h2 * .9
-					var p: Vector3 = e[1] + Vector3(cos(a) * r, 0, sin(a) * r)
-					if not e[4]: p.y = G.ground_at(p.x, p.z)
-					sats.append([KINDS.find(LITTER[int(h2 * 97) % LITTER.size()]), p, h2 * TAU])
-			e.append(sats)
-	else:
-		for e in out: e.append([])
+	for e in out: e.append([]) # (there used to be show-only litter round each piece: it looked like trash you couldn't pick up)
 	if cache.size() > 2000: cache.clear()
 	cache[k] = out
 	return out
@@ -373,7 +370,7 @@ func _fill() -> void:
 				var ki: int = e[0]
 				var mm: MultiMesh = mms[ki]
 				if n[ki] >= mm.instance_count: continue
-				var sc: float = INFO[KINDS[ki]].sc
+				var sc: float = float(INFO[KINDS[ki]].sc) * (1.35 if INFO[KINDS[ki]].kg < 1 else 1.0) # (small things drawn bigger, so you can spot them)
 				var b := Basis(Vector3.UP, e[2])
 				if not e[4]: b = b.rotated(Vector3(1, 0, 0), .08)
 				b = b.scaled(Vector3.ONE * sc)
@@ -397,14 +394,18 @@ func _fill() -> void:
 		mm.buffer = buf
 		mm.visible_instance_count = n[i]
 
-## swim or walk over a piece: into the tank it goes, if there's room
+## swim or walk near a piece: your robot sucks it up into his tank, if there's room. A few at once
+## (a beach strandline goes in a satisfying sweep), each flying in to him
+const PICK_R := 2.4
 func _pickups(P: Player) -> void:
-	var r := 1.5 + float(G.S.get("magnet", 0)) * .6
+	var r := PICK_R + float(G.S.get("magnet", 0)) * .6
 	var room := G.cap() - float(G.S.carry)
+	var took := 0
 	for i in range(-1, 2):
 		for j in range(-1, 2):
 			var uk := cur + Vector2i(i, j)
-			for e in vis.get(uk, []):
+			for e in vis.get(uk, []).duplicate():
+				if took >= 4: break
 				var p: Vector3 = e[2]
 				var kind: String = KINDS[e[1]]
 				var rr := r + (1.2 if INFO[kind].kg > 5 else 0.0)
@@ -423,10 +424,13 @@ func _pickups(P: Player) -> void:
 						full_t = 3.0
 						G.say("Your tank's full. Take it back to the depot to recycle it.", 3)
 					continue
-				_take(P, e, uk)
-				return
+				_take(P, e, uk, false)
+				vis[uk].erase(e)
+				room -= kg
+				took += 1
+	if took > 0: _fill()
 
-func _take(P: Player, e: Array, uk: Vector2i) -> void:
+func _take(P: Player, e: Array, uk: Vector2i, refill := true) -> void:
 	var kind: String = KINDS[e[1]]
 	var wk: Vector2i = e[4]
 	var info: Dictionary = INFO[kind]
@@ -437,10 +441,13 @@ func _take(P: Player, e: Array, uk: Vector2i) -> void:
 	var p: Vector3 = e[2]
 	G.sfx.play_at("scoop", .7, 1.15 + randf() * .3)
 	for q in 8: G.fx.emit(p + Vector3(0, .2, 0), Vector3(randf_range(-1, 1), 1.2 + randf() * 1.5, randf_range(-1, 1)), .7, .14, Fx.BUBBLE if P.swim else Fx.SAND, -3 if not P.swim else 1.0, 1.0)
+	# (a little stream of it flying into his tank)
+	var to := Vector3(P.x, P.y + 1.1, P.z) - p
+	for q in 5: G.fx.emit(p + Vector3(0, .2, 0) + to * (q / 6.0), to.normalized() * 6.0, .18, .1, Fx.FOAM if P.swim else Fx.GOLD, 0, 1)
 	G.popup("%s · %s" % [info.n, kg_txt(float(info.kg))])
 	if G.robot: G.robot.AN.happy = .6
 	fact("kind:" + kind)
-	_fill()
+	if refill: _fill()
 
 ## a piece is gone from the world (you, or the crew): mark it, count it, and celebrate what that finishes
 func _collect(wk: Vector2i, q: int, kind: String) -> int:
@@ -611,6 +618,28 @@ func target(zi: int, P) -> Variant:
 	if best != null: return [best, ZONES[zi].n.capitalize()]
 	return null
 
+## the screen marker to the nearest piece you can take (ui.gd shows it when nothing else is marked):
+## only while there's room in the tank, and not when there's one right at your feet
+func near_marker(P) -> Variant:
+	if float(G.S.carry) >= G.cap() * .98: return null
+	var room := G.cap() - float(G.S.carry)
+	var best = null
+	var bd := 1e18
+	for uk in vis:
+		for e in vis[uk]:
+			var kg: float = INFO[KINDS[e[1]]].kg
+			if kg > room: continue
+			var p: Vector3 = e[2]
+			var d := Vector3(p.x - P.x, (p.y - P.y) * .5, p.z - P.z).length_squared()
+			if d < bd:
+				bd = d
+				best = p
+	if best == null:
+		var t = target(maxi(current_zone(), 0), P)
+		return t
+	if bd < 16.0: return null
+	return [best + Vector3(0, 1.0, 0), "Trash"]
+
 # ---------------------------------------------------------------- (for the test scripts)
 func debug_nearest(P) -> Vector3:
 	var t = target(maxi(current_zone(), 0), P)
@@ -653,8 +682,10 @@ void fragment() {
 	c = mix(c, vec3(g) * vec3(0.8, 0.85, 0.6), 0.25);
 	ALBEDO = c;
 	ROUGHNESS = 0.6;
-	// a faint glow so it can be spotted in the dark of the deep
-	EMISSION = c * 0.06;
+	// a faint glow so it can be spotted in the dark of the deep, and a glint now and then (the sun
+	// catching plastic), so it catches your eye from across the beach
+	float glint = pow(max(0.0, sin(TIME * 1.3 + seed * 1.7)), 80.0);
+	EMISSION = c * 0.12 + vec3(1.0, 0.97, 0.85) * glint * 2.5;
 }
 void light() {
 	float lit = smoothstep(0.0, 0.08, dot(NORMAL, LIGHT)) * smoothstep(0.2, 0.75, ATTENUATION);
